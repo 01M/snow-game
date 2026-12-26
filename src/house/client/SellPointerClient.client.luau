@@ -5,7 +5,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
+local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
+local config = require(snowGame:WaitForChild("Config"))
+local Guidance = require(snowGame:WaitForChild("Guidance"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
@@ -17,7 +19,6 @@ local FULL_RATIO = 0.9 -- показывать с 90% рюкзака
 local METERS_PER_STUD = 0.28
 local ELLIPSE_X, ELLIPSE_Y = 0.3, 0.26 -- полуоси эллипса стрелки (доля экрана)
 local UPDATE_EVERY = 0.1
-local SHOVEL_PRICE = assert(config.getTool("Shovel"), "Missing Shovel in Config.Tools").Price
 local SELL = { Icon = "Melter", Text = "Hud.SellMarker", Offset = Vector3.new(0, 7, 0), Near = 16 }
 local SHED = { Icon = "ToolShovel", Text = "Hud.ShedMarker", Offset = Vector3.new(0, 6, 0), Near = 7 }
 
@@ -91,74 +92,27 @@ local function stat(name: string): number
 	return if value and value:IsA("IntValue") then value.Value else 0
 end
 
-local function lateSellZone(): BasePart?
-	local yard = workspace:FindFirstChild("SnowYard")
-	local zone = yard and yard:FindFirstChild("LateSnowDrop")
-	return if zone and zone:IsA("BasePart") then zone else nil
-end
-
-local function horizontalDistance(a: Vector3, b: Vector3): number
-	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
-end
-
-local function sellZone(position: Vector3, late: BasePart?): BasePart?
-	local yard = workspace:FindFirstChild("SnowYard")
-	local melter = yard and yard:FindFirstChild("Snowmelter")
-	local zone = melter and melter:FindFirstChild("SellZone")
-	local front = if zone and zone:IsA("BasePart") then zone else nil
-	if not late or not front then
-		return late or front
-	end
-
-	local blockout = workspace:FindFirstChild("Blockout")
-	local fences = blockout and blockout:FindFirstChild("Fences")
-	local sideGate = fences and fences:FindFirstChild("Gate_SideYard")
-	local backGate = fences and fences:FindFirstChild("Gate_Backyard")
-	if backGate and backGate:IsA("BasePart") and position.Z < backGate.Position.Z then
-		return late
-	end
-	if sideGate and sideGate:IsA("BasePart") and position.X < sideGate.Position.X then
-		-- До первой плавилки из бокового двора нужно сначала выйти через ворота.
-		local viaGate = horizontalDistance(position, sideGate.Position)
-			+ horizontalDistance(sideGate.Position, front.Position)
-		if horizontalDistance(position, late.Position) < viaGate then
-			return late
-		end
-	end
-	return front
-end
-
-local function destination(position: Vector3, late: BasePart?): (BasePart?, typeof(SELL))
-	local stepsDone = player:GetAttribute("OnboardingStep")
-	local step = if typeof(stepsDone) == "number" then config.Onboarding[stepsDone + 1] else nil
+local function destination(position: Vector3): (BasePart?, typeof(SELL))
 	local snow = stat("Backpack")
-	local capacity = (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity) :: number
-	local needsSale = snow > 0 and not Shop.hasPass(player, "AutoSell")
-	local nearlyFull = capacity > 0 and snow >= capacity * FULL_RATIO
-	local saleZone = if needsSale then sellZone(position, late) else nil
-	-- В дальних зонах полный рюкзак важнее подсказки о покупке у дома.
-	if late and saleZone == late and nearlyFull then
-		return late, SELL
-	end
-	if (step and step.Id == "BuyShovel") or (typeof(stepsDone) == "number" and stepsDone >= #config.Onboarding) then
-		local owned = (player:GetAttribute("OwnedTools") or "") :: string
-		if stat("Cash") >= SHOVEL_PRICE and not string.find("," .. owned .. ",", ",Shovel,", 1, true) then
-			local shop = workspace:FindFirstChild("ToolShop")
-			local shelves = shop and shop:FindFirstChild("Shelves")
-			local shelf = shelves and shelves:FindFirstChild("Shelf_Shovel")
-			local anchor = shelf and shelf:FindFirstChild("PromptAnchor")
-			if anchor and anchor:IsA("BasePart") then
-				return anchor, SHED
-			end
-		end
-	end
-
-	if needsSale then
+	if snow > 0 and not Shop.hasPass(player, "AutoSell") then
+		local capacity = (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity) :: number
+		local stepsDone = player:GetAttribute("OnboardingStep")
+		local step = if typeof(stepsDone) == "number" then config.Onboarding[stepsDone + 1] else nil
 		local remaining = if step and step.Id == "Sell"
 			then (step.Goal or 0) - ((player:GetAttribute("OnboardingProgress") or 0) :: number)
 			else 0
-		if (remaining > 0 and snow >= remaining) or nearlyFull then
-			return saleZone, SELL
+		-- С полным рюкзаком в первую очередь освободить место, даже если лопата уже по карману.
+		if (remaining > 0 and snow >= remaining) or (capacity > 0 and snow >= capacity * FULL_RATIO) then
+			return Guidance.sellZone(position), SELL
+		end
+	end
+	if stat("Cash") >= Guidance.ShovelPrice and Guidance.wantsShovel(player) then
+		local shop = workspace:FindFirstChild("ToolShop")
+		local shelves = shop and shop:FindFirstChild("Shelves")
+		local shelf = shelves and shelves:FindFirstChild("Shelf_Shovel")
+		local anchor = shelf and shelf:FindFirstChild("PromptAnchor")
+		if anchor and anchor:IsA("BasePart") then
+			return anchor, SHED
 		end
 	end
 	return nil, SELL
@@ -205,7 +159,7 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 	local refresh = acc >= UPDATE_EVERY
 	if refresh then
 		acc = 0
-		local nextZone, nextStyle = destination(root.Position, lateSellZone())
+		local nextZone, nextStyle = destination(root.Position)
 		zone = nextZone
 		if style ~= nextStyle then
 			style = nextStyle

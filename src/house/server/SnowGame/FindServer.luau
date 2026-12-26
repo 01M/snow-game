@@ -2,8 +2,8 @@
 -- FindServer: находки под снегом (настройки — ReplicatedStorage.SnowGame.Finds), всё решает сервер.
 -- BlowServer передаёт зоны в start и сообщает о срезанных точках снега через onCut и claimZone.
 -- Находка привязана к точке поля. Точка снята до земли — ледышка и золотая снежинка сразу у того, кто снял,
--- потерянная вещь показывается и подбирается промптом. Снеговик-гном стоит открыто, его находит каждый игрок сам.
--- В Studio атрибут workspace DebugFinds = true до запуска кладёт золотую снежинку и вещи в первую зону: её не надо открывать.
+-- потерянную вещь может подобрать каждый помогавший в зоне. Снеговик-гном остаётся личной находкой.
+-- DebugFinds в Studio помещает потерянные вещи во двор и гарантирует появление золотой снежинки.
 -- Коллекция — атрибут игрока Collection ("Id,Id"), её сохраняет PlayerData. FindCash — Cash от находок, для AnalyticsHooks.
 -- Первая находка вещи даёт Crystals по редкости (Finds.Rarity), вся коллекция — Finds.SetCrystals; потерянные вещи
 -- выбираются по весам редкости (Finds.pickLost).
@@ -30,6 +30,7 @@ local folder: Folder
 local centers: { [any]: { [number]: any } } = {} -- [поле][точка] = находка, снята до земли — показать
 local nearGold: { [any]: { [number]: any } } = {} -- [поле][точка] = золотая снежинка рядом
 local gnomeFound: { [Player]: boolean } = {}
+local revealed: { [any]: { BasePart } } = {}
 
 local function itemById(id: any): any
 	for _, item in finds.Items do
@@ -82,8 +83,39 @@ local function addCash(player: Player, amount: number)
 	cash.Value += amount
 end
 
--- Положить вещь в коллекцию игрока. false — данных ещё нет, вещь остаётся лежать
-local function collect(player: Player, item: any): boolean
+-- Состояние живёт на конкретной находке весь матч, даже если игрок выйдет и вернётся.
+-- nil — не участвовал, true — доступна, false — уже подобрал.
+local function unlock(part: BasePart, userId: number)
+	local key = "Eligible_" .. userId
+	if part:GetAttribute(key) == nil then
+		part:SetAttribute(key, true)
+	end
+end
+
+-- BlowServer вызывает при первой порции работы в зоне, в том числе после раскрытия вещи.
+function FindServer.onContribution(player: Player, zone: any)
+	local parts = revealed[zone]
+	if parts and (zone.work[player.UserId] or 0) >= 1 then
+		for _, part in parts do
+			unlock(part, player.UserId)
+		end
+	end
+end
+
+-- До выдачи награды занять личную отметку и, для повтора, единственную выплату этой вещи.
+function FindServer.reserveLost(part: BasePart, userId: number, duplicate: boolean): boolean
+	local key = "Eligible_" .. userId
+	if part:GetAttribute(key) ~= true or (duplicate and part:GetAttribute("DuplicatePaid")) then
+		return false
+	end
+	part:SetAttribute(key, false)
+	if duplicate then
+		part:SetAttribute("DuplicatePaid", true)
+	end
+	return true
+end
+
+local function collect(player: Player, item: any, lost: BasePart?): boolean
 	if not PlayerData.isLoaded(player) then
 		return false
 	end
@@ -91,7 +123,11 @@ local function collect(player: Player, item: any): boolean
 	if list[1] == "" then
 		table.remove(list, 1)
 	end
-	if table.find(list, item.Id) then
+	local duplicate = table.find(list, item.Id) ~= nil
+	if lost and not FindServer.reserveLost(lost, player.UserId, duplicate) then
+		return false
+	end
+	if duplicate then
 		addCash(player, finds.DuplicateCash)
 		findEvent:FireClient(player, "Duplicate", item.Id, finds.DuplicateCash)
 		return true
@@ -131,7 +167,7 @@ local function addPrompt(part: BasePart, item: any, onTriggered: (Player) -> ())
 end
 
 -- Снег над находкой снят
-local function reveal(find: any, player: Player)
+local function reveal(find: any, player: Player, dugHere: boolean)
 	if find.kind == "Ice" then
 		find.part:Destroy()
 		local leaderstats = player:FindFirstChild("leaderstats")
@@ -151,7 +187,20 @@ local function reveal(find: any, player: Player)
 		addCash(player, amount)
 		findEvent:FireClient(player, "Gold", nil, amount)
 	else
-		local part = find.part
+		local part: BasePart = find.part
+		local zone = find.zone
+		revealed[zone] = revealed[zone] or {}
+		table.insert(revealed[zone], part)
+		for userId, work in zone.work do
+			if work >= 1 then
+				unlock(part, userId)
+			end
+		end
+		-- Точка могла открыться ещё до первой целой порции. Автоочистка остатков не даёт это исключение.
+		if dugHere then
+			unlock(part, player.UserId)
+		end
+		part:SetAttribute("LostItem", find.item.Id)
 		part.Transparency = 0
 		local icon = Instance.new("BillboardGui")
 		icon.Size = UDim2.fromOffset(56, 56)
@@ -160,10 +209,15 @@ local function reveal(find: any, player: Player)
 		Ui.icon(find.item.Icon, { Size = UDim2.fromScale(1, 1), Parent = icon })
 		icon.Parent = part
 		addPrompt(part, find.item, function(picker: Player)
-			if part.Parent and closeEnough(picker, part) and collect(picker, find.item) then
-				part:Destroy()
+			if
+				workspace:GetAttribute("MatchState") == "playing"
+				and part.Parent == folder
+				and closeEnough(picker, part)
+			then
+				collect(picker, find.item, part)
 			end
 		end)
+		CollectionService:AddTag(part, "SharedLostFind")
 	end
 end
 
@@ -226,7 +280,7 @@ local function spawnLost(zone: any, item: any)
 	local cf = CFrame.new(pos.X, field.zc.GroundTopY + 0.3, pos.Z)
 	local part = makePart("Lost_" .. item.Id, Vector3.new(0.9, 0.6, 0.9), cf, item.Color)
 	part.Transparency = 1 -- появится, когда снег над ней снимут
-	centers[field][i] = { kind = "Lost", part = part, item = item }
+	centers[field][i] = { kind = "Lost", part = part, item = item, zone = zone }
 end
 
 -- Снеговик-гном: шар, шар, красный колпак, морковка
@@ -301,18 +355,18 @@ function FindServer.onCut(player: Player, field: any, i: number)
 	local find = map and map[i]
 	if find and field.h[i] <= 0 then
 		map[i] = nil
-		reveal(find, player)
+		reveal(find, player, true)
 	end
 end
 
--- BlowServer: зона доочищена целиком, оставшиеся находки достаются тому, кто её закончил
+-- При доочистке ледышки и золото получает завершивший зону, потерянные вещи открываются участникам.
 function FindServer.claimZone(player: Player, zone: any)
 	for _, field in zone.fields do
 		local map = centers[field]
 		if map then
 			for i, find in map do
 				map[i] = nil
-				reveal(find, player)
+				reveal(find, player, false)
 			end
 		end
 	end

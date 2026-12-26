@@ -1,0 +1,74 @@
+--!strict
+-- Единый выбор цели для карточки, заголовка рюкзака и указателя. Решения о продаже принимает MelterServer.
+local config = require(script.Parent:WaitForChild("Config"))
+local zoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
+local ZoneProgress = require(script.Parent:WaitForChild("ZoneProgress"))
+
+local Guidance = {
+	ShovelPrice = assert(config.getTool("Shovel"), "Missing Shovel in Config.Tools").Price,
+}
+
+function Guidance.ownsTool(player: Player, toolId: string): boolean
+	local owned = (player:GetAttribute("OwnedTools") or "") :: string
+	return string.find("," .. owned .. ",", "," .. toolId .. ",", 1, true) ~= nil
+end
+
+function Guidance.wantsShovel(player: Player): boolean
+	local done = player:GetAttribute("OnboardingStep")
+	if typeof(done) ~= "number" or Guidance.ownsTool(player, "Shovel") then
+		return false
+	end
+	local step = config.Onboarding[done + 1]
+	if step then
+		-- Первая покупка остаётся заданием с наградой, даже если игрок пропустил лопату.
+		return step.Id == "BuyShovel"
+	end
+	if Guidance.ownsTool(player, "Blower") or Guidance.ownsTool(player, "Vacuum") then
+		return false
+	end
+	-- Когда у ног осталось только разобрать кучи, не отвлекать игрока поездкой в сарай.
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		local zone = zoneConfig.zoneAt(root.Position.X, root.Position.Z)
+		if zone and ZoneProgress.read(zone.Name).waitingForPiles then
+			return false
+		end
+	end
+	return true
+end
+
+local function horizontalDistance(a: Vector3, b: Vector3): number
+	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
+end
+
+function Guidance.sellZone(position: Vector3): BasePart?
+	local yard = workspace:FindFirstChild("SnowYard")
+	local melter = yard and yard:FindFirstChild("Snowmelter")
+	local zone = melter and melter:FindFirstChild("SellZone")
+	local front = if zone and zone:IsA("BasePart") then zone else nil
+	local late = yard and yard:FindFirstChild("LateSnowDrop")
+	if not late or not late:IsA("BasePart") then
+		return front
+	end
+	if not front then
+		return late
+	end
+
+	local blockout = workspace:FindFirstChild("Blockout")
+	local fences = blockout and blockout:FindFirstChild("Fences")
+	local sideGate = fences and fences:FindFirstChild("Gate_SideYard")
+	local backGate = fences and fences:FindFirstChild("Gate_Backyard")
+	if backGate and backGate:IsA("BasePart") and position.Z < backGate.Position.Z then
+		return late
+	end
+	if sideGate and sideGate:IsA("BasePart") and position.X < sideGate.Position.X then
+		local viaGate = horizontalDistance(position, sideGate.Position)
+			+ horizontalDistance(sideGate.Position, front.Position)
+		if horizontalDistance(position, late.Position) < viaGate then
+			return late
+		end
+	end
+	return front
+end
+
+return Guidance

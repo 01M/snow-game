@@ -34,7 +34,8 @@ end
 local function captureMatch(player: Player): MatchCache.State?
 	local ls = player:FindFirstChild("leaderstats")
 	local cash = ls and ls:FindFirstChild("Cash") :: IntValue?
-	if not cash then
+	local backpack = ls and ls:FindFirstChild("Backpack") :: IntValue?
+	if not cash or not backpack then
 		return nil
 	end
 	local attributes = {}
@@ -43,22 +44,21 @@ local function captureMatch(player: Player): MatchCache.State?
 	end
 	return {
 		Cash = cash.Value,
+		Backpack = backpack.Value,
 		OwnedTools = ToolServer.ownedList(player) or {},
 		ToolUpgrades = ToolServer.upgradesTable(player) or {},
 		Attributes = attributes,
 	}
 end
 
--- Применить прогресс матча: атрибуты, Cash, уровень рюкзака и вместимость, инструменты
-local function applyMatch(player: Player, state: MatchCache.State)
+-- При входе и при DebugRejoin восстанавливаем один и тот же снимок.
+local function applyMatch(player: Player, state: MatchCache.State, cash: IntValue, backpack: IntValue)
 	for name, value in state.Attributes do
 		player:SetAttribute(name, value)
 	end
-	local ls = player:FindFirstChild("leaderstats")
-	local cash = ls and ls:FindFirstChild("Cash") :: IntValue?
-	if cash then
-		cash.Value = state.Cash
-	end
+	cash.Value = state.Cash
+	-- Не обрезать до текущего лимита: пасс может загрузиться позже, а ледышки дают снег сверх него.
+	backpack.Value = state.Backpack or 0
 	local level = config.clampBackpackLevel(tonumber(state.Attributes.BackpackUpgradeLevel) or 0)
 	-- Per-player upgradeable capacity (×2 с пассом «Большой рюкзак»; если пасс узнают позже, пересчитает ShopServer)
 	player:SetAttribute(
@@ -87,26 +87,19 @@ local function onPlayerAdded(player: Player)
 	end
 
 	-- Прогресс этого матча: из MatchCache при перезаходе, иначе с нуля
-	local restored = MatchCache.take(player.UserId)
+	local restored = if workspace:GetAttribute("MatchState") == "finished" then nil else MatchCache.take(player.UserId)
 	local state: MatchCache.State = restored
 		or { Cash = startCash(), OwnedTools = {}, ToolUpgrades = {}, Attributes = {} }
-	-- атрибуты матча — до leaderstats: AnalyticsHooks берёт по ним начальный снимок, перезаход не считается доходом
-	for name, value in state.Attributes do
-		player:SetAttribute(name, value)
-	end
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
-	leaderstats.Parent = player
 
 	local cash = Instance.new("IntValue")
 	cash.Name = "Cash"
-	cash.Value = state.Cash
 	cash.Parent = leaderstats
 
 	local backpack = Instance.new("IntValue")
 	backpack.Name = "Backpack"
-	backpack.Value = 0
 	backpack.Parent = leaderstats
 
 	-- Crystals: баланс из сохранения, награды матча добавляет PlayerData.addCrystals
@@ -128,13 +121,21 @@ local function onPlayerAdded(player: Player)
 				return
 			end
 			player:SetAttribute("DebugRejoin", nil)
+			if workspace:GetAttribute("MatchState") ~= "playing" then
+				return
+			end
 			local captured = captureMatch(player)
 			if captured then
 				MatchCache.store(player.UserId, captured)
-				applyMatch(player, { Cash = 0, OwnedTools = {}, ToolUpgrades = {}, Attributes = {} })
 				local back = MatchCache.take(player.UserId)
 				if back then
-					applyMatch(player, back)
+					applyMatch(
+						player,
+						{ Cash = 0, OwnedTools = {}, ToolUpgrades = {}, Attributes = {} },
+						cash,
+						backpack
+					)
+					applyMatch(player, back, cash, backpack)
 				end
 			end
 		end)
@@ -163,8 +164,9 @@ local function onPlayerAdded(player: Player)
 	-- Коллекция находок (FindServer)
 	player:SetAttribute("Collection", table.concat(data.Collection or {}, ","))
 
-	-- Cash, рюкзак, вместимость (после статов: Deep Pockets) и инструменты этого матча
-	applyMatch(player, state)
+	-- Сразу показать целый снимок после расчёта вместимости. AnalyticsHooks не примет возврат за доход.
+	applyMatch(player, state, cash, backpack)
+	leaderstats.Parent = player
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)

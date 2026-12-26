@@ -17,6 +17,13 @@ return {
 		ru = "ПОЛНЫЙ! НЕСИ НА ПЛАВИЛКУ",
 	},
 	["Hud.SellMarker"] = { en = "Sell · {m} m", ru = "Продать · {m} м" },
+	["Hud.FullSide"] = { en = "SELL AT THE SIDE GATE", ru = "СДАЙ У БОКОВЫХ ВОРОТ" },
+	["Hud.AutoSelling"] = { en = "AUTO-SELLING…", ru = "АВТОПРОДАЖА…" },
+	["Hud.Pile.Hand"] = { en = "Scoop piles by hand", ru = "Собери кучи рукой" },
+	["Hud.Pile.Shovel"] = { en = "Scoop piles with the Shovel", ru = "Собери кучи лопатой" },
+	["Hud.Pile.Push"] = { en = "Push piles onto a manhole", ru = "Толкай кучи на люк" },
+	["Hud.Pile.Switch"] = { en = "Switch to Hand for piles", ru = "Для куч выбери Руку" },
+	["Hud.Pile.Sell"] = { en = "Sell snow to make room", ru = "Освободи рюкзак у печки" },
 	["Hud.ShedMarker"] = { en = "Tool shed · {m} m", ru = "Сарай · {m} м" },
 	["Hud.TaskDone"] = { en = "Done! +{cash} Cash", ru = "Готово! +{cash} Cash" },
 	["Hud.NextGoal"] = { en = "GOAL", ru = "ЦЕЛЬ" },
@@ -39,6 +46,14 @@ return {
 		ru = "Продай {goal} снега в снегоплавилке",
 	},
 	["Task.BuyShovel"] = { en = "Buy a Shovel in the shed", ru = "Купи Лопату в сарае" },
+	["Task.SellSide"] = {
+		en = "Sell {goal} snow at the side gate",
+		ru = "Сдай {goal} снега у боковых ворот",
+	},
+	["Task.AutoSell"] = {
+		en = "Fill the bag to auto-sell",
+		ru = "Наполни рюкзак для автопродажи",
+	},
 	["Task.ClearVeranda"] = { en = "Clear the porch", ru = "Очисти веранду" },
 	["Task.ClearShed"] = { en = "Clear the shed", ru = "Очисти сарай" },
 	["Task.UpgradeBackpack"] = { en = "Upgrade your backpack", ru = "Улучши рюкзак" },
@@ -163,6 +178,7 @@ return {
 
 	-- Зоны (ZoneConfig, ключ Zone.<Name>)
 	["Zone.Yard"] = { en = "Yard", ru = "Двор" },
+	["Zone.FirstStage"] = { en = "Yard, porch and shed", ru = "Двор, веранда и сарай" },
 	["Zone.Veranda"] = { en = "Porch", ru = "Веранда" },
 	["Zone.Shed"] = { en = "Shed", ru = "Сарай" },
 	["Zone.Driveway"] = { en = "Driveway", ru = "Подъездная дорожка" },
@@ -255,7 +271,8 @@ return {
 	-- Экран конца матча (MatchEndClient)
 	["MatchEnd.Title"] = { en = "YARD CLEARED!", ru = "ДВОР ОЧИЩЕН!" },
 	["MatchEnd.Results"] = { en = "YOUR RESULTS", ru = "ТВОИ РЕЗУЛЬТАТЫ" },
-	["MatchEnd.SnowLabel"] = { en = "Snow collected", ru = "Собрано снега" },
+	["MatchEnd.SnowLabel"] = { en = "Snow cut", ru = "Срезано снега" },
+	["MatchEnd.Delivered"] = { en = "Snow delivered  {n}", ru = "Доставлено снега  {n}" },
 	["MatchEnd.CashLabel"] = { en = "Cash earned", ru = "Заработано Cash" },
 	["MatchEnd.CrystalsLabel"] = { en = "Crystals earned", ru = "Получено кристаллов" },
 	["MatchEnd.TeamHeading"] = { en = "YOUR TEAM", ru = "ТВОЯ КОМАНДА" },

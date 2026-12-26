@@ -1,6 +1,8 @@
 --!strict
 -- FindClient: тост (общая стопка SnowGame.Toasts) и звук, когда игрок что-то нашёл (Remotes.FindEvent от FindServer).
 -- Снеговик-гном остаётся на карте для других игроков, поэтому у нашедшего его промпт выключается здесь.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
@@ -9,6 +11,59 @@ local findEvent = snowGame:WaitForChild("Remotes"):WaitForChild("FindEvent") :: 
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local finds = require(snowGame:WaitForChild("Finds"))
 local Toasts = require(snowGame:WaitForChild("Toasts"))
+
+-- Участники видят одну физическую находку независимо. После выплаты за повтор она всё ещё нужна
+-- тем, у кого нет этого слота. При повторной подгрузке читаем состояние с сервера заново.
+local player = Players.LocalPlayer
+local eligibility = "Eligible_" .. player.UserId
+local watching: { [BasePart]: { RBXScriptConnection } } = {}
+local function refresh(part: BasePart)
+	local collection = player:GetAttribute("Collection")
+	local item = part:GetAttribute("LostItem")
+	local available = workspace:GetAttribute("MatchState") == "playing"
+		and part:GetAttribute(eligibility) == true
+		and typeof(collection) == "string"
+		and typeof(item) == "string"
+		and not (part:GetAttribute("DuplicatePaid") and table.find(string.split(collection, ","), item))
+	part.LocalTransparencyModifier = if available then 0 else 1
+	local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+	local icon = part:FindFirstChildOfClass("BillboardGui")
+	if prompt then
+		prompt.Enabled = available
+	end
+	if icon then
+		icon.Enabled = available
+	end
+end
+
+local function watch(part: Instance)
+	if not part:IsA("BasePart") or watching[part] then
+		return
+	end
+	local function update()
+		refresh(part)
+	end
+	watching[part] = {
+		part.AttributeChanged:Connect(update),
+		part.ChildAdded:Connect(update),
+		player:GetAttributeChangedSignal("Collection"):Connect(update),
+		workspace:GetAttributeChangedSignal("MatchState"):Connect(update),
+	}
+	update()
+end
+
+CollectionService:GetInstanceAddedSignal("SharedLostFind"):Connect(watch)
+CollectionService:GetInstanceRemovedSignal("SharedLostFind"):Connect(function(part)
+	if part:IsA("BasePart") and watching[part] then
+		for _, connection in watching[part] do
+			connection:Disconnect()
+		end
+		watching[part] = nil
+	end
+end)
+for _, part in CollectionService:GetTagged("SharedLostFind") do
+	watch(part)
+end
 
 -- Sounds live in SoundService: the text goes to the shared toast stack (SnowGame.Toasts)
 local function makeSound(id: string, volume: number): Sound

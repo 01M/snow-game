@@ -66,10 +66,19 @@ local resultsHeading = Ui.label({
 	TextColor3 = C.ink,
 	Parent = body,
 })
+local delivered = Ui.label({
+	Name = "Delivered",
+	AnchorPoint = Vector2.new(1, 0),
+	Text = "",
+	TextScaled = true,
+	TextColor3 = C.blueDark,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Parent = body,
+}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
 
 local results = {}
 for i, spec in ipairs({
-	{ id = "Snow", icon = "Snow", attribute = "SnowCollected", label = "MatchEnd.SnowLabel" },
+	{ id = "Snow", icon = "Snow", attribute = "SnowCut", label = "MatchEnd.SnowLabel" },
 	{ id = "Cash", icon = "Cash", attribute = "MatchCashEarned", label = "MatchEnd.CashLabel" },
 	{ id = "Crystals", icon = "Gem", attribute = "MatchCrystals", label = "MatchEnd.CrystalsLabel" },
 }) do
@@ -242,8 +251,11 @@ applyLayout = function(layout)
 	compact = layout ~= "normal"
 	local margin = if compact then 20 else 24
 	local cardW = (window.root.Size.X.Offset - 2 * margin - 32) / 3
-	resultsHeading.Position = UDim2.fromOffset(margin, if compact then 10 else 16)
-	resultsHeading.Size = UDim2.new(1, -2 * margin, 0, 28)
+	local headingY = if compact then 10 else 16
+	resultsHeading.Position = UDim2.fromOffset(margin, headingY)
+	resultsHeading.Size = UDim2.new(0.45, -margin - 8, 0, 28)
+	delivered.Position = UDim2.new(1, -margin, 0, headingY)
+	delivered.Size = UDim2.new(0.55, -margin - 8, 0, 28)
 	for i, row in ipairs(results) do
 		row.card.Position = UDim2.fromOffset(margin + (i - 1) * (cardW + 16), if compact then 42 else 52)
 		row.card.Size = UDim2.fromOffset(cardW, if compact then 96 else 128)
@@ -275,6 +287,11 @@ end
 
 local function valueFor(row)
 	return math.max(0, math.floor(tonumber(player:GetAttribute(row.attribute)) or 0))
+end
+-- MatchState, последняя сдача снега и продажа остатка могут прийти клиенту в разном порядке.
+local function refreshDelivered()
+	local total = (player:GetAttribute("SnowSold") or 0) + (player:GetAttribute("MatchEndSold") or 0)
+	delivered.Text = L("MatchEnd.Delivered", { n = Ui.number(total) })
 end
 local function shownValue(row)
 	return tonumber((string.gsub(row.amount.Text, "[^%d]", ""))) or 0
@@ -452,6 +469,7 @@ end
 local hiddenHud = {}
 onOpen = function()
 	reopenGui.Enabled = false
+	refreshDelivered()
 	for _, name in ipairs({ "GameHud", "ToolTouchGui" }) do
 		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
@@ -526,4 +544,6 @@ end
 for _, row in ipairs(results) do
 	player:GetAttributeChangedSignal(row.attribute):Connect(refreshResults)
 end
+player:GetAttributeChangedSignal("SnowSold"):Connect(refreshDelivered)
+player:GetAttributeChangedSignal("MatchEndSold"):Connect(refreshDelivered)
 onMatchState()

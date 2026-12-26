@@ -56,10 +56,13 @@ local function sellBackpack(player)
 	local bp = ls and ls:FindFirstChild("Backpack")
 	local cash = ls and ls:FindFirstChild("Cash")
 	if bp and cash and bp.Value > 0 then
-		local earned = Shop.cashFor(player, bp.Value)
-		cash.Value += earned
-		player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
+		local amount = bp.Value
+		local earned = Shop.cashFor(player, amount)
 		bp.Value = 0
+		cash.Value += earned
+		-- В итогах учитываем и остаток. SnowSold не меняем: его читает задача «Продай снег».
+		player:SetAttribute("MatchEndSold", amount)
+		player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
 	end
 end
 

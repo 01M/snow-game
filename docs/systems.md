@@ -126,10 +126,10 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 - Numbers and the list — `Finds.luau`. At the start of a match the server picks a random snow point in the first field of the zone for each find. The server decides everything: `BlowServer.cutSnow` reports every cut point (`onCut`), and when a zone is cleared out — `claimZone`.
 - **Icicle:** sticks out of the snow; when the point under it is cut → portions go straight into the backpack, even over capacity. The Snow Pusher also picks it up into the backpack.
 - **Golden snowflake:** a chance per match. It sparkles when snow nearby starts being cut; when its point is cut → Cash with the shop multiplier.
-- **Lost item:** when its point is cut → the item appears with a badge and a prompt. The first player picks it up; a new one opens a slot in the collection and gives Crystals by its rarity (once ever), a repeat gives a little Cash. Which items lie in a match is picked by rarity weight (`Finds.Rarity`, `Finds.pickLost`).
+- **Lost item.** Digging up a lost item unlocks its prompt for the digger and everyone who contributes at least one portion to its zone, including later helpers. Each eligible UserId can claim that find once per match. First finds give the normal permanent slot and Crystals. Only the first duplicate claim on that object pays `DuplicateCash`. The object stays available to players missing the slot.
 - **Snowman gnome:** one random place from `GnomeSpots`, stands in the open, even behind locked gates. Each player finds it on their own, once per match.
 - **Collection:** player attribute `Collection` ("Id,Id"), in the save the field `Collection`. For the whole set, `SetCrystals` once (the old 1 000 Cash is gone). The journal tab shows all slots. First finds and the set are saved right away (`PlayerData.checkpoint`).
-- **Testing in Studio:** the workspace attribute `DebugFinds = true` before Play puts the golden snowflake and the items in the first zone. The find prompts do not fire from MCP (`InputHoldBegin` or a key press, 2026-11-09), so rewards are tested with the player attribute `DebugCollect` (CLAUDE.md).
+- With `DebugFinds = true` before Studio Play, both lost items spawn in the first zone and a golden snowflake is guaranteed. Use the actual pickup prompt to check personal eligibility. `DebugCollect` exercises the collection reward separately.
 
 ## Reward lights (`RewardLightsClient`)
 
@@ -149,7 +149,7 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 - The server counts, the client only displays: player attributes `OnboardingStep` (steps completed), `OnboardingProgress`, `OnboardingGoal`. The journal shows the same list.
 - `OnboardingStep` is stored in the save, so completed steps and rewards are not repeated. Steps are identified by number: new ones only at the end of the list. The counter inside a step lives for one match.
 - An already fulfilled condition (the Shovel bought, the zone cleared by the group) counts by itself, no more often than once per `STEP_PAUSE`. Players with old saves also go through the chain from the start.
-- While the current step is buying the Shovel, the HUD shows the choice between Hand upgrades and saving for the Shovel. Players who have completed onboarding get the same choice until they own the Shovel in the current match. The shed pointer becomes available at the purchase price. The first collection, sale, and Shovel purchase still complete their original steps and award 2 / 1 / 2 Cash.
+- The Shovel task keeps its Cash reward. After onboarding the hint stops when the player has any paid tool. `Guidance` chooses the sale destination for the bag, task card, journal and pointer. When a sale is due it takes priority over the shed. AutoSell players see a fill prompt. The last pile hint depends on the equipped tool, bag space and zone.
 
 ### Hand-to-Shovel solo playtest (2026-11-26)
 
@@ -232,7 +232,7 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 
 - `PlayerGui.GameHud` in three groups, each with its own `UIScale` (`Ui.autoScale`, 1280x720 layout, scale 0.6–1.2). Top left, under the Roblox menu: the task card (the current step of the newcomer chain, see below). Centre: the backpack with a bar (full — amber and "take it to the melter"), the zone and timer labels (`MatchStartTime`, `MatchEndTime`), a pop-up "+N" when Cash grows. Right: Cash with the multiplier (x1 hidden), the journal (Tab) and shop (B) buttons; key labels are visible only with a keyboard. The bottom of the screen is free for the stick, jump and the "Clear" button on phones.
 - `PlayerGui.JournalGui` (Tab): the "Snow Service" wooden clipboard with a paper sheet, a clip and snow on top; bookmark tabs Journal, Upgrades, Collection, Tips. Upgrade and find icons come from the `Ui` atlas (`Finds.Items[].Icon` is the icon name). While the journal is open, the HUD and the chat window are hidden, a Modal button frees the mouse.
-- Player attributes per match: `SnowCollected`, `SnowSold`, `UpgradesBought`, `MatchCashEarned` (Cash for snow; purchases don't reduce it), `SnowCut` (portions cut, for zone rewards and records), `MatchCrystals` (Crystals earned), `CrystalCarry` (Crystal Sense fraction). All of them are in `MatchCache.ATTRIBUTES`.
+- `MatchCache.ATTRIBUTES` includes `SnowCollected`, `SnowSold`, `UpgradesBought`, `MatchCashEarned`, `SnowCut`, `MatchCrystals` and `CrystalCarry`. Results show snow cut for the record and snow delivered (`SnowSold` plus the final bag sale in `MatchEndSold`). The final sale adds income once and leaves onboarding progress unchanged.
 - `MatchEndClient` — the results screen and countdown. `HideCoreGui` turns off the PlayerList.
 
 ## Lobby
@@ -254,7 +254,7 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 ## Per-match progress and Crystals in a match (B1 + part C, 2026-11-09)
 
 - **Cash lives one match.** Every join into a match starts with Cash 0, backpack level 0 and the Hand only; tools, tool upgrades and the backpack are bought again each match. Permanent progress is only Crystals and the stats bought with them. Onboarding steps stay saved, their rewards are match Cash.
-- **Rejoin (`MatchCache`).** A player who leaves while the match is running is stored by UserId (Cash, bought tools, upgrades and the attributes in `MatchCache.ATTRIBUTES`); joining the same server again restores it before `leaderstats` appear, so `AnalyticsHooks` does not log the restore as income. Cleared when `MatchState` becomes `finished` and on `BindToClose`. `[unverified]` whether a disconnected player can get back into the same reserved server at all.
+- **Rejoin (`MatchCache`).** While a match is running, the server retains Cash, tools, upgrades, the full backpack count and match attributes by UserId. Returning to that server restores them before `leaderstats` appears, including any snow above the current capacity. The cache closes on finish or server shutdown. Reconnecting to the same reserved server remains unverified.
 - **Studio:** `StartCash` sets Cash on a fresh join; `DebugRejoin` runs the store → reset → restore path (a real rejoin cannot be done in a Studio Play).
 - **Crystal sources in a match** (numbers in `Shared.Crystals.Match` and `Finds.Rarity`), all through `PlayerData.addCrystals` and multiplied by Crystal Sense:
 
@@ -262,12 +262,12 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 |---|---|---|
 | First find of an item | Common 5, Uncommon 10, Rare 25, Gnome 5 | once per item, ever |
 | Full collection | 50 (`SetCrystals`) | once, ever |
-| Zone cleared | 3 | to every player who cut 20+ portions since that zone opened |
-| Match finished | 15 | to every player who cut 20+ portions in the match |
+| Stage cleared | 3 per zone | 20 portions across this stage or a whole small zone within the 0.5 portion cleanup tolerance. Yard, porch and shed pay 9 together at the first gate |
+| Match finished | 15 | 20 portions of work across the match |
 
-- **Work = portions cut** (`SnowCut`, `BlowServer.addCut`): snow cut into the backpack or into a Snow Pusher pile; snow taken back out of a pile is not counted again, icicles are not counted. When a zone opens, `BlowServer.snapshotWork` stores everyone's `SnowCut`; a player who joins later counts from 0.
+- `ZoneWork` tracks each player's cuts per source zone plus snow they take from another player's pile or melt at a manhole. Merged piles keep shares by cutter and zone. Partial collection consumes those shares proportionally. Only original cuts advance `SnowCut` and field progress. Ice gives cargo only.
 - **Notices:** the find popup (`FindClient`) shows "+N Crystals" for a first find, the collection, a cleared zone (`ZoneCrystals`) and, 2.5 s later, the finished match (`MatchCrystals`). The match-end card shows `MatchCrystals`.
-- **Studio tests:** `DebugCollect` (a find through the real `collect()`), `DebugFinishZone` (finish an active zone at once), `SnowCut` set from the Server context, `TestSaveStats` for Crystal Sense (CLAUDE.md).
+- Run `scripts/studio-coop-check.luau` in House Map Studio Play on the TestSave server for isolated contribution and find checks. For a gate test, cut real snow before using `DebugFinishZone`. Changing `SnowCut` alone gives no credit.
 - **Publishing this change: Lobby first, then House Map.** An old Lobby would still sell Cash packs that the new House Map treats as match-only. There is no schema step, so no `SaveTooNew` kicks either way. Until House Map is published, matches pay no Crystals and the records board stays empty.
 
 ## Daily reward (`DailyServer`, `Lobby.DailyGui`, 2026-11-09)

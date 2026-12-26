@@ -17,6 +17,7 @@ local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local ZoneProgress = require(snowGame:WaitForChild("ZoneProgress"))
+local Guidance = require(snowGame:WaitForChild("Guidance"))
 local finds = require(snowGame:WaitForChild("Finds"))
 local buyRemote = snowGame:WaitForChild("Remotes"):WaitForChild("BuyUpgrade")
 local buyToolUpgradeRemote = snowGame:WaitForChild("Remotes"):WaitForChild("BuyToolUpgrade")
@@ -116,7 +117,13 @@ end
 -- Цепочка задач новичка: шаг и прогресс считает сервер (OnboardingServer), здесь только тексты
 local tasks = {}
 for i, step in config.Onboarding do
-	tasks[i] = { id = step.Id, text = L(step.Text, { goal = step.Goal }), reward = step.Reward, zone = step.Zone }
+	tasks[i] = {
+		id = step.Id,
+		text = L(step.Text, { goal = step.Goal }),
+		sideText = if step.Id == "Sell" then L("Task.SellSide", { goal = step.Goal }) else nil,
+		reward = step.Reward,
+		zone = step.Zone,
+	}
 end
 
 -- ============================================================
@@ -311,11 +318,10 @@ local bagTitle = Ui.label({
 	Position = UDim2.fromOffset(66, 8),
 	Size = UDim2.new(1, -170, 0, 18),
 	Text = L("Hud.Backpack"),
-	TextSize = Ui.TextSize.caption,
+	TextScaled = true,
 	TextColor3 = Ui.Color.textSoft,
-	TextTruncate = Enum.TextTruncate.AtEnd,
 	Parent = bag,
-})
+}, { new("UITextSizeConstraint", { MaxTextSize = Ui.TextSize.caption, MinTextSize = 12 }) })
 local bagCount = Ui.label({
 	Name = "Count",
 	AnchorPoint = Vector2.new(1, 0),
@@ -929,12 +935,7 @@ local function decodeLevels()
 end
 
 local function ownsTool(toolId)
-	for id in string.gmatch(player:GetAttribute("OwnedTools") or "", "[^,]+") do
-		if id == toolId then
-			return true
-		end
-	end
-	return false
+	return Guidance.ownsTool(player, toolId)
 end
 
 -- string.upper не трогает кириллицу: а-я → А-Я, ё → Ё
@@ -1596,7 +1597,24 @@ local function canAffordToolUpgrade(cash: number): boolean
 end
 
 -- Следующая цель после цепочки новичка: считает клиент из уже известных данных, награды нет.
-local SHOVEL_PRICE = config.getTool("Shovel").Price
+local SHOVEL_PRICE = Guidance.ShovelPrice
+
+local function pileHint(zoneName, full, autoSell)
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	local id = tool and tool:GetAttribute("SnowToolId") or "Hand"
+	-- Люки находятся только в первом дворе. Движок может толкать кучу и с полным рюкзаком.
+	if id == "Blower" and zoneName == "Yard" then
+		return L("Hud.Pile.Push")
+	end
+	if full then
+		return L(if autoSell then "Hud.AutoSelling" else "Hud.Pile.Sell")
+	end
+	if id == "Shovel" then
+		return L("Hud.Pile.Shovel")
+	end
+	return L(if id == "Hand" then "Hud.Pile.Hand" else "Hud.Pile.Switch")
+end
 
 local function nextGoal(cash: number)
 	local zone = barZone
@@ -1616,12 +1634,17 @@ local function nextGoal(cash: number)
 			text = L("Hud.Goal.Zone", { zone = L("Zone." .. zone.Name) }),
 			share = share,
 			count = ZoneProgress.percent(share),
-			waitingForPiles = progress.waitingForPiles,
+			pileZone = if progress.waitingForPiles then zone.Name else nil,
 		}
 	end
 	local best = nil
 	for _, tool in ipairs(config.Tools) do
-		if tool.Price > 0 and not ownsTool(tool.Id) and (not best or tool.Price < best.Price) then
+		if
+			tool.Price > 0
+			and tool.Id ~= "Shovel"
+			and not ownsTool(tool.Id)
+			and (not best or tool.Price < best.Price)
+		then
 			best = tool
 		end
 	end
@@ -1664,10 +1687,23 @@ local function refreshHud()
 	cashPill.setTag(if multiplier > 1.001 then string.format("x%g", math.floor(multiplier * 100 + 0.5) / 100) else nil)
 	upgradeBadge.Visible = (price ~= nil and cash >= price) or canAffordToolUpgrade(cash)
 
-	-- рюкзак: полный — янтарный и подсказка «продай»
-	local full = snow >= capacity
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local standing = hrp and zoneConfig.zoneAt(hrp.Position.X, hrp.Position.Z)
+	if standing and standing ~= barZone then
+		barZone = standing
+	end
+	local barProgress = ZoneProgress.read(barZone.Name)
+
+	local autoSell = Shop.hasPass(player, "AutoSell")
+	local full = capacity > 0 and snow >= capacity
+	local drop = not autoSell and hrp and Guidance.sellZone(hrp.Position)
+	local atSide = drop and drop.Name == "LateSnowDrop"
+	local title = "Hud.Backpack"
+	if full then
+		title = if autoSell then "Hud.AutoSelling" elseif atSide then "Hud.FullSide" else "Hud.BackpackFull"
+	end
 	bagCount.Text = string.format('%d<font color="#A9B8CC"> / %d</font>', snow, capacity)
-	bagTitle.Text = full and L("Hud.BackpackFull") or L("Hud.Backpack")
+	bagTitle.Text = L(title)
 	bagTitle.TextColor3 = full and Ui.Color.amber or Ui.Color.textSoft
 	setBagBar(capacity > 0 and snow / capacity or 0, full and Ui.Color.amber or nil)
 
@@ -1678,6 +1714,9 @@ local function refreshHud()
 	for i, t in ipairs(tasks) do
 		local done = stepsDone ~= nil and i <= stepsDone
 		local row = taskRows[i]
+		if t.id == "Sell" then
+			row.text.Text = if autoSell then L("Task.AutoSell") elseif atSide then t.sideText else t.text
+		end
 		row.check.Visible = done
 		row.text.TextColor3 = done and C.inkSoft or C.ink
 		row.progress.Text = ""
@@ -1700,15 +1739,13 @@ local function refreshHud()
 		taskHint.Visible = false
 		local matchState = workspace:GetAttribute("MatchState")
 		local onboardingDone = stepsDone ~= nil and stepsDone >= #tasks
-		local shovelGoal = matchState == "playing"
-			and ((current and current.id == "BuyShovel") or onboardingDone)
-			and not ownsTool("Shovel")
+		local shovelGoal = matchState == "playing" and Guidance.wantsShovel(player)
 		if shovelGoal then
 			taskCard.Visible = true
-			taskTag.Text = L("Hud.NextGoal")
-			taskTag.BackgroundColor3 = Ui.Color.blue
+			taskTag.Text = L(if current then "Hud.CurrentTask" else "Hud.NextGoal")
+			taskTag.BackgroundColor3 = if current then Ui.Color.green else Ui.Color.blue
 			taskText.Text = L(if cash >= SHOVEL_PRICE then "Hud.ShovelReady" else "Hud.HandOrShovel")
-			setTaskReward(nil)
+			setTaskReward(current and current.reward)
 			taskHint.Text = L("Hud.HandUpgradePath")
 			taskHint.Visible = true
 			taskBar.Visible = false
@@ -1717,11 +1754,13 @@ local function refreshHud()
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.CurrentTask")
 			taskTag.BackgroundColor3 = Ui.Color.green
-			taskText.Text = current.text
+			taskText.Text = taskRows[stepsDone + 1].text.Text
 			setTaskReward(current.reward)
 			if currentZoneShare then
 				taskBar.Visible = not currentZoneWaiting
-				taskHint.Text = L("Zone.ClearPiles")
+				if currentZoneWaiting then
+					taskHint.Text = pileHint(current.zone, full, autoSell)
+				end
 				taskHint.Visible = currentZoneWaiting
 				setTaskBar(currentZoneShare, Ui.Color.green)
 				taskCount.Text = ZoneProgress.percent(currentZoneShare)
@@ -1739,9 +1778,11 @@ local function refreshHud()
 				taskTag.BackgroundColor3 = Ui.Color.blue
 				taskText.Text = goal.text
 				setTaskReward(nil)
-				taskBar.Visible = not goal.waitingForPiles
-				taskHint.Text = L("Zone.ClearPiles")
-				taskHint.Visible = goal.waitingForPiles == true
+				taskBar.Visible = not goal.pileZone
+				if goal.pileZone then
+					taskHint.Text = pileHint(goal.pileZone, full, autoSell)
+				end
+				taskHint.Visible = goal.pileZone ~= nil
 				setTaskBar(goal.share, Ui.Color.ice)
 				taskCount.Text = goal.count
 			end
@@ -1751,17 +1792,11 @@ local function refreshHud()
 	end
 
 	-- зона, в которой стоит игрок
-	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local standing = hrp and zoneConfig.zoneAt(hrp.Position.X, hrp.Position.Z)
-	if standing and standing ~= barZone then
-		barZone = standing
-	end
-	local progress = ZoneProgress.read(barZone.Name)
-	local share = ZoneProgress.share(progress.score, progress.total, progress.state == "finished")
+	local share = ZoneProgress.share(barProgress.score, barProgress.total, barProgress.state == "finished")
 	zoneLabel.Text = L("Zone." .. barZone.Name)
 		.. " · "
 		.. ZoneProgress.percent(share)
-		.. (progress.waitingForPiles and " · " .. L("Zone.ClearPiles") or "")
+		.. (barProgress.waitingForPiles and " · " .. L("Zone.ClearPiles") or "")
 
 	-- таймер
 	local startTime = workspace:GetAttribute("MatchStartTime")

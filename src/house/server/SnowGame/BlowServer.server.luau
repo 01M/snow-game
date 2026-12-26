@@ -15,6 +15,7 @@ local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 local SnowField = require(script.Parent:WaitForChild("SnowField"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
+local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local remotes = snowGame:WaitForChild("Remotes")
@@ -149,6 +150,8 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 
 	table.insert(zones, {
 		index = zoneIndex,
+		work = {},
+		onContribution = FindServer.onContribution,
 		config = zc,
 		folder = zoneFolder,
 		score = zoneScore,
@@ -195,6 +198,7 @@ local function startRegen(zone)
 		end
 		zone.portionVolume = zone.total / zone.portions
 		zone.score.Value = 0
+		table.clear(zone.work)
 		zone.cleared = false
 
 		zone.state = "active"
@@ -219,29 +223,23 @@ Players.PlayerRemoving:Connect(function(player)
 	cutFraction[player] = nil
 end)
 
--- Зона открылась: запомнить, сколько каждый уже срезал (награда за зону — за работу после этого)
-local function snapshotWork(zone)
-	zone.workAtOpen = {}
-	for _, player in Players:GetPlayers() do
-		zone.workAtOpen[player.UserId] = (player:GetAttribute("SnowCut") or 0) :: number
-	end
-end
-
--- Crystals за очищенную зону и за конец матча (Crystals.Match), одно сохранение на игрока
-local function rewardZone(zone, matchFinished: boolean)
+-- Первые три зоны дают одну награду при открытии ворот. Дальше у каждого этапа своя зона.
+local function rewardStage(zone, matchFinished: boolean)
 	local rules = Crystals.Match
+	local stage = zone.config.Stage
+	local name = if stage == 1 then "FirstStage" else zone.config.Name
 	for _, player in Players:GetPlayers() do
-		local cut = (player:GetAttribute("SnowCut") or 0) :: number
-		local since = (zone.workAtOpen and zone.workAtOpen[player.UserId]) or 0
+		local count, earnedFinish =
+			ZoneWork.rewards(zones, stage, player.UserId, rules.MinWork, FINISH_REMAINING_PORTIONS)
 		local got = 0
-		if cut - since >= rules.MinWork then
-			local n = PlayerData.addCrystals(player, rules.ZoneClear, "ZoneClear:" .. zone.config.Name)
+		if count > 0 then
+			local n = PlayerData.addCrystals(player, count * rules.ZoneClear, "ZoneClear:" .. name)
 			got += n
 			if n > 0 then
-				findEvent:FireClient(player, "ZoneCrystals", zone.config.Name, n)
+				findEvent:FireClient(player, "ZoneCrystals", name, n)
 			end
 		end
-		if matchFinished and cut >= rules.MinWork then
+		if matchFinished and earnedFinish then
 			local n = PlayerData.addCrystals(player, rules.MatchFinish, "MatchFinish")
 			got += n
 			if n > 0 then
@@ -255,17 +253,12 @@ local function rewardZone(zone, matchFinished: boolean)
 end
 
 local function finishZone(zone)
+	if zone.state ~= "active" then
+		return
+	end
 	zone.state = "finished"
 	zone.stateValue.Value = "finished"
 	zone.folder:SetAttribute("WaitingForPiles", nil)
-
-	local lastZone = true
-	for _, z in ipairs(zones) do
-		if z.state ~= "finished" then
-			lastZone = false
-		end
-	end
-	rewardZone(zone, lastZone)
 
 	-- Этап ещё не очищен целиком: следующий подождёт
 	for _, z in ipairs(zones) do
@@ -279,12 +272,12 @@ local function finishZone(zone)
 	for _, z in ipairs(zones) do
 		if z.state == "locked" and (not nextStage or z.config.Stage == nextStage) then
 			nextStage = z.config.Stage
-			snapshotWork(z)
 			z.state = "active"
 			z.stateValue.Value = "active"
 			openGate(z.config.Gate)
 		end
 	end
+	rewardStage(zone, nextStage == nil)
 	if nextStage then
 		return
 	end
@@ -656,11 +649,18 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	local samples = {}
 	local touched = 0
 	local hitZones = {}
+	local sources = if toPile then {} else nil
 
 	-- Из кучи берётся сразу много (PileTake порций/с), остаток рюкзака — со снега
 	if toolCfg.PileTake and not toPile then
-		local took, at =
-			PileServer.take(origin, look, reach, coneCos, math.min(toolCfg.PileTake * stats.Speed * dt, freePortions))
+		local took, at = PileServer.take(
+			player,
+			origin,
+			look,
+			reach,
+			coneCos,
+			math.min(toolCfg.PileTake * stats.Speed * dt, freePortions)
+		)
 		if took > 0 then
 			gained += took
 			fromPile = took
@@ -753,6 +753,11 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 		end
 
 		if gained > before then
+			local amount = gained - before
+			ZoneWork.record(zone, player, amount)
+			if sources then
+				ZoneWork.addSource(sources, zone, player.UserId, amount)
+			end
 			table.insert(hitZones, zone)
 		end
 	end
@@ -765,12 +770,12 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 		return 0
 	end
 
-	-- работа игрока для наград за зоны и таблицы рекордов: срезанное, куда бы оно ни пошло
+	-- В рекорд идёт только срез. Зачёт помощи с кучами хранится в ZoneWork.
 	addCut(player, gained - fromPile)
 
 	if toPile then
 		-- Движок: всё в кучу перед игроком, комья летят в неё
-		local at = PileServer.push(player, origin, look, gained)
+		local at = PileServer.push(player, origin, look, gained, sources)
 		if at then
 			nozzlePos = Vector3.new(at.X, config.GroundTopY + 1, at.Z)
 		end

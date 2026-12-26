@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
+local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 
 local yard = workspace:WaitForChild("SnowYard")
 local pileFolder = yard:FindFirstChild("Piles") or Instance.new("Folder")
@@ -18,7 +19,7 @@ local manholeFolder = yard:FindFirstChild("Manholes")
 
 local PileServer = {}
 
-type Pile = { part: Part, portions: number, owner: Player? }
+type Pile = { part: Part, portions: number, owner: Player?, sources: ZoneWork.Sources }
 
 local piles: { Pile } = {}
 -- Куча, которую игрок сейчас толкает Движком
@@ -76,7 +77,7 @@ local function newPile(pos: Vector3, owner: Player?): Pile
 	part.CastShadow = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	local pile: Pile = { part = part, portions = 0, owner = owner }
+	local pile: Pile = { part = part, portions = 0, owner = owner, sources = {} }
 	place(pile, pos)
 	part.Parent = pileFolder
 	table.insert(piles, pile)
@@ -136,6 +137,7 @@ local function melt(pile: Pile, manhole)
 	if not cash then
 		return
 	end
+	ZoneWork.deliver(pile.sources, player, 1)
 	local c = (cashCarry[player] or 0) + portions * config.ManholePayRatio * Shop.cashMultiplier(player)
 	local pay = math.floor(c + 1e-6)
 	cashCarry[player] = c - pay
@@ -170,6 +172,7 @@ local function mergeInto(pile: Pile)
 		local q = piles[i]
 		if q ~= pile and (pilePos(q) - pos).Magnitude < (r + PileServer.radius(q.portions)) * 0.7 then
 			pile.portions += q.portions
+			ZoneWork.merge(pile.sources, q.sources)
 			destroyPile(q)
 		end
 	end
@@ -177,7 +180,13 @@ end
 
 -- Движок: куча едет перед игроком, срезанный снег (portions) добавляется в неё.
 -- rootPos — корень персонажа, look — горизонтальный unit. Возвращает позицию кучи (для комьев) или nil.
-function PileServer.push(player: Player, rootPos: Vector3, look: Vector3, portions: number): Vector3?
+function PileServer.push(
+	player: Player,
+	rootPos: Vector3,
+	look: Vector3,
+	portions: number,
+	sources: ZoneWork.Sources?
+): Vector3?
 	local root = flat(rootPos)
 	local pile = attached[player]
 	if pile and not table.find(piles, pile) then
@@ -216,6 +225,9 @@ function PileServer.push(player: Player, rootPos: Vector3, look: Vector3, portio
 	attached[player] = pile
 	pile.owner = player
 	pile.portions += portions
+	if sources then
+		ZoneWork.merge(pile.sources, sources)
+	end
 
 	-- Толкаем, но не тянем: если куча дальше своего места перед игроком, она стоит
 	local front = frontFor(pile.portions)
@@ -242,6 +254,7 @@ end
 
 -- Рука/Лопата берут из куч в конусе: до maxPortions суммарно. Возвращает (взято, точка для комьев)
 function PileServer.take(
+	player: Player,
 	origin: Vector3,
 	look: Vector3,
 	reach: number,
@@ -269,15 +282,18 @@ function PileServer.take(
 			inCone = off:Dot(look) > 0 and lateral < r
 		end
 		if inReach and inCone then
-			local got = math.min(pile.portions, maxPortions - taken)
+			local original = pile.portions
+			local got = math.min(original, maxPortions - taken)
 			pile.portions -= got
 			taken += got
 			sample = Vector3.new(pile.part.Position.X, groundY + r, pile.part.Position.Z)
 			if pile.portions < 0.05 then
 				-- крошки добираем сразу, чтобы не оставалось видимых шариков
 				taken += pile.portions
+				ZoneWork.deliver(pile.sources, player, 1)
 				destroyPile(pile)
 			else
+				ZoneWork.deliver(pile.sources, player, got / original)
 				place(pile, pilePos(pile))
 			end
 		end

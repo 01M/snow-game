@@ -17,12 +17,13 @@ MatchCache.ATTRIBUTES = {
 	"FindCash",
 	"IapCash",
 	"MatchCrystals",
-	"SnowCut", -- срезанные порции за матч (BlowServer): награды за зоны и таблица рекордов
+	"SnowCut", -- срезанные порции за матч (BlowServer): итоги и таблица рекордов
 	"CrystalCarry", -- дробный остаток Crystal Sense (PlayerData.addCrystals)
 }
 
 export type State = {
 	Cash: number,
+	Backpack: number?, -- порции снега, включая ледышки сверх вместимости. Без поля рюкзак пуст.
 	OwnedTools: { string },
 	ToolUpgrades: { [string]: any },
 	Attributes: { [string]: any },

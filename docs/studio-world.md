@@ -42,8 +42,15 @@ Rojo этим не управляет: всё хранится в местах �
 |---|---|---|---|
 | Рука | Hand | 81467688374407 (`Icon` в `Config.Tools`) | Больше не выдаётся, модель не используется. `[не проверено]` «Cartoon glove» 15603104393 (Squidward77chair), манжета Cuff |
 | Лопата | Shovel | 94854665192337 | С 2026-11-05 вариант A из `blender/shovel.py` (FBX `blender/exports/shovel/shovel_a.fbx`): 4 MeshPart `ShovelPlastic`, `ShovelMetal`, `ShovelSteel`, `ShovelGrip`, сварены с Handle в перекладине D-ручки. Grip подобран от корпуса (ковш над ямой среза), не от камеры. Витрина `Shelf_Shovel.Display.ShovelA` — те же меши, Anchored, масштаб под полку. Старая модель («CSG Snow Shovel» 2878167216) и старая витрина (`Display_ShovelMesh`) в `ServerStorage._OldShovel`. Вариант B и импорты FBX в `ServerStorage._ShovelCandidates`, пока Олег не решит. Откат: вернуть `_OldShovel.Лопата` в `SnowTools` вместо новой, `Display_ShovelMesh` (имя `ShovelMesh`) в `Display` вместо `ShovelA`. |
-| Движок | Blower | 75822675257669 | Parts: скребок на черенке |
-| Снегоуборщик | Vacuum | 87257815873674 | Parts |
+| Движок | Blower | 75822675257669 | `blender/snow_pusher.py` → модель 125498268351522, 5 MeshPart, 4844 треугольника, 3,632 × 2,778 × 4,132 studs |
+| Снегоуборщик | Vacuum | 87257815873674 | `blender/snowblower.py` → модель 79641625364170, 7 MeshPart, 6984 треугольника, 2,610 × 2,537 × 3,570 studs |
+
+### Подгонка инструментов в House Map
+
+- 2026-12-26 в Studio обновлены шаблоны в `ServerStorage.SnowTools` и соответствующие `Workspace.ToolShop.Shelves.Shelf_<Id>.Display`. Оригиналы инструмента и витрины каждой пары лежат в `ServerStorage._BeforeAlpineTools.<Id>`. При возврате заменять пару целиком, в SnowTools оставлять по одному Tool на SnowToolId.
+- В GLB этих двух инструментов начало координат совпадает с Handle, 1 единица соответствует 1 stud. У вставленных пакетов масштаб 1, локальный поворот относительно Handle по Y на 180°. Проверять по направлению отвала и фар к −Z. У снегоуборщика имена MeshPart начинаются с `Blower_`, хотя его игровой Id — `Vacuum`.
+- При импорте Studio показала все 12 мешей серыми. В экземплярах пакетов восстановлены Color и Material из палитр Blender. У каждой детали выключены CanCollide, CanTouch и CanQuery. В руках детали Massless и соединены с Handle через WeldConstraint. Сохранены Grip, Nozzle, SuctionDust и исходные TextureId. Витрины закреплены. Движок уменьшен до 0,79 и повёрнут по X на −69°, снегоуборщик уменьшен до 0,89 и повёрнут по Y на 110° до учёта импортного разворота.
+- Поправки находятся в экземплярах пакетов в Studio. Обновление пакетов из исходных моделей может сбросить их. Публикацию пакетов и мест не выполняли.
 
 ## House Map: прочее
 
@@ -101,11 +108,21 @@ Rojo этим не управляет: всё хранится в местах �
 | Atmosphere | Density 0.22, Offset 0.15, Haze 1.4, Glare 0, Color (150, 170, 220), Decay (95, 110, 165) |
 | Эффекты | Bloom 0.4 / порог 1.3, SunRays 0, `WinterColor` Saturation 0.12 |
 
-- Небо `Lighting.WinterSky`: своё, из `blender/skybox.py` (горы, луна, звёзды), `CelestialBodiesShown` выключен, `StarCount` 0. Картинки в `blender/sky/`.
-- `SkyboxRt` показывается со стороны −X, а `SkyboxLf` со стороны +X (проверено 2026-11-01 по швам): `sky_lf.png` идёт в `SkyboxRt`, `sky_rt.png` в `SkyboxLf`.
+- В House Map и Lobby используется одно небо `Lighting.WinterSky` из `blender/alpine_sky.py`. Луна входит в панораму. Её направление и рисунок взяты из `blender/skybox.py`. Значения `CelestialBodiesShown = false`, `StarCount = 0`. Прежнее небо каждой карты хранится в `ServerStorage._BeforeAlpineSky`. Для отката перенести из него шесть значений Skybox в существующий WinterSky.
+- Для сборки в Blender 5.3.1 выполнить `blender --background --factory-startup --python blender/alpine_sky.py -- <папка> 1024`. Генератор проверяет 12 стыков. Грань +X идёт в `SkyboxLf`, −X в `SkyboxRt`.
+
+| Свойство | Файл | Roblox Image ID |
+|---|---|---|
+| `SkyboxFt` | `alpine_ft.png` | 103041591804958 |
+| `SkyboxLf` | `alpine_rt.png` | 125315975718566 |
+| `SkyboxBk` | `alpine_bk.png` | 84492284924533 |
+| `SkyboxRt` | `alpine_lf.png` | 71204674398588 |
+| `SkyboxUp` | `alpine_up.png` | 118386715080198 |
+| `SkyboxDn` | `alpine_dn.png` | 105183914972107 |
+
 - При `ClockTime` около 18 и позже Roblox затемняет небо и окрашивает его в коричневый, поэтому вечер сделан иначе: время 17.0, слабое солнце и синий свет окружения.
 - Окна и фонари — Neon (165, 98, 50). Светлее цвет уходит в плоский жёлтый.
-- Новые картинки загружаются инструментом `upload_image`: он берёт их только по http, поэтому папку надо временно раздать на localhost.
+- Шесть PNG и два GLB загружены через `open_cloud_invoke` с локальными файлами. В Studio для этого проекта сработал доступ к родительской папке в Assistant Settings → MCP Permissions → Local file access, хотя `get_permissions` возвращал пустой список upload_directories. Для повторной установки использовать существующие ID.
 - `[не проверено]` `LightingStyle` меняется только вручную в Properties, не скриптом и не через MCP.
 
 ## Модели из Blender

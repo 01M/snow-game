@@ -31,7 +31,15 @@ local HIDDEN_Y = SKIRT_BOTTOM
 -- Цвет по толщине: тонкий/примятый снег серо-голубой, свежий белый (иначе при ровном свете глубину не видно)
 local COLOR_FRESH = Color3.fromRGB(255, 255, 255)
 local COLOR_THIN = Color3.fromRGB(176, 190, 214)
-local COLOR_FULL_DEPTH = 0.3 -- тонкий слой на площадке и тротуаре тоже должен быть белым, иначе виден край зоны
+local COLOR_FULL_DEPTH = 0.3
+local COLOR_HOLLOW = Color3.fromRGB(222, 234, 249)
+
+-- Впадины холоднее гребней. Доля от местной глубины сохраняет градиент на стыках полей.
+local function snowColor(h: number, cap: number): Color3
+	local crest = math.clamp((h / math.max(cap, 0.01) - 0.38) * 1.8, 0, 1)
+	local fresh = COLOR_HOLLOW:Lerp(COLOR_FRESH, crest)
+	return COLOR_THIN:Lerp(fresh, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+end
 
 local LOCKED_STRIDE = 4 -- шаг сетки закрытой зоны, точек
 local ALWAYS_FINE_BELOW = 400 -- поле с меньшим числом точек всегда подробное: редкая сетка его потеряет
@@ -387,7 +395,7 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	if z.frost[i] and y < FROST_HEIGHT then
 		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
 	end
-	local color = COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+	local color = snowColor(h, z.cap[i])
 	-- Колеи и примятая дорожка меняют только поверхность. После среза полоса исчезает со снегом.
 	local track = z.tracks[i]
 	if track and shown > 0 then
@@ -529,17 +537,13 @@ local function updateBlocks(z)
 			p.Transparency = 0
 			local h = sum / n
 			local wx, wz = c.X + cell.lx, c.Z + cell.lz
+			local cap = z.zc:depthAt(wx, wz) * DRIFT_CAP
 			local vh = if sum <= 0
 				then FROST_HEIGHT + Y_LIFT
-				else math.max(
-					MIN_VISIBLE_HEIGHT,
-					visualHeight(h, z.zc:depthAt(wx, wz) * DRIFT_CAP, keepAt(z.zc, wx, wz))
-				)
+				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
-			p.Color = if sum <= 0
-				then COLOR_FRESH
-				else COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+			p.Color = if sum <= 0 then COLOR_FRESH else snowColor(h, cap)
 			if event and z.highlight and sum > 0 and Weather.distanceSquared(event, wx, wz) <= event.radius ^ 2 then
 				p.Color = p.Color:Lerp(Weather.colors[event.kind], 0.48)
 			end

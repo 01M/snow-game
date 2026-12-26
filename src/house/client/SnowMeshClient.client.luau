@@ -163,6 +163,45 @@ for stageIndex, sc in zoneConfig.Stages do
 	}
 end
 
+-- Тень у основания предметов. Центры запекаются в Edit, поэтому стриминг
+-- декора не меняет цвет уже видимых сугробов. Обходим лишь ближайшие вершины.
+local function contactShade(field, nx: number, nz: number, res: number): { [number]: number }
+	local result: { [number]: number } = {}
+	local data = workspace:GetAttribute("YardSnowContacts")
+	if field.Name ~= "Yard" or type(data) ~= "string" then
+		return result
+	end
+	local ok, spots = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(data)
+	end)
+	if not ok or type(spots) ~= "table" then
+		return result
+	end
+	for _, spot in spots do
+		local x = (spot[1] - field.Center.X + field.SizeX / 2) / res
+		local z = (spot[2] - field.Center.Z + field.SizeZ / 2) / res
+		local r = spot[3] / res
+		for ix = math.max(0, math.ceil(x - r)), math.min(nx - 1, math.floor(x + r)) do
+			for iz = math.max(0, math.ceil(z - r)), math.min(nz - 1, math.floor(z + r)) do
+				local d = ((ix - x) ^ 2 + (iz - z) ^ 2) / (r * r)
+				if d < 1 then
+					local i = ix * nz + iz + 1
+					result[i] = math.max(result[i] or 0, spot[4] * (1 - d) ^ 2)
+				end
+			end
+		end
+	end
+	return result
+end
+
+local function shadedSnow(color: Color3, weight: number?, h: number): Color3
+	if not weight or h <= 0 then
+		return color
+	end
+	local t = weight * math.min(1, h * 4)
+	return Color3.new(color.R * (1 - t), color.G * (1 - 0.84 * t), color.B * (1 - 0.65 * t))
+end
+
 local function buildField(fieldIndex: number)
 	local zc = zoneConfig.Fields[fieldIndex]
 	if not zc then
@@ -227,6 +266,7 @@ local function buildField(fieldIndex: number)
 		keep = keep,
 		frost = frost,
 		tracks = tracks,
+		shade = contactShade(zc, nx, nz, res),
 		srv = table.create(count, 0), -- высоты с сервера
 		shown = table.create(count, 0), -- показанные высоты: плавно догоняют easeTarget (EASE_TAU)
 		moving = {}, -- [i] = true: вершины, которые ещё догоняют высоту с сервера
@@ -395,7 +435,7 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	if z.frost[i] and y < FROST_HEIGHT then
 		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
 	end
-	local color = snowColor(h, z.cap[i])
+	local color = shadedSnow(snowColor(h, z.cap[i]), z.shade[i], h)
 	-- Колеи и примятая дорожка меняют только поверхность. После среза полоса исчезает со снегом.
 	local track = z.tracks[i]
 	if track and shown > 0 then
@@ -543,7 +583,8 @@ local function updateBlocks(z)
 				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
-			p.Color = if sum <= 0 then COLOR_FRESH else snowColor(h, cap)
+			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
+			p.Color = if sum <= 0 then COLOR_FRESH else shadedSnow(snowColor(h, cap), z.shade[mid], h)
 			if event and z.highlight and sum > 0 and Weather.distanceSquared(event, wx, wz) <= event.radius ^ 2 then
 				p.Color = p.Color:Lerp(Weather.colors[event.kind], 0.48)
 			end

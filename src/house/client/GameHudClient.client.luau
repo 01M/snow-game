@@ -909,29 +909,53 @@ end
 getThumb(player.UserId) -- свой портрет запрашиваем заранее: к открытию журнала он уже загружен
 
 -- ---------- Апгрейды ----------
--- Строки: инструменты из Config.Tools (по 3 апгрейда, у некупленных — замки ???) и рюкзак (Вместимость).
--- Покупка: рюкзак — Remotes.BuyUpgrade, инструменты — Remotes.BuyToolUpgrade; цены и проверки на сервере.
+-- Сначала Рука и рюкзак. Для каждого закрытого инструмента одна карточка с ролью и ценой.
 local upgradesPage = pages.Upgrades
-
+local Crystals = require(ReplicatedStorage.Shared:WaitForChild("Crystals"))
 local EFFECT_ICONS = { hold = "Hand", speed = "Boost", range = "Range", width = "Width" }
-local EFFECT_TAGS = {
-	hold = function()
-		return L("Upgrade.Tag.Hold")
-	end,
-	speed = function(u)
-		return L("Upgrade.Tag.Speed", { pct = math.floor(u.PerLevel * 100 + 0.5) })
-	end,
-	range = function(u)
-		return L("Upgrade.Tag.Range", { pct = math.floor(u.PerLevel * 100 + 0.5) })
-	end,
-	width = function(u)
-		return L("Upgrade.Tag.Width", { pct = math.floor(u.PerLevel * 100 + 0.5) })
-	end,
-}
+local TOOL_ART = { Hand = "ToolHand", Shovel = "ToolShovel", Blower = "ToolSnowPusher", Vacuum = "ToolSnowblower" }
 
+-- Используем тот же расчёт параметров, что и сервер. Скорость дана относительно базового инструмента.
+local function compareTag(key, now, after)
+	local function amount(value)
+		local n = string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", "")
+		return L("Upgrade.Tag." .. key, { value = n })
+	end
+	return if after then L("Upgrade.Compare", { a = amount(now), b = amount(after) }) else amount(now)
+end
+
+local function toolTag(item, levels, lv)
+	local u = item.upgrade
+	if u.Effect == "hold" then
+		return L(if lv == 0 then "Upgrade.Tag.Hold" else "Upgrade.Bought")
+	end
+	local tool = config.getTool(item.toolId)
+	local preview = table.clone(levels[item.toolId] or {})
+	local function sample(level)
+		preview[u.Id] = level
+		local stats = config.getToolStats(tool, preview, Crystals.cutMultiplier(player))
+		if u.Effect == "speed" then
+			return stats.Speed * 100, "Cut"
+		elseif u.Effect == "range" then
+			return stats.Range, "Studs"
+		elseif stats.StripWidth then
+			return stats.StripWidth, "Studs"
+		end
+		return math.min(stats.HalfAngle, 85) * 2, "Angle"
+	end
+	local before, key = sample(lv)
+	return compareTag(key, before, if lv < u.MaxLevel then sample(lv + 1) else nil)
+end
+
+local rawLevels, cachedLevels = nil, {}
 local function decodeLevels()
-	local ok, all = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("ToolUpgrades") or "{}")
-	return ok and type(all) == "table" and all or {}
+	local raw = player:GetAttribute("ToolUpgrades") or "{}"
+	if raw ~= rawLevels then
+		rawLevels = raw
+		local ok, all = pcall(HttpService.JSONDecode, HttpService, raw)
+		cachedLevels = ok and type(all) == "table" and all or {}
+	end
+	return cachedLevels
 end
 
 local function ownsTool(toolId)
@@ -970,9 +994,9 @@ for _, tool in ipairs(config.Tools) do
 			icon = EFFECT_ICONS[u.Effect] or "Upgrade",
 		})
 	end
-	table.insert(UPGRADE_ROWS, { category = upperRu(toolName), toolId = tool.Id, items = items })
+	table.insert(UPGRADE_ROWS, { category = upperRu(toolName), toolId = tool.Id, tool = tool, items = items })
 end
-table.insert(UPGRADE_ROWS, {
+table.insert(UPGRADE_ROWS, 2, {
 	category = L("Upgrade.Backpack.Category"),
 	items = {
 		{
@@ -988,12 +1012,12 @@ table.insert(UPGRADE_ROWS, {
 -- Страница тянется по листу: слева список строк (инструмент — подпись и три карточки), он листается;
 -- справа на всю высоту — блок описания с ценой и кнопкой покупки (Ui.priceButton). Карточки — Ui.card.
 local selectedUpgrade = nil
-local upgradeCards = {} -- [карточка] = её апгрейд
-
 local descTitle, descTag, descText, descIcon, levelText, levelPips, walletLabel, buyPrice
+local refreshUpgrades
 
 local function selectUpgrade(item)
 	selectedUpgrade = item
+	refreshUpgrades()
 end
 
 -- Состояние карточки инструмента: уровень, цена следующего, открыт ли (инструмент куплен)
@@ -1056,14 +1080,57 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 		}),
 	})
 
+	rowData.cards = cardsRow
+	if rowData.tool and rowData.tool.Price > 0 then
+		local tool = rowData.tool
+		local offer = Ui.card({
+			Name = "Goal_" .. tool.Id,
+			Position = cardsRow.Position,
+			Size = cardsRow.Size,
+			Parent = row,
+		}, true, 12)
+		rowData.offer = offer
+		Ui.icon(TOOL_ART[tool.Id], {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(48, 48),
+			Parent = offer,
+		})
+		label({
+			Name = "Role",
+			Position = UDim2.fromOffset(64, 6),
+			Size = UDim2.new(1, -181, 1, -12),
+			Text = L("Upgrade." .. tool.Id .. ".Role", { pct = math.round(config.ManholePayRatio * 100) }),
+			TextColor3 = C.ink,
+			TextWrapped = true,
+			TextScaled = true,
+			Parent = offer,
+		}, { new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 13 }) })
+		rowData.symbol = Ui.icon("Cash", {
+			Position = UDim2.new(1, -103, 0.5, -15),
+			Size = UDim2.fromOffset(30, 30),
+			Parent = offer,
+		})
+		label({
+			Name = "Price",
+			Position = UDim2.new(1, -67, 0, 0),
+			Size = UDim2.new(0, 60, 1, 0),
+			Text = Ui.number(tool.Price),
+			TextSize = 21,
+			FontFace = Ui.Font.heavy,
+			Parent = offer,
+		})
+		offer.Activated:Connect(function()
+			selectUpgrade(rowData)
+		end)
+	end
 	for j, item in ipairs(rowData.items) do
 		local card = Ui.card({
 			Name = item.kind == "tool" and ("Card_" .. item.toolId .. "_" .. item.upgrade.Id) or ("Card_" .. item.id),
 			LayoutOrder = j,
-			Size = UDim2.new(1 / 3, -6, 1, 0),
+			Size = if item.kind == "backpack" then UDim2.fromScale(1, 1) else UDim2.new(1 / 3, -6, 1, 0),
 			Parent = cardsRow,
 		}, true, 12)
-		upgradeCards[card] = item
 		item.card = card
 		item.iconLabel = Ui.icon(item.icon, {
 			AnchorPoint = Vector2.new(0, 0.5),
@@ -1177,7 +1244,6 @@ upgradeArt = Ui.icon("Backpack", {
 	Size = UDim2.fromOffset(132, 132),
 	Parent = detail,
 })
-local TOOL_ART = { Hand = "ToolHand", Shovel = "ToolShovel", Blower = "ToolSnowPusher", Vacuum = "ToolSnowblower" }
 -- уровень: подпись и крупные деления
 levelText = label({
 	AnchorPoint = Vector2.new(0, 1),
@@ -1202,10 +1268,9 @@ local levelStrip = new("Frame", {
 	}),
 })
 levelPips = {}
-for k = 1, 5 do
+for k = 1, config.BackpackMaxLevel do
 	levelPips[k] = new("Frame", {
 		LayoutOrder = k,
-		Size = UDim2.new(1 / 5, -5, 1, 0),
 		BackgroundColor3 = Ui.Color.surfaceLine,
 		Parent = levelStrip,
 	}, { corner(6) })
@@ -1215,6 +1280,9 @@ local function setDetailLevel(text, lv, max)
 	levelText.Text = text
 	for k, pip in ipairs(levelPips) do
 		pip.Visible = k <= max
+		if max > 0 then
+			pip.Size = UDim2.new(1 / max, -6 + 6 / max, 1, 0)
+		end
 		pip.BackgroundColor3 = k <= lv and C.green or Ui.Color.surfaceLine
 	end
 end
@@ -1247,6 +1315,27 @@ buyPrice = Ui.priceButton("Cash", {
 	Size = UDim2.new(1, -24, 0, 60),
 	Parent = detail,
 })
+
+local trackButton = Ui.button({
+	Name = "Track",
+	Kind = "primary",
+	Icon = "Map",
+	Text = L("Upgrade.Track"),
+	TextSize = 18,
+	IconSize = 30,
+	AnchorPoint = buyPrice.button.AnchorPoint,
+	Position = buyPrice.button.Position,
+	Size = buyPrice.button.Size,
+	Parent = detail,
+})
+trackButton.Visible = false
+trackButton.Activated:Connect(function()
+	local row = selectedUpgrade
+	if row and row.offer and not ownsTool(row.toolId) then
+		Guidance.toggleTarget(row.toolId)
+		refreshUpgrades()
+	end
+end)
 
 buyPrice.button.Activated:Connect(function()
 	local item = selectedUpgrade
@@ -1740,13 +1829,43 @@ local function refreshHud()
 		local matchState = workspace:GetAttribute("MatchState")
 		local onboardingDone = stepsDone ~= nil and stepsDone >= #tasks
 		local shovelGoal = matchState == "playing" and Guidance.wantsShovel(player)
-		if shovelGoal then
+		local targetId = Guidance.target(player)
+		local target = targetId and config.getTool(targetId)
+		-- Цель из журнала не перекрывает первые сбор и сдачу или подсказку про кучи.
+		if
+			target
+			and matchState == "playing"
+			and not (target.Id == "Shovel" and current and current.id == "BuyShovel")
+			and not currentZoneWaiting
+			and not barProgress.waitingForPiles
+			and (onboardingDone or (current and current.id ~= "Collect" and current.id ~= "Sell"))
+		then
+			local ready = cash >= target.Price
+			taskCard.Visible = true
+			taskTag.Text = L("Hud.FundTag")
+			taskTag.BackgroundColor3 = Ui.Color.blue
+			taskText.Text = L(if ready then "Hud.ToolReady" else "Hud.ToolFund", {
+				tool = L("Tool." .. target.Id),
+				n = target.Price - cash,
+			})
+			setTaskReward(nil)
+			taskBar.Visible = true
+			setTaskBar(math.min(1, cash / target.Price), if ready then Ui.Color.green else Ui.Color.ice)
+			taskCount.Text = Ui.number(target.Price)
+		elseif shovelGoal then
 			taskCard.Visible = true
 			taskTag.Text = L(if current then "Hud.CurrentTask" else "Hud.NextGoal")
 			taskTag.BackgroundColor3 = if current then Ui.Color.green else Ui.Color.blue
 			taskText.Text = L(if cash >= SHOVEL_PRICE then "Hud.ShovelReady" else "Hud.HandOrShovel")
 			setTaskReward(current and current.reward)
-			taskHint.Text = L("Hud.HandUpgradePath")
+			local hand = decodeLevels().Hand
+			local hold = config.getToolUpgrade("Hand", "Hold")
+			local holdPrice = hold and config.getToolUpgradePrice(hold, hand and hand.Hold or 0)
+			taskHint.Text = if holdPrice
+					and cash >= holdPrice
+					and cash < SHOVEL_PRICE
+				then L("Hud.HoldOffer", { price = holdPrice })
+				else L("Hud.HandUpgradePath")
 			taskHint.Visible = true
 			taskBar.Visible = false
 			taskCount.Text = string.format("%d/%d", math.min(cash, SHOVEL_PRICE), SHOVEL_PRICE)
@@ -1836,112 +1955,122 @@ local function refreshJournal()
 		end
 	end
 
-	-- апгрейды
+	refreshUpgrades()
+end
+
+refreshUpgrades = function()
 	local cash = getStat("Cash")
 	local price, gain = getBackpackUpgrade()
 	local level = player:GetAttribute("BackpackUpgradeLevel") or 0
+	local capacity = player:GetAttribute("BackpackCapacity") or config.BackpackCapacity
 	local levels = decodeLevels()
+	local goal = Guidance.target(player)
 	walletLabel.Text = L("Shop.CashPrice", { price = Ui.number(cash) })
 
-	for _, rowData in ipairs(UPGRADE_ROWS) do
-		for _, item in ipairs(rowData.items) do
-			local state = "normal"
+	for _, row in ipairs(UPGRADE_ROWS) do
+		local open = not row.offer or ownsTool(row.toolId)
+		row.cards.Visible = open
+		if row.offer then
+			row.offer.Visible = not open
+			if not open then
+				Ui.setIcon(row.symbol, if goal == row.toolId then "Star" else "Cash")
+				Ui.setCardState(row.offer, if selectedUpgrade == row then "selected" else "normal")
+				if selectedUpgrade and selectedUpgrade.kind == "tool" and selectedUpgrade.toolId == row.toolId then
+					selectedUpgrade = row
+				end
+				continue
+			elseif selectedUpgrade == row then
+				selectedUpgrade = row.items[1]
+			end
+		end
+		for _, item in ipairs(row.items) do
+			local done
 			if item.kind == "backpack" then
+				item.nameLabel.Text = item.name
+					.. "  "
+					.. compareTag(
+						"Snow",
+						capacity,
+						if price then capacity + gain * Shop.backpackMultiplier(player) else nil
+					)
 				item.priceLabel.Text = if price
-					then L("Shop.CashPrice", { price = price }) .. " · " .. L("Upgrade.Level", { n = level })
+					then L("Shop.CashPrice", { price = price }) .. " · " .. L(
+						"Upgrade.LevelLine",
+						{ lv = level, max = config.BackpackMaxLevel }
+					)
 					else L("Upgrade.Max")
-				state = if price then "normal" else "done"
+				done = not price
 			else
-				local lv, nextPrice, open = toolUpgradeState(item, levels)
-				-- Некупленный инструмент: карточки закрыты (??? и замок)
-				item.nameLabel.Text = open and item.name or "???"
-				Ui.setIcon(item.iconLabel, open and item.icon or "Lock")
-				-- разовый купленный — «КУПЛЕНО», многоуровневый на максимуме — «МАКС»
-				item.priceLabel.Text = not open and ""
-					or nextPrice and L("Shop.CashPrice", { price = nextPrice })
-					or (item.upgrade.MaxLevel > 1 and L("Upgrade.Max") or L("Upgrade.Bought"))
+				local lv, nextPrice = toolUpgradeState(item, levels)
+				item.priceLabel.Text = if nextPrice
+					then L("Shop.CashPrice", { price = nextPrice })
+					else L(if item.upgrade.MaxLevel > 1 then "Upgrade.Max" else "Upgrade.Bought")
 				for k, pip in ipairs(item.pips) do
-					pip.Visible = open
 					pip.BackgroundColor3 = k <= lv and C.green or Ui.Color.surfaceLine
 				end
-				state = not open and "locked" or (not nextPrice and "done" or "normal")
+				done = not nextPrice
 			end
-			Ui.setCardState(item.card, item == selectedUpgrade and "selected" or state)
+			Ui.setCardState(item.card, if item == selectedUpgrade then "selected" elseif done then "done" else "normal")
 		end
 	end
 
 	local item = selectedUpgrade
-	buyPrice.button.Interactable = not item or item.kind ~= "backpack" or price ~= nil
-	if item and item.kind == "backpack" then
-		descTitle.Text = item.name
-		Ui.setIcon(descIcon, item.icon)
+	local isOffer = item.offer ~= nil
+	trackButton.Visible = isOffer
+	buyPrice.button.Visible = not isOffer
+	if isOffer then
+		local tool = item.tool
+		local pinned = goal == tool.Id
+		local params = {
+			pct = math.round(config.ManholePayRatio * 100),
+			n = tool.StripWidth
+				or (tool.PileTake and math.round(tool.PileTake * Crystals.cutMultiplier(player) * 10) / 10),
+		}
+		descTitle.Text = L("Tool." .. tool.Id)
+		Ui.setIcon(descIcon, TOOL_ART[tool.Id])
+		Ui.setIcon(upgradeArt, TOOL_ART[tool.Id])
+		descTag.Text = L("Shop.CashPrice", { price = Ui.number(tool.Price) })
+		descText.Text = L("Upgrade." .. tool.Id .. ".Use", params)
+		setDetailLevel(
+			if cash >= tool.Price then L("Upgrade.InShed") else L("Upgrade.Short", { n = tool.Price - cash }),
+			0,
+			0
+		)
+		Ui.setKind(trackButton, if pinned then "neutral" else "primary")
+		trackButton:FindFirstChild("Text").Text = L(if pinned then "Upgrade.Untrack" else "Upgrade.Track")
+		return
+	end
+
+	descTitle.Text = item.name
+	Ui.setIcon(descIcon, item.icon)
+	descText.Text = item.desc
+	local maxLevel = config.BackpackMaxLevel
+	if item.kind == "backpack" then
 		Ui.setIcon(upgradeArt, "Backpack")
-		descTag.Visible = price ~= nil
-		descTag.Text = L("Upgrade.Backpack.Tag", { n = gain * Shop.backpackMultiplier(player) })
-		descText.Text = item.desc
-			.. "\n"
-			.. L("Upgrade.Backpack.Now", { n = player:GetAttribute("BackpackCapacity") or config.BackpackCapacity })
-		upgradeArt.ImageTransparency = 0
-		setDetailLevel(L("Upgrade.LevelLine", { lv = level, max = config.BackpackMaxLevel }), 0, 0)
-		if not price then
-			buyPrice.set("max", L("Upgrade.MaxButton"))
-		elseif cash >= price then
-			buyPrice.set("buy", L("Upgrade.Buy", { price = price }))
-		else
-			buyPrice.set("need", L("Upgrade.Need", { price = price }))
-		end
-	elseif item and item.kind == "tool" then
-		local lv, nextPrice, open = toolUpgradeState(item, levels)
-		local u = item.upgrade
-		Ui.setIcon(upgradeArt, TOOL_ART[item.toolId] or "Upgrade")
-		upgradeArt.ImageTransparency = open and 0 or 0.6
-		if not open then
-			descTitle.Text = "???"
-			Ui.setIcon(descIcon, "Lock")
-			descTag.Visible = false
-			descText.Text = L("Upgrade.LockedDesc", { tool = item.toolName })
-			setDetailLevel("", 0, 0)
-			buyPrice.set("locked", L("Upgrade.LockedButton"))
-		else
-			descTitle.Text = item.name
-			Ui.setIcon(descIcon, item.icon)
-			descTag.Visible = true
-			descTag.Text = EFFECT_TAGS[u.Effect] and EFFECT_TAGS[u.Effect](u) or ""
-			descText.Text = item.desc
-			setDetailLevel(L("Upgrade.LevelLine", { lv = lv, max = u.MaxLevel }), lv, u.MaxLevel)
-			if not nextPrice then
-				if u.MaxLevel > 1 then
-					buyPrice.set("max", L("Upgrade.MaxButton"))
-				else
-					buyPrice.set("owned", L("Upgrade.BoughtButton"))
-				end
-			elseif cash >= nextPrice then
-				buyPrice.set("buy", L("Upgrade.Buy", { price = nextPrice }))
-			else
-				buyPrice.set("need", L("Upgrade.Need", { price = nextPrice }))
-			end
-		end
+		descTag.Text =
+			compareTag("Snow", capacity, if price then capacity + gain * Shop.backpackMultiplier(player) else nil)
 	else
-		descTitle.Text = L("Upgrade.Title")
-		Ui.setIcon(descIcon, "Upgrade")
-		descTag.Visible = false
-		descText.Text = L("Upgrade.PickDesc")
-		setDetailLevel("", 0, 0)
-		buyPrice.set("locked", L("Upgrade.PickButton"))
+		level, price = toolUpgradeState(item, levels)
+		maxLevel = item.upgrade.MaxLevel
+		Ui.setIcon(upgradeArt, TOOL_ART[item.toolId])
+		descTag.Text = toolTag(item, levels, level)
+	end
+	setDetailLevel(L("Upgrade.LevelLine", { lv = level, max = maxLevel }), level, maxLevel)
+	buyPrice.button.Interactable = price ~= nil and cash >= price
+	if not price then
+		if maxLevel > 1 then
+			buyPrice.set("max", L("Upgrade.MaxButton"))
+		else
+			buyPrice.set("owned", L("Upgrade.BoughtButton"))
+		end
+	elseif cash >= price then
+		buyPrice.set("buy", L("Upgrade.Buy", { price = price }))
+	else
+		buyPrice.set("need", L("Upgrade.Need", { price = price - cash }))
 	end
 end
 
--- По умолчанию выбран первый апгрейд первого инструмента (у Руки — «Удержание»)
-for _, item in pairs(upgradeCards) do
-	if
-		item
-		and item.kind == "tool"
-		and item.toolId == config.Tools[1].Id
-		and item.upgrade == config.Tools[1].Upgrades[1]
-	then
-		selectUpgrade(item)
-	end
-end
+selectUpgrade(UPGRADE_ROWS[1].items[1])
 
 while true do
 	refreshHud()

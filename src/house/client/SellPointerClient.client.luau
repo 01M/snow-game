@@ -1,5 +1,5 @@
 --!strict
--- Один указатель к цели: первая покупка, первая продажа или почти полный рюкзак.
+-- Один указатель к цели: люк для активной кучи, продажа или выбранная полка.
 -- В поле зрения показываем метку, за краем обзора — стрелку. Вблизи цели указатель скрывается.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local Guidance = require(snowGame:WaitForChild("Guidance"))
+local ZoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
+local Toasts = require(snowGame:WaitForChild("Toasts"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
@@ -20,7 +22,13 @@ local METERS_PER_STUD = 0.28
 local ELLIPSE_X, ELLIPSE_Y = 0.3, 0.26 -- полуоси эллипса стрелки (доля экрана)
 local UPDATE_EVERY = 0.1
 local SELL = { Icon = "Melter", Text = "Hud.SellMarker", Offset = Vector3.new(0, 7, 0), Near = 16 }
-local SHED = { Icon = "ToolShovel", Text = "Hud.ShedMarker", Offset = Vector3.new(0, 6, 0), Near = 7 }
+local MANHOLE = { Icon = "ToolSnowPusher", Text = "Hud.ManholeMarker", Offset = Vector3.new(0, 4, 0), Near = 0 }
+local MANHOLE_RATE = math.round(config.ManholePayRatio * 100)
+local TOOL_ICONS: { [string]: string } = { Shovel = "ToolShovel", Blower = "ToolSnowPusher", Vacuum = "ToolSnowblower" }
+local SHELVES: { [string]: typeof(SELL) } = {}
+for id, icon in TOOL_ICONS do
+	SHELVES[id] = { Icon = icon, Text = "Hud.ShedMarker", Offset = Vector3.new(0, 6, 0), Near = 7 }
+end
 
 -- Проекция камеры и обе подсказки используют одну область без отступа верхней панели Roblox.
 local playerGui = player:WaitForChild("PlayerGui")
@@ -35,7 +43,7 @@ local screen = new("ScreenGui", {
 local marker = Ui.pill({
 	Name = "SellMarker",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Size = UDim2.fromOffset(150, 40),
+	Size = UDim2.fromOffset(178, 40),
 	BackgroundColor3 = Ui.Color.amber,
 	Parent = screen,
 }, {
@@ -48,7 +56,7 @@ local marker = Ui.pill({
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = Ui.Color.ink,
 		Text = "",
-	}, { new("UITextSizeConstraint", { MaxTextSize = 22 }) }),
+	}, { new("UITextSizeConstraint", { MaxTextSize = 18 }) }),
 })
 local markerText = marker:FindFirstChild("Text") :: TextLabel
 local markerIcon = marker:FindFirstChild("Icon") :: ImageLabel
@@ -92,7 +100,56 @@ local function stat(name: string): number
 	return if value and value:IsA("IntValue") then value.Value else 0
 end
 
+local teamHintShown = false
+local function pileDestination(): BasePart?
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if not tool or tool:GetAttribute("SnowToolId") ~= "Blower" then
+		return nil
+	end
+	local yard = workspace:FindFirstChild("SnowYard")
+	local piles = yard and yard:FindFirstChild("Piles")
+	if not piles then
+		return nil
+	end
+	for _, pile in piles:GetChildren() do
+		if not pile:IsA("BasePart") or pile:GetAttribute("PusherId") ~= player.UserId then
+			continue
+		end
+		local pos = pile.Position
+		local area = ZoneConfig.zoneAt(pos.X, pos.Z)
+		local holes = yard and yard:FindFirstChild("Manholes")
+		-- Не ведём к люку через ограду из другой зоны или по дальнему проходу за домом.
+		if area and area.Name == "Yard" and holes then
+			local nearest: BasePart? = nil
+			local best = 60
+			for _, model in holes:GetChildren() do
+				local lid = model:IsA("Model") and model.PrimaryPart
+				if lid then
+					local distance = (lid.Position - pos).Magnitude
+					if distance < best then
+						nearest, best = lid, distance
+					end
+				end
+			end
+			if nearest then
+				return nearest
+			end
+		end
+		if not teamHintShown and #Players:GetPlayers() > 1 then
+			teamHintShown = true
+			Toasts.get().show(Locale.t("Hud.Pile.Team"), "info", "ToolShovel")
+		end
+		break
+	end
+	return nil
+end
+
 local function destination(position: Vector3): (BasePart?, typeof(SELL))
+	local lid = pileDestination()
+	if lid then
+		return lid, MANHOLE
+	end
 	local snow = stat("Backpack")
 	if snow > 0 and not Shop.hasPass(player, "AutoSell") then
 		local capacity = (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity) :: number
@@ -106,13 +163,14 @@ local function destination(position: Vector3): (BasePart?, typeof(SELL))
 			return Guidance.sellZone(position), SELL
 		end
 	end
-	if stat("Cash") >= Guidance.ShovelPrice and Guidance.wantsShovel(player) then
+	local goal = Guidance.shedGoal(player)
+	if goal and SHELVES[goal] then
 		local shop = workspace:FindFirstChild("ToolShop")
 		local shelves = shop and shop:FindFirstChild("Shelves")
-		local shelf = shelves and shelves:FindFirstChild("Shelf_Shovel")
+		local shelf = shelves and shelves:FindFirstChild("Shelf_" .. goal)
 		local anchor = shelf and shelf:FindFirstChild("PromptAnchor")
 		if anchor and anchor:IsA("BasePart") then
-			return anchor, SHED
+			return anchor, SHELVES[goal]
 		end
 	end
 	return nil, SELL
@@ -139,6 +197,8 @@ local function belowHud(x: number, y: number, half: Vector2, vp: Vector2): UDim2
 end
 
 local acc = UPDATE_EVERY
+local rateShown = false
+local signRange = 0
 local zone: BasePart?
 local style = SELL
 RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -161,6 +221,10 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		acc = 0
 		local nextZone, nextStyle = destination(root.Position)
 		zone = nextZone
+		if nextStyle == MANHOLE and nextZone and nextZone.Parent then
+			local sign = nextZone.Parent:FindFirstChild("ManholeBillboard", true)
+			signRange = if sign and sign:IsA("BillboardGui") and sign.Enabled then sign.MaxDistance else 0
+		end
 		if style ~= nextStyle then
 			style = nextStyle
 			Ui.setIcon(markerIcon, style.Icon)
@@ -191,9 +255,22 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		and point.Y < vp.Y - margin.Y
 	arrow.Visible = not onScreen
 	arrowIcon.Visible = not onScreen
+	if style == MANHOLE then
+		-- У крышки уже есть подсказка в мире. Вблизи и при первой стрелке тариф показываем в тосте.
+		local signed = onScreen and (target - camera.CFrame.Position).Magnitude < signRange
+		if not rateShown and (signed or not onScreen) then
+			Toasts.get().show(Locale.t(style.Text, { pct = MANHOLE_RATE }), "info", style.Icon)
+		end
+		rateShown = true
+		if signed then
+			screen.Enabled = false
+			return
+		end
+	end
 	if onScreen then
 		if refresh or not screen.Enabled or not marker.Visible then
-			markerText.Text = Locale.t(style.Text, { m = math.floor(distance * METERS_PER_STUD + 0.5) })
+			markerText.Text =
+				Locale.t(style.Text, { m = math.floor(distance * METERS_PER_STUD + 0.5), pct = MANHOLE_RATE })
 		end
 		markerScale.Scale = s
 		marker.Position = belowHud(point.X, point.Y, margin, vp)

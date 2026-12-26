@@ -1,14 +1,14 @@
 -- Shared settings for the snowblower snow-layer system.
 local BACKPACK_LEVELS = {
 	{ Capacity = 30, Price = 0 },
-	{ Capacity = 40, Price = 20 },
-	{ Capacity = 50, Price = 30 },
-	{ Capacity = 60, Price = 45 },
-	{ Capacity = 70, Price = 67 },
-	{ Capacity = 90, Price = 101 },
-	{ Capacity = 115, Price = 150 },
-	{ Capacity = 145, Price = 210 },
-	{ Capacity = 180, Price = 290 },
+	{ Capacity = 45, Price = 20 },
+	{ Capacity = 60, Price = 30 },
+	{ Capacity = 75, Price = 45 },
+	{ Capacity = 90, Price = 67 },
+	{ Capacity = 110, Price = 101 },
+	{ Capacity = 135, Price = 150 },
+	{ Capacity = 165, Price = 210 },
+	{ Capacity = 200, Price = 290 },
 }
 
 local Config = {
@@ -124,7 +124,7 @@ Config.Tools = {
 		MeltRate = 0.12,
 		MinDistance = 1.2,
 		NozzleOffset = 0.6,
-		PileTake = 9,
+		PileTake = 14,
 		Upgrades = {
 			{ Id = "Strength", Effect = "speed", MaxLevel = 5, BasePrice = 15, PerLevel = 0.15 },
 			{ Id = "Handle", Effect = "range", MaxLevel = 5, BasePrice = 20, PerLevel = 0.1 },

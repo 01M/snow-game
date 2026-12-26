@@ -16,6 +16,7 @@ local SnowField = require(script.Parent:WaitForChild("SnowField"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
+local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local remotes = snowGame:WaitForChild("Remotes")
@@ -590,33 +591,10 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	end
 
 	local origin = root.Position
-	local rootLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-	if rootLook.Magnitude < 0.05 then
+	local look, reach, apex, minDist = cutAim(root.CFrame, aimDirs[player], range, toolCfg)
+	if not look then
 		return 0
 	end
-	rootLook = rootLook.Unit
-
-	-- Направление конуса — взгляд игрока, если он не дальше 90° от корпуса, иначе корпус.
-	-- Дальность — до точки, где взгляд пересекает снег (смотришь под ноги — чистишь ближе)
-	local look = rootLook
-	local reach = range
-	local aim = aimDirs[player]
-	if aim then
-		local aimH = Vector3.new(aim.X, 0, aim.Z)
-		local hMag = aimH.Magnitude
-		if hMag > 0.05 and aimH:Dot(rootLook) >= 0 then
-			look = aimH / hMag
-		end
-		if aim.Y < -0.02 then
-			local eyeY = origin.Y + config.BlowEyeHeight
-			local snowTopY = config.GroundTopY + config.SnowBaseDepth
-			local groundDist = (eyeY - snowTopY) / -aim.Y * hMag
-			reach =
-				math.clamp(groundDist + 1, math.min((toolCfg.MinDistance or config.BlowMinDistance) + 1, range), range)
-		end
-	end
-	local minDist = toolCfg.MinDistance or config.BlowMinDistance
-	local apex = origin + look * (toolCfg.NozzleOffset or config.BlowNozzleOffset)
 
 	-- Backpack capacity check
 	local leaderstats = player:FindFirstChild("leaderstats")

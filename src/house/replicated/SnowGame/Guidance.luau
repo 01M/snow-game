@@ -37,6 +37,37 @@ function Guidance.wantsShovel(player: Player): boolean
 	return true
 end
 
+-- Выбор живёт только на клиенте. Покупка по-прежнему требует подхода к полке в сарае.
+local targetId: string? = nil
+
+function Guidance.toggleTarget(toolId: string)
+	local tool = config.getTool(toolId)
+	if tool and tool.Price > 0 then
+		targetId = if targetId == toolId then nil else toolId
+	end
+end
+
+function Guidance.target(player: Player): string?
+	if targetId and Guidance.ownsTool(player, targetId) then
+		targetId = nil
+	end
+	return targetId
+end
+
+function Guidance.shedGoal(player: Player): string?
+	local wanted = Guidance.target(player)
+	if not wanted and Guidance.wantsShovel(player) then
+		wanted = "Shovel"
+	end
+	local tool = wanted and config.getTool(wanted)
+	local stats = player:FindFirstChild("leaderstats")
+	local cash = stats and stats:FindFirstChild("Cash")
+	if tool and cash and cash:IsA("IntValue") and cash.Value >= tool.Price then
+		return wanted
+	end
+	return nil
+end
+
 local function horizontalDistance(a: Vector3, b: Vector3): number
 	return Vector2.new(a.X - b.X, a.Z - b.Z).Magnitude
 end

@@ -94,11 +94,16 @@ snowFolder.Name = "LocalSnow"
 snowFolder.Parent = workspace
 
 local fields = {} -- [fieldIndex] = состояние поля
+local fieldStates = {} -- поле → состояние его зоны, в том числе в общем меше стартового этапа
 local stages = {} -- [Stage] = общий меш полей этапа
 for stageIndex, sc in zoneConfig.Stages do
 	local states = {}
 	for _, zc in sc.Zones do
-		table.insert(states, yard:WaitForChild(zc.Name):WaitForChild("State"))
+		local state = yard:WaitForChild(zc.Name):WaitForChild("State")
+		table.insert(states, state)
+		for _, field in zc.Fields do
+			fieldStates[field] = state
+		end
 	end
 	stages[stageIndex] = {
 		config = sc,
@@ -832,3 +837,32 @@ RunService.Heartbeat:Connect(function(dt)
 		applyVertices(z, ids)
 	end
 end)
+
+-- Направляющие Снегоуборщика следуют за видимой поверхностью. Меш снега исключён из Raycast.
+local function snowSurface(p: Vector3): number?
+	for _, z in fields do
+		local field = z.zc
+		if not z.part or fieldStates[field].Value ~= "active" or field:depthAt(p.X, p.Z) <= 0 then
+			continue
+		end
+		local x = (p.X - field.Center.X + z.halfX) / z.res
+		local y = (p.Z - field.Center.Z + z.halfZ) / z.res
+		if z.useBlocks then
+			local cell = z.cells[math.min(x // z.B, z.cnx - 1) * z.cnz + math.min(y // z.B, z.cnz - 1) + 1]
+			if cell and cell.part.Transparency < 1 then
+				return cell.part.Position.Y + cell.part.Size.Y / 2
+			end
+			return field.GroundTopY
+		end
+		-- Интерполяция соседних вершин сглаживает движение линий при повороте камеры.
+		local ix, iz = math.clamp(math.floor(x), 0, z.nx - 2), math.clamp(math.floor(y), 0, z.nz - 2)
+		local i = ix * z.nz + iz + 1
+		local a = vertexValues(z, i):Lerp(vertexValues(z, i + 1), y - iz)
+		local b = vertexValues(z, i + z.nz):Lerp(vertexValues(z, i + z.nz + 1), y - iz)
+		return field.GroundTopY + Y_LIFT + math.max(0, a:Lerp(b, x - ix).Y - z.offset.Y)
+	end
+	return nil
+end
+
+local startPreview = require(snowGame:WaitForChild("StripPreview"))
+startPreview(snowSurface)

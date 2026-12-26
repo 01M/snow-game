@@ -24,6 +24,19 @@ type Pile = { part: Part, portions: number, owner: Player?, sources: ZoneWork.So
 local piles: { Pile } = {}
 -- Куча, которую игрок сейчас толкает Движком
 local attached: { [Player]: Pile } = {}
+
+-- PusherId нужен только личному указателю. Владелец выплаты может остаться и у отпущенной кучи.
+local function attach(player: Player, pile: Pile?)
+	local prev = attached[player]
+	if prev and prev ~= pile and prev.part:GetAttribute("PusherId") == player.UserId then
+		prev.part:SetAttribute("PusherId", nil)
+	end
+	attached[player] = pile
+	if pile and pile.part:GetAttribute("PusherId") ~= player.UserId then
+		pile.part:SetAttribute("PusherId", player.UserId)
+	end
+end
+
 -- Дробные остатки Cash и порций от люков (чтобы не терять при округлении)
 local cashCarry: { [Player]: number } = {}
 local snowCarry: { [Player]: number } = {}
@@ -217,12 +230,12 @@ function PileServer.push(
 	end
 	if not pile then
 		if portions <= 0 then
-			attached[player] = nil
+			attach(player, nil)
 			return nil
 		end
 		pile = newPile(frontFor(portions), player)
 	end
-	attached[player] = pile
+	attach(player, pile)
 	pile.owner = player
 	pile.portions += portions
 	if sources then
@@ -249,7 +262,7 @@ end
 
 -- Игрок отпустил Движок
 function PileServer.release(player: Player)
-	attached[player] = nil
+	attach(player, nil)
 end
 
 -- Рука/Лопата берут из куч в конусе: до maxPortions суммарно. Возвращает (взято, точка для комьев)
@@ -314,7 +327,7 @@ function PileServer.countIn(inside: (number, number) -> boolean): number
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	attached[player] = nil
+	attach(player, nil)
 	cashCarry[player] = nil
 	snowCarry[player] = nil
 	for _, pile in piles do

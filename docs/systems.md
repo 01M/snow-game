@@ -45,7 +45,7 @@ Numbers and lists are deliberately not repeated here: the source of truth is `Co
 
 - `Config.Tools` — the order equals the hotbar slots. The fields are described in the comment above the table. `Config.getToolStats` computes the stats with upgrades, one function for server and client.
 - Hand (`Bare = true`, `Config.BareTool`) works when there is no Tool in the character. `ToolClient` catches those clicks through `UserInputService`, and `BlowServer` treats empty hands as Hand. Hold costs 6 Cash and uses a `MeltRate` of 0.105. Dexterity costs 4 / 6 / 9 and adds 10% of the base cut rate per level. Grasp costs 6 / 9 / 13 and adds 6% of the base range per level.
-- Shovel costs 68 Cash. Its base `MeltRate` is 0.12, with `MinDistance = 1.2` and `NozzleOffset = 0.6`. Range remains 5 studs, the cone half-angle is 40°, and it takes up to 9 portions per second from a pile.
+- Shovel costs 68 Cash. Its base `MeltRate` is 0.12, with `MinDistance = 1.2` and `NozzleOffset = 0.6`. Range remains 5 studs, the cone half-angle is 40°, and it takes up to 14 portions per second at base speed from a pile.
 - `ToolServer` keeps what was bought and the levels, gives out tools after loading and on `CharacterAdded`, maintains the player attributes `OwnedTools` and `ToolUpgrades` (JSON). Everyone has the `Price = 0` tools and they are not saved.
 - Buying: a tool — a ProximityPrompt on the shed shelf (`ToolShopServer` → `ToolServer.buyTool`), an upgrade — remote `BuyToolUpgrade`, the backpack — remote `BuyUpgrade` or the stall's ProximityPrompt (`UpgradeShopServer`). Cooldown 0.3 s.
 - One `ToolClient` for all tools. Hold: `BlowState(true, look)` every `BlowAimInterval`, which is also the keepalive. Released, unequipped the tool, lost focus or opened a menu → `BlowState(false)`. Click: `ToolClick(look)` no more often than `Cooldown`. The bob is local only, through `RightGrip.C1`.
@@ -75,26 +75,34 @@ Numbers and lists are deliberately not repeated here: the source of truth is `Co
 
 ## Backpack progression
 
-The server, journal and stall read the same backpack table in `SnowGame.Config`. The first four upgrades keep their original capacity and price. The next price is unavailable at level 8. The stall and journal show the effective gain with Big Backpack. Deep Pockets is added before the pass doubles capacity.
+The server, journal and stall read the same backpack table in `SnowGame.Config`. The first four upgrades add 15 portions each. The next price is unavailable at level 8. Deep Pockets is added before Big Backpack doubles capacity. The stall shows the effective gain and the journal previews both capacities.
 
 | Level | Base capacity | Added capacity | Upgrade price (Cash) | Total cost (Cash) |
 | ---: | ---: | ---: | ---: | ---: |
 | 0 | 30 | 0 | 0 | 0 |
-| 1 | 40 | 10 | 20 | 20 |
-| 2 | 50 | 10 | 30 | 50 |
-| 3 | 60 | 10 | 45 | 95 |
-| 4 | 70 | 10 | 67 | 162 |
-| 5 | 90 | 20 | 101 | 263 |
-| 6 | 115 | 25 | 150 | 413 |
-| 7 | 145 | 30 | 210 | 623 |
-| 8 | 180 | 35 | 290 | 913 |
+| 1 | 45 | 15 | 20 | 20 |
+| 2 | 60 | 15 | 30 | 50 |
+| 3 | 75 | 15 | 45 | 95 |
+| 4 | 90 | 15 | 67 | 162 |
+| 5 | 110 | 20 | 101 | 263 |
+| 6 | 135 | 25 | 150 | 413 |
+| 7 | 165 | 30 | 210 | 623 |
+| 8 | 200 | 35 | 290 | 913 |
+
+Run `scripts/studio-progression-check.luau` on the Studio server to compare full sales with both capacity tables at the current purchase prices. The model divides 4,586 portions equally, assumes one Cash per portion with no extra income, buys in a fixed order and excludes the automatic final sale. Route length and time require a separate playtest.
+
+## Choosing equipment
+
+- In the journal, a locked tool has one card showing its purpose and price. Set Goal tracks one purchase locally until cleared, replaced or bought at the shed. The first collection and sale tasks stay visible. Pushing a pile and selling a full bag take priority over pointing to a shelf.
+- The next upgrade shows effective cut speed relative to the base tool, reach, full cone angle or strip width. The number on an unaffordable button is the shortfall. The server still verifies ownership, level, price and funds.
+- On first equip and after upgrades, `StripPreview` traces the Snowblower's bounds on the local snow surface for four visible seconds. `CutAim` supplies the same horizontal direction and aim-limited reach to the server and preview. The tapered edges can cut partially beyond those bounds.
 
 ## Piles and manholes (`PileServer`)
 
 - `Pile = true` (Snow Pusher): snow goes not into the backpack but into a pile in front of the player. A pile is a ball Part `SnowYard.Piles.SnowPile`, the `Portions` attribute is fractional, created at runtime.
 - A pile can only be pushed, not pulled. If it runs into another one, they merge.
 - A pile on a manhole melts: whoever pushed it immediately gets Cash = portions × `ManholePayRatio` × the shop multiplier; fractional remainders accumulate. `SnowCollected`, `SnowSold`, `ManholeCash`, `MatchCashEarned` grow.
-- `PileTake` (Hand, Shovel): take from a pile into the backpack, in portions per second.
+- `PileTake` (Hand, Shovel): take from a pile into the backpack, in portions per second. While pushing in the yard, the player sees the nearest manhole and its configured rate. `PusherId` identifies who needs guidance and is cleared on release. Payout uses the existing owner.
 - Snow in a pile has already been removed from the heightmap, so it already counts toward the zone's Score.
 
 ## Side Yard melter

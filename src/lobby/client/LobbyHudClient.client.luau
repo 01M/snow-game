@@ -14,6 +14,8 @@ local TweenService = game:GetService("TweenService")
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local ShopGui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"):WaitForChild("Gui"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local Career = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Career"))
+local CareerPanel = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CareerPanel"))
 local DailyGui = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("DailyGui"))
 local StatsGui = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("StatsGui"))
 local LobbyRemotes = ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("Remotes")
@@ -211,6 +213,54 @@ local function refreshCrystals()
 end
 player:GetAttributeChangedSignal("Crystals"):Connect(refreshCrystals)
 refreshCrystals()
+
+do
+	local careerButton = Ui.button({
+		Name = "Career",
+		Kind = "neutral",
+		Radius = Ui.Radius.card,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 76),
+		Size = UDim2.fromOffset(218, 62),
+		Parent = right,
+	})
+	Ui.icon("Star", { Position = UDim2.fromOffset(10, 9), Size = UDim2.fromOffset(42, 42), Parent = careerButton })
+	local caption = Ui.label({
+		Name = "Label",
+		Position = UDim2.fromOffset(56, 4),
+		Size = UDim2.new(1, -70, 0, 32),
+		Text = L("Career.Title"),
+		TextScaled = true,
+		TextColor3 = Ui.Color.ink,
+		Parent = careerButton,
+	}, { new("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 12 }) })
+	local _, setXP =
+		Ui.bar({ Position = UDim2.fromOffset(56, 39), Size = UDim2.new(1, -70, 0, 10), Parent = careerButton })
+	local function updateLevel()
+		local state = Career.read(player)
+		if state then
+			local view = Career.view(state, workspace:GetServerTimeNow())
+			caption.Text = L("Career.Open", { n = view.level })
+			setXP(view.into / view.needed, Ui.Color.green)
+		end
+	end
+	Career.watch(player, updateLevel)
+	updateLevel()
+	local panel = Ui.window({
+		Name = "CareerGui",
+		Title = L("Career.Title"),
+		Icon = "Star",
+		Size = Vector2.new(880, 610),
+		Compact = Vector2.new(880, 446),
+		Narrow = Vector2.new(800, 424),
+	})
+	panel.closeButton.Position = UDim2.new(1, -36, 0, 34)
+	local refresh = CareerPanel.mount(panel.body)
+	careerButton.Activated:Connect(function()
+		refresh()
+		panel.toggle()
+	end)
+end
 
 -- Справа внизу: музыка. Звук SoundService.LobbyMusic, выключение только у этого игрока.
 -- Пока SoundId пустой, музыки и кнопки нет. Новый трек: вписать rbxassetid://<id> в SoundId этого звука в Studio.

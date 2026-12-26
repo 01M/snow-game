@@ -11,11 +11,26 @@ local RunService = game:GetService("RunService")
 local SaveStore = require(script.Parent:WaitForChild("Shared"):WaitForChild("SaveStore"))
 local Daily = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Daily"))
 local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
+local Career = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Career"))
+local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 
 local ATTEMPTS = 3
 local RETRY_WAIT = 3
 
 local store = SaveStore.store
+
+-- В лобби нет модуля Finds из House Map. Из сохранения берём только известные названия вещей.
+local function collectionIds(raw: any): string
+	local ids: { string } = {}
+	if typeof(raw) == "table" then
+		for _, id in raw do
+			if typeof(id) == "string" and Locale.has("Find.Item." .. id) and not table.find(ids, id) then
+				table.insert(ids, id)
+			end
+		end
+	end
+	return table.concat(ids, ",")
+end
 
 local function loadCash(player)
 	SaveStore.prepare(player)
@@ -30,6 +45,8 @@ local function loadCash(player)
 			player:SetAttribute("Crystals", Daily.count(data.Crystals))
 			player:SetAttribute("DailyFirst", daily.First or 0)
 			player:SetAttribute("DailyClaimed", Daily.encodeClaimed(daily.Claimed))
+			player:SetAttribute("Collection", collectionIds(data.Collection))
+			Career.publish(player, Career.clean(data.Career))
 			local stats = Crystals.cleanStats(data.Stats)
 			for _, stat in Crystals.Stats do
 				player:SetAttribute("Stat_" .. stat.Id, stats[stat.Id] or 0)
@@ -39,6 +56,7 @@ local function loadCash(player)
 		if RunService:IsStudio() and string.find(tostring(result), "403") then
 			warn("[LobbyCashServer] в Studio выключен доступ к API Services, баланс 0")
 			player:SetAttribute("Crystals", 0)
+			Career.publish(player, Career.clean(nil))
 			return
 		end
 		warn(

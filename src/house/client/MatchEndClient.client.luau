@@ -13,6 +13,7 @@ local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Rem
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local C = Ui.Color
+local Career = require(ReplicatedStorage.Shared:WaitForChild("Career"))
 
 local applyLayout, onOpen, onClose
 local window = Ui.window({
@@ -63,10 +64,24 @@ local timerText = Ui.label({
 local resultsHeading = Ui.label({
 	Name = "ResultsHeading",
 	Text = L("MatchEnd.Results"),
-	TextSize = 24,
+	TextScaled = true,
 	TextColor3 = C.ink,
 	Parent = body,
-})
+}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 24, MinTextSize = 14 }) })
+
+local function refreshCareer()
+	if workspace:GetAttribute("MatchState") ~= "finished" then
+		return
+	end
+	local state = Career.read(player)
+	local start = player:GetAttribute("CareerStartXP")
+	if state and type(start) == "number" then
+		local level, xp = Career.level(state)
+		resultsHeading.Text = L("Career.Results", { level = level, n = Ui.number(math.max(0, xp - start)) })
+	end
+end
+Career.watch(player, refreshCareer)
+player:GetAttributeChangedSignal("CareerStartXP"):Connect(refreshCareer)
 local delivered = Ui.label({
 	Name = "Delivered",
 	AnchorPoint = Vector2.new(1, 0),
@@ -511,6 +526,7 @@ local function showReopen()
 	end
 end
 onOpen = function()
+	refreshCareer()
 	reopenGui.Enabled = false
 	refreshDelivered()
 	hideHud()

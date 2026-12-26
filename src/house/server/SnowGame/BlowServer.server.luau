@@ -221,11 +221,13 @@ end
 local cutFraction: { [Player]: number } = {}
 
 local function addCut(player: Player, portions: number)
-	local total = ((player:GetAttribute("SnowCut") or 0) :: number) + (cutFraction[player] or 0) + portions
+	local previous = (player:GetAttribute("SnowCut") or 0) :: number
+	local total = previous + (cutFraction[player] or 0) + portions
 	local whole = math.floor(total + 1e-6)
 	cutFraction[player] = total - whole
 	if whole ~= player:GetAttribute("SnowCut") then
 		player:SetAttribute("SnowCut", whole)
+		PlayerData.recordCareer(player, "Cut", whole - previous)
 	end
 end
 
@@ -250,13 +252,14 @@ local function rewardStage(zone, matchFinished: boolean)
 			end
 		end
 		if matchFinished and earnedFinish then
+			PlayerData.recordCareer(player, "Finishes", 1)
 			local n = PlayerData.addCrystals(player, rules.MatchFinish, "MatchFinish")
 			got += n
 			if n > 0 then
 				findEvent:FireClient(player, "MatchCrystals", nil, n)
 			end
 		end
-		if got > 0 then
+		if got > 0 or (matchFinished and earnedFinish) then
 			PlayerData.checkpoint(player)
 		end
 	end

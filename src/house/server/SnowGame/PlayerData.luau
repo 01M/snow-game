@@ -1,6 +1,6 @@
 -- Сохранение прогресса игрока в DataStore (общий для всех мест experience).
 -- Схема (что пишет матч): { Purchases = { id чека }, BoostUntil = os.time, OnboardingStep = пройдено шагов Config.Onboarding,
---   Collection = { id находки }, Crystals (прибавкой), MatchSaveId, Session = { Job, Time } }.
+--   Collection = { id находки }, Career (снимком), Crystals (прибавкой), MatchSaveId, Session = { Job, Time } }.
 -- Cash, UpgradeLevel, OwnedTools, ToolUpgrades с 2026-11-09 (B1) не читаются и не пишутся: Cash и покупки живут один матч
 -- (MatchCache держит их при перезаходе на тот же сервер). Старые значения в сохранении остаются нетронутыми.
 -- Daily и Stats пишет только лобби (Stats здесь только читаются в атрибуты Stat_<Id>); Crystals — лобби, а матч, пока держит
@@ -18,6 +18,7 @@ local SaveStore = require(ServerScriptService:WaitForChild("Shared"):WaitForChil
 local SaveSchema = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("SaveSchema"))
 local Finds = require(game:GetService("ReplicatedStorage"):WaitForChild("SnowGame"):WaitForChild("Finds"))
 local Crystals = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Crystals"))
+local Career = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Career"))
 local Analytics = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("Analytics"))
 
 local LOAD_ATTEMPTS = 6 -- последняя попытка забирает блокировку силой
@@ -152,6 +153,7 @@ local function loadImpl(player)
 				BoostUntil = toCount(result.BoostUntil),
 				OnboardingStep = toCount(result.OnboardingStep),
 				Collection = sanitizeCollection(result.Collection),
+				Career = Career.clean(result.Career),
 				-- только чтение: Stats пишет лобби (StatServer), saveImpl их не трогает
 				Stats = Crystals.cleanStats(result.Stats),
 				-- Crystals: баланс для показа и ещё не сохранённая прибавка (сохранение добавляет её к сохранённому)
@@ -165,6 +167,7 @@ local function loadImpl(player)
 				BoostUntil = data.BoostUntil,
 				OnboardingStep = data.OnboardingStep,
 				Collection = data.Collection,
+				Career = data.Career,
 				Stats = data.Stats,
 				Crystals = data.Crystals,
 			}
@@ -281,6 +284,7 @@ local function commitWrite(player, data)
 				old.BoostUntil = write.BoostUntil
 				old.OnboardingStep = write.OnboardingStep
 				old.Collection = write.Collection
+				old.Career = write.Career
 				old.Crystals = toCount(old.Crystals) + write.Crystals
 				old.MatchSaveId = write.Id
 				old.Session = if write.Release then nil else { Job = data.LockId, Time = os.time() }
@@ -350,6 +354,8 @@ local function saveLocked(player, data, release)
 		BoostUntil = data.BoostUntil,
 		OnboardingStep = data.OnboardingStep,
 		Collection = data.Collection,
+		-- Пока UpdateAsync ждёт ответа, игрок может успеть срезать ещё снег.
+		Career = table.clone(data.Career),
 		Crystals = data.Pending,
 		Release = release,
 	}
@@ -431,6 +437,19 @@ end
 function PlayerData.checkpoint(player: Player)
 	if PlayerData.isLoaded(player) then
 		task.spawn(PlayerData.save, player, false)
+	end
+end
+
+-- Только новые порции из игровой операции. Восстановление счётчиков из MatchCache сюда не попадает.
+function PlayerData.recordCareer(player: Player, kind: string, amount: number)
+	if amount <= 0 or not PlayerData.isLoaded(player) then
+		return
+	end
+	local state = loaded[player].Career
+	local completed = Career.add(state, kind, amount, os.time())
+	Career.publish(player, state)
+	if completed then
+		PlayerData.checkpoint(player)
 	end
 end
 

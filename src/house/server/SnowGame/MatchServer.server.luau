@@ -54,6 +54,9 @@ local matchEnding = false
 local choosing = false
 
 local function sellBackpack(player)
+	if not PlayerData.isLoaded(player) then
+		return
+	end
 	local ls = player:FindFirstChild("leaderstats")
 	local bp = ls and ls:FindFirstChild("Backpack")
 	local cash = ls and ls:FindFirstChild("Cash")
@@ -64,6 +67,7 @@ local function sellBackpack(player)
 		cash.Value += earned
 		-- В итогах учитываем и остаток. SnowSold не меняем: его читает задача «Продай снег».
 		player:SetAttribute("MatchEndSold", amount)
+		PlayerData.recordCareer(player, "Sold", amount)
 		player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
 	end
 end

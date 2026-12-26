@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
 local LateDrop = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("LateDrop"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 
 local yard = workspace:WaitForChild("SnowYard")
 local collector = yard:WaitForChild("Snowmelter"):WaitForChild("SellZone") :: BasePart
@@ -74,7 +75,7 @@ RunService.Heartbeat:Connect(function()
 
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		if not character then
+		if not character or not PlayerData.isLoaded(player) then
 			continue
 		end
 		local root = character:FindFirstChild("HumanoidRootPart")
@@ -108,6 +109,7 @@ RunService.Heartbeat:Connect(function()
 			cash.Value += earned
 			-- продано за матч (для задачи «Продай снег» в журнале)
 			player:SetAttribute("SnowSold", (player:GetAttribute("SnowSold") or 0) + amount)
+			PlayerData.recordCareer(player, "Sold", amount)
 			-- Cash, заработанный за матч (экран итогов MatchEndClient)
 			player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
 		end

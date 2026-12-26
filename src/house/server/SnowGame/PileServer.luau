@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 
 local yard = workspace:WaitForChild("SnowYard")
 local pileFolder = yard:FindFirstChild("Piles") or Instance.new("Folder")
@@ -142,7 +143,7 @@ local function melt(pile: Pile, manhole)
 	if manhole.steam and manhole.steam:IsA("ParticleEmitter") then
 		manhole.steam:Emit(math.clamp(math.floor(portions), 8, 40))
 	end
-	if not player or player.Parent ~= Players then
+	if not player or player.Parent ~= Players or not PlayerData.isLoaded(player) then
 		return
 	end
 	local ls = player:FindFirstChild("leaderstats")
@@ -161,6 +162,7 @@ local function melt(pile: Pile, manhole)
 	-- Итоги матча и задачи журнала: снег собран и «продан»
 	addStat(player, "SnowCollected", whole)
 	addStat(player, "SnowSold", whole)
+	PlayerData.recordCareer(player, "Sold", whole)
 	addStat(player, "ManholeCash", pay)
 	addStat(player, "MatchCashEarned", pay)
 end

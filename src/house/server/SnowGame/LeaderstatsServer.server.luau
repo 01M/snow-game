@@ -15,6 +15,7 @@ local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
+local Career = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Career"))
 
 local MatchCache = require(script.Parent:WaitForChild("MatchCache"))
 
@@ -163,6 +164,14 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("OnboardingStep", data.OnboardingStep or 0)
 	-- Коллекция находок (FindServer)
 	player:SetAttribute("Collection", table.concat(data.Collection or {}, ","))
+	local profile = data.Career or Career.clean(nil)
+	if state.Attributes.CareerStartXP == nil then
+		local initial = table.clone(profile)
+		initial.Finds = #(data.Collection or {})
+		local _, xp = Career.level(initial)
+		state.Attributes.CareerStartXP = xp
+	end
+	Career.publish(player, profile)
 
 	-- Сразу показать целый снимок после расчёта вместимости. AnalyticsHooks не примет возврат за доход.
 	applyMatch(player, state, cash, backpack)

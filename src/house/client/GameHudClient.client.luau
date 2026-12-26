@@ -27,6 +27,8 @@ local L = Locale.t
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local ShopGui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"):WaitForChild("Gui"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local Career = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Career"))
+local CareerPanel = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CareerPanel"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -388,6 +390,44 @@ local barZone = mainZone -- зона, в которой стоит игрок; �
 
 -- Всплывающее «+N», когда растёт Cash (продажа, награда): общая стопка SnowGame.Toasts, суммы подряд складываются
 local Toasts = require(snowGame:WaitForChild("Toasts"))
+do
+	local previous
+	local function careerChanged()
+		local state = Career.read(player)
+		if not state then
+			return
+		end
+		local before = previous
+		local view = Career.view(state, workspace:GetServerTimeNow())
+		previous = view
+		if
+			not before
+			or not player:FindFirstChild("leaderstats")
+			or workspace:GetAttribute("MatchState") ~= "playing"
+		then
+			return
+		end
+		-- Один сигнал на действие, даже когда задание даёт уровень и нашивку одновременно.
+		if view.today.done and not before.today.done then
+			Toasts.get().show(L("Career.Applied", { n = Career.TaskXP }), "reward", "Star")
+		elseif view.level > before.level then
+			Toasts.get().show(L("Career.Up", { n = view.level }), "reward", "Star")
+		elseif view.earned > before.earned then
+			for i, badge in view.badges do
+				if badge.tier > before.badges[i].tier then
+					Toasts.get().show(
+						L("Career.Unlock", { name = L("Career.Badge." .. badge.id), tier = badge.tier }),
+						"reward",
+						badge.icon
+					)
+					break
+				end
+			end
+		end
+	end
+	Career.watch(player, careerChanged)
+	careerChanged()
+end
 local function showCashToast(amount: number)
 	Toasts.get().cash(amount)
 end
@@ -592,18 +632,24 @@ local TABS = {
 	{ Id = "Journal", Text = L("Journal.Tab.Journal"), Icon = "Tasks" },
 	{ Id = "Upgrades", Text = L("Journal.Tab.Upgrades"), Icon = "Upgrade" },
 	{ Id = "Collection", Text = L("Journal.Tab.Collection"), Icon = "Snow" },
+	{ Id = "Career", Text = L("Career.Title"), Icon = "Star" },
 	{ Id = "Tips", Text = L("Journal.Tab.Tips"), Icon = "Tips" },
 }
 
+local refreshCareer
 local function showPage(id)
 	currentPage = id
 	for pageId, page in pairs(pages) do
 		page.Visible = pageId == id
 	end
 	tabs.select(id)
+	if id == "Career" then
+		refreshCareer()
+	end
 end
 
 tabs = Ui.tabs(root, TABS, showPage)
+local tabScale = new("UIScale", { Parent = tabs.frame })
 journalWindow.setDefaultSelection(tabs.buttons.Journal)
 
 for _, tab in ipairs(TABS) do
@@ -615,6 +661,7 @@ for _, tab in ipairs(TABS) do
 		Parent = screen,
 	})
 end
+refreshCareer = CareerPanel.mount(pages.Career)
 
 -- «Выйти в лобби»: небольшая белая кнопка в правом нижнем углу страницы «Задачи», под списком игроков,
 -- в стороне от вкладок и крестика. Первое нажатие просит подтвердить (3 с), второе — уходит (MatchServer, MatchAction).
@@ -677,6 +724,8 @@ applyJournalLayout = function(layout)
 	local w = if layout == "narrow" then NARROW_W elseif layout == "compact" then COMPACT_W else ROOT_W
 	local h = if layout == "narrow" then NARROW_H elseif layout == "compact" then COMPACT_H else ROOT_H
 	local boardH
+	-- Пять вкладок и отдельный крестик в одной строке.
+	tabScale.Scale = if layout == "compact" then 0.86 else 1
 	if side then
 		board.Position = UDim2.fromOffset(300, 34)
 		board.Size = UDim2.fromOffset(840, 620)
@@ -1609,6 +1658,8 @@ onJournalOpen = function()
 	end
 	if not currentPage then
 		showPage("Journal")
+	elseif currentPage == "Career" then
+		refreshCareer()
 	end
 end
 

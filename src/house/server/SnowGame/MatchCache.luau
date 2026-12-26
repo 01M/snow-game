@@ -17,6 +17,7 @@ MatchCache.ATTRIBUTES = {
 	"FindCash",
 	"IapCash",
 	"MatchCrystals",
+	"CareerStartXP", -- опыт в начале именно этого матча
 	"SnowCut", -- срезанные порции за матч (BlowServer): итоги и таблица рекордов
 	"CrystalCarry", -- дробный остаток Crystal Sense (PlayerData.addCrystals)
 }

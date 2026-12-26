@@ -139,6 +139,15 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 - **Collection:** player attribute `Collection` ("Id,Id"), in the save the field `Collection`. For the whole set, `SetCrystals` once (the old 1 000 Cash is gone). The journal tab shows all slots. First finds and the set are saved right away (`PlayerData.checkpoint`).
 - With `DebugFinds = true` before Studio Play, both lost items spawn in the first zone and a golden snowflake is guaranteed. Use the actual pickup prompt to check personal eligibility. `DebugCollect` exercises the collection reward separately.
 
+## Career
+
+Open Career below Crystals in the lobby or from the House journal. Both use Shared.CareerPanel. The end screen shows XP gained since the start of this match, including before a same-server rejoin. Shared.Career derives level and six permanent three-tier patches from the profile. Patches are in-game collectibles.
+
+- One XP per newly cut portion of snow, 50 per unique known find, 300 per finish with a contribution and 150 per daily job. Level N starts at 200 × (N − 1)² XP. Existing finds count immediately. Older matches have no historical counters.
+- Every UTC day rotates between cutting 150, cutting 90 and delivering 60, and delivering 120. The job completes automatically once per day, separately from the lobby login reward. Delivered snow counts at the melter, with AutoSell, at manholes, and when selling the remaining bag on completion. Handling loose snow again never earns more cutting XP.
+- House records authoritative action deltas and saves absolute Career counters through the existing session lock and idempotent checkpoints. Lobby reads these counters. Collection stays authoritative for finds. Never add totals restored from MatchCache a second time.
+- Run scripts/studio-career-check.luau from Studio Server for the isolated migration, rollover and reward checks. For persistence tests use TestSave in one place at a time.
+
 ## Weather events in House Map
 
 - Each match schedules up to three optional jobs. The Yard gets either a sunny circle or a wind lane at 17–28% cleared. The other event runs in either Driveway or SideYard at 14–29%. At 20–36% of Backyard, the aurora moves between three nearby circles on one timer. The first two jobs allow 80 and 65 seconds. The chain allows 95 seconds.
@@ -202,7 +211,7 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 | `Stats` | Lobby `StatServer` only | only without a fresh `Session`; House only reads them into `Stat_<Id>` |
 | `SchemaVersion` | everyone, through `SaveSchema.upgrade` | every write |
 
-- Schema version (`Shared.SaveSchema`, currently 4). Step 4 allows an optional `MatchSaveId` and leaves prior values intact. A newer schema still blocks writes. Publish House Map before Lobby and restart outdated servers as described in CLAUDE.md.
+- Schema version (`Shared.SaveSchema`, currently 5). Step 4 allows an optional `MatchSaveId` and leaves prior values intact. Step 5 initializes Career counters without resetting the collection. A newer schema still blocks writes. Publish House Map before Lobby and restart outdated servers as described in CLAUDE.md.
 - House takes a unique lock per player session, including a rejoin on the same server. The existing load retry and timeout apply. An earlier local session must finish saving before the same server loads that player again.
 - Autosaves (60 s), checkpoints, receipts and final saves serialize for a player. Final saves stop new persistent rewards and grants, and concurrent exit calls share the result of the same attempt. On shutdown, House also retries sessions that already disconnected, with a 25-second wait.
 - **Crystals:** `PlayerData.addCrystals` updates the player immediately. Each write takes a fixed snapshot of the unsaved increment and commits it together with an operation ID (`MatchSaveId`) in `UpdateAsync`. A timeout can come after a successful write. Retrying the same snapshot checks its ID before applying the increment. Crystals earned while a normal save is running wait for the next snapshot. The final save releases the session lock in the same write.

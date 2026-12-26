@@ -9,11 +9,7 @@ import sys
 import bpy
 import numpy as np
 
-argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-OUT = os.path.abspath(argv[0]) if argv else os.path.dirname(os.path.abspath(__file__))
-SIZE = int(argv[1]) if len(argv) > 1 else 1024
-# Roblox сильно затемняет небо в сумерки, поэтому картинка ярче, чем должна выглядеть в игре
-GAIN = float(argv[2]) if len(argv) > 2 else 1.0
+GAIN = 1.0
 
 MOON_DIR = np.array([0.42, 0.46, -0.78])
 MOON_DIR = MOON_DIR / np.linalg.norm(MOON_DIR)
@@ -171,7 +167,13 @@ FACES = {
     "sky_up": (Y, X, Z),
     "sky_dn": (-Y, X, -Z),
 }
-os.makedirs(OUT, exist_ok=True)
-for name, (forward, right, up) in FACES.items():
-    save(name, paint(face_dirs(forward, right, up, SIZE)))
-print("DONE sky")
+if __name__ == "__main__":
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    OUT = os.path.abspath(argv[0]) if argv else os.path.dirname(os.path.abspath(__file__))
+    SIZE = int(argv[1]) if len(argv) > 1 else 1024
+    # Roblox сильно затемняет небо в сумерки, поэтому картинка ярче, чем должна выглядеть в игре
+    GAIN = float(argv[2]) if len(argv) > 2 else 1.0
+    os.makedirs(OUT, exist_ok=True)
+    for name, (forward, right, up) in FACES.items():
+        save(name, paint(face_dirs(forward, right, up, SIZE)))
+    print("DONE sky")

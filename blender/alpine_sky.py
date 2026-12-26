@@ -1,12 +1,14 @@
 """Blender 5.3 background bake. Usage: blender -b -t 4 -P alpine_sky.py -- output 1024 [front]
-Roblox frame: +Y up, bearing zero at -Z, +90 at +X. Source skybox.py remains untouched.
+Roblox frame: +Y up, bearing zero at -Z, +90 at +X.
 """
-import math
 import sys
 from pathlib import Path
 
 import bpy
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from skybox import MOON_DIR, fbm
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(args[0]).resolve()
@@ -129,6 +131,29 @@ def woods(col,az,el):
     return mix(col,[58,80,121],fade(el,3,-1))
 
 
+def moonlight(col, direction):
+    # Keep the direction, angular diameter and markings of the original House moon.
+    radius = np.degrees(np.arccos(np.clip(direction @ MOON_DIR, -1, 1)))
+    haze = .37 * np.exp(-(radius / 4.4)**2) + .21 * np.exp(-(radius / 9.)**2)
+    col = mix(col, [244, 240, 255], haze * fade(radius, 6, 12))
+    near = radius < 12
+    if not np.any(near):
+        return col
+    r = radius[near]
+    # Add light to the blue sky. A narrow inner glow keeps the disk luminous
+    # without washing out the clouds or lowering the contrast of the ridgeline.
+    halo = (.22 * np.exp(-(r / 6.)**2) + .34 * np.exp(-(r / 3.2)**2))
+    halo *= fade(r, 12, 8)
+    col[near] += halo[..., None] * np.array([217., 230., 255.])
+    disk = radius < 2.5
+    if np.any(disk):
+        maria = fbm(direction[disk] * 45., 4)
+        light = .85 + .35 * maria - .245 * fade(maria, .50, .75)
+        ivory = np.array([255., 249., 220.]) * light[..., None]
+        col[disk] = mix(col[disk], ivory, fade(radius[disk], 2.5, 2.3))
+    return col
+
+
 def render(direction,skyline):
     x,y,z=np.moveaxis(direction, -1,0)
     az=np.degrees(np.arctan2(x,-z))
@@ -146,11 +171,7 @@ def render(direction,skyline):
     sx,sy,sz=np.moveaxis(np.floor(direction*346).astype('i')+8192,-1,0)
     stars=TILES[(sx+113*sz)&1023,(sy+71*sz)&1023]
     col+=np.maximum(stars-.995,0)[...,None]*28000*fade(el,18,55)[...,None]
-    r=np.degrees(np.arccos(np.clip((x*.42+y*.46-z*.78)/math.sqrt(.42**2+.46**2+.78**2),-1,1)))
-    halo=.37*np.exp(-(r/4.4)**2)+.21*np.exp(-(r/9.)**2)
-    col=mix(col,[244,240,255],halo)
-    disc=mix([255,252,232],[193,200,219],.20+.37*noise(az,el,1.2,62)+.1*noise(az,el,.35,15))
-    col=mix(col,disc,fade(r,2.26,2.12))
+    col = moonlight(col, direction)
     u=((az+180)*24).round().astype('i') % skyline.shape[1]
     v=np.clip(np.rint(el*24).astype('i'),0,skyline.shape[0]-1)
     mountain=skyline[v,u]

@@ -16,6 +16,7 @@ local SnowField = require(script.Parent:WaitForChild("SnowField"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
+local RouteProgress = require(script.Parent:WaitForChild("RouteProgress"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -151,6 +152,7 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 
 	table.insert(zones, {
 		index = zoneIndex,
+		checkRoute = RouteProgress.new(fields[1], zoneFolder, yard:WaitForChild("Piles")),
 		work = {},
 		onContribution = FindServer.onContribution,
 		config = zc,
@@ -288,7 +290,14 @@ end
 
 -- Снег зоны снят: зона завершается, когда в ней не осталось куч (их тоже надо убрать)
 local function tryFinish(zone)
-	if zone.state ~= "active" or not zone.cleared then
+	if zone.state ~= "active" then
+		return
+	end
+	-- Общий опрос раз в полсекунды и последняя проверка при доочистке. Заказ не задерживает ворота.
+	if zone.checkRoute then
+		zone.checkRoute()
+	end
+	if not zone.cleared then
 		return
 	end
 	if not MATCH_MODE then

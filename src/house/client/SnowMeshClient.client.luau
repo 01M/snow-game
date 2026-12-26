@@ -16,6 +16,7 @@ local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local LateDrop = require(snowGame:WaitForChild("LateDrop"))
+local Routes = require(snowGame:WaitForChild("Routes"))
 local snowSync = snowGame:WaitForChild("Remotes"):WaitForChild("SnowSync")
 local yard = workspace:WaitForChild("SnowYard")
 
@@ -138,12 +139,20 @@ local function buildField(fieldIndex: number)
 	-- Внутри проталины и на стыке с первой полосой сетки остаётся тонкий белый наст.
 	-- Он принадлежит мешу этапа, поэтому исчезнет вместе с ним, не изменяя карту сбора.
 	local frost = {}
+	local route = Routes.byZone[zc.Name]
+	local tracks = {}
 	local frostEdge = 1 + res / math.max(LateDrop.WarmRadius.X, LateDrop.WarmRadius.Y)
 	for ix = 0, nx - 1 do
 		for iz = 0, nz - 1 do
 			local wx, wz = zc.Center.X - halfX + ix * res, zc.Center.Z - halfZ + iz * res
 			local depth = zc:depthAt(wx, wz)
 			inShape[ix * nz + iz + 1] = depth > 0
+			if route and depth > 0 then
+				local weight = Routes.imprint(route, wx, wz)
+				if weight > 0 then
+					tracks[ix * nz + iz + 1] = weight
+				end
+			end
 			cap[ix * nz + iz + 1] = depth * DRIFT_CAP
 			keep[ix * nz + iz + 1] = keepAt(zc, wx, wz)
 			if zc.Name == "SideYard" and depth > 0 and LateDrop.warmDistance(wx, wz) <= frostEdge then
@@ -173,6 +182,7 @@ local function buildField(fieldIndex: number)
 		cap = cap,
 		keep = keep,
 		frost = frost,
+		tracks = tracks,
 		srv = table.create(count, 0), -- высоты с сервера
 		shown = table.create(count, 0), -- показанные высоты: плавно догоняют easeTarget (EASE_TAU)
 		moving = {}, -- [i] = true: вершины, которые ещё догоняют высоту с сервера
@@ -341,6 +351,13 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
 	end
 	local color = COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+	-- Колеи и примятая дорожка меняют только поверхность. После среза полоса исчезает со снегом.
+	local track = z.tracks[i]
+	if track and shown > 0 then
+		local pressure = track * math.clamp(h / 0.38, 0, 1)
+		y = math.max(minimum, y - pressure * 0.23)
+		color = color:Lerp(COLOR_TRAMPLED, pressure * 0.85)
+	end
 	if shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
 	end

@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local ShopGui = require(ReplicatedStorage.Shared:WaitForChild("Shop"):WaitForChild("Gui"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -141,7 +142,22 @@ for i, spec in ipairs({
 	}
 end
 
-local teamHeading = Ui.label({ Name = "TeamHeading", Text = "", TextSize = 24, TextColor3 = C.ink, Parent = body })
+local teamHeading = Ui.label({
+	Name = "TeamHeading",
+	Text = "",
+	TextScaled = true,
+	TextColor3 = C.ink,
+	Parent = body,
+}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 24, MinTextSize = 14 }) })
+local teamSnow = Ui.label({
+	Name = "TeamSnow",
+	AnchorPoint = Vector2.new(1, 0),
+	Text = "",
+	TextScaled = true,
+	TextColor3 = C.blueDark,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Parent = body,
+}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
 -- 4 px под внешнюю обводку. Список без обрезки: имена ограничены внутри своих карточек.
 local teamList = Ui.new("Frame", { Name = "Team", BackgroundTransparency = 1, Parent = body }, {
 	Ui.new("UIPadding", {
@@ -264,9 +280,11 @@ applyLayout = function(layout)
 		row.amountHolder.Position = UDim2.new(0.5, 30, 0, if compact then 32 else 43)
 		row.caption.TextSize = if compact then 16 else 18
 	end
-	teamHeading.Position = UDim2.fromOffset(margin, if compact then 152 else 204)
-	teamHeading.Size = UDim2.new(1, -2 * margin, 0, 28)
-	teamHeading.TextSize = if compact then 20 else 24
+	local teamY = if compact then 152 else 204
+	teamHeading.Position = UDim2.fromOffset(margin, teamY)
+	teamHeading.Size = UDim2.new(0.56, -margin - 8, 0, 28)
+	teamSnow.Position = UDim2.new(1, -margin, 0, teamY)
+	teamSnow.Size = UDim2.new(0.44, -margin - 8, 0, 28)
 	teamList.Position = UDim2.fromOffset(margin, if compact then 180 else 236)
 	teamList.Size = UDim2.new(1, -2 * margin, 0, if compact then 60 else 88)
 	hint.Position = UDim2.fromOffset(margin, if compact then 246 else 338)
@@ -375,6 +393,8 @@ local function refreshDecisions()
 	local votes = workspace:GetAttribute("PlayAgainVotes") or 0
 	local total = workspace:GetAttribute("PlayAgainTotal") or 0
 	teamHeading.Text = if total > 0 then L("MatchEnd.Team", { n = votes, m = total }) else L("MatchEnd.TeamHeading")
+	local cleared = workspace:GetAttribute("TeamSnow")
+	teamSnow.Text = if cleared ~= nil then L("MatchEnd.TeamSnow", { n = Ui.number(cleared) }) else ""
 	for p, entry in pairs(roster) do
 		local choice = p:GetAttribute("EndChoice")
 		Ui.setCardState(
@@ -414,7 +434,7 @@ local function refreshDecisions()
 		countdownMax = math.max(countdownMax, t)
 		setCountdown(t / math.max(countdownMax, 1), if t <= 5 then C.gold else C.blue)
 	end
-	reopenText.Text = if timed then L("MatchEnd.ReopenTime", { n = t }) else L("MatchEnd.Reopen")
+	reopenText.Text = if timed and presented then L("MatchEnd.ReopenTime", { n = t }) else L("MatchEnd.Reopen")
 end
 
 local function addPlayer(p)
@@ -467,16 +487,33 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 
 local hiddenHud = {}
-onOpen = function()
-	reopenGui.Enabled = false
-	refreshDelivered()
+local function hideHud()
 	for _, name in ipairs({ "GameHud", "ToolTouchGui" }) do
 		local gui = playerGui:FindFirstChild(name)
-		if gui and gui:IsA("ScreenGui") then
+		if gui and gui:IsA("ScreenGui") and hiddenHud[gui] == nil then
 			hiddenHud[gui] = gui.Enabled
 			gui.Enabled = false
 		end
 	end
+end
+local function restoreHud()
+	for gui, enabled in pairs(hiddenHud) do
+		if gui.Parent then
+			gui.Enabled = enabled
+		end
+	end
+	table.clear(hiddenHud)
+end
+local function showReopen()
+	reopenGui.Enabled = true
+	if UserInputService.GamepadEnabled then
+		GuiService.SelectedObject = reopen
+	end
+end
+onOpen = function()
+	reopenGui.Enabled = false
+	refreshDelivered()
+	hideHud()
 	if presented then
 		settleResults()
 	else
@@ -487,15 +524,9 @@ onOpen = function()
 end
 onClose = function()
 	settleResults()
-	for gui, enabled in pairs(hiddenHud) do
-		if gui.Parent then
-			gui.Enabled = enabled
-		end
-	end
-	table.clear(hiddenHud)
-	reopenGui.Enabled = workspace:GetAttribute("MatchState") == "finished"
-	if reopenGui.Enabled and UserInputService.GamepadEnabled then
-		GuiService.SelectedObject = reopen
+	restoreHud()
+	if workspace:GetAttribute("MatchState") == "finished" then
+		showReopen()
 	end
 end
 reopen.Activated:Connect(function()
@@ -520,25 +551,52 @@ local wasFinished = false
 local function onMatchState()
 	local finished = workspace:GetAttribute("MatchState") == "finished"
 	if finished and not wasFinished then
+		-- Эти три атрибута реплицируются независимо. Не показываем недоступные кнопки в ожидании таймера.
+		local resultsAt = workspace:GetAttribute("ResultsAt")
+		local countdown = workspace:GetAttribute("ReturnCountdown")
+		if type(resultsAt) ~= "number" or type(countdown) ~= "number" then
+			return
+		end
 		wasFinished = true
-		countdownMax = 0
-		presented = false
-		window.open()
-	elseif not finished then
+		if presented then
+			return
+		end
+		local remaining = resultsAt - workspace:GetServerTimeNow()
+		if remaining <= 0 or countdown <= 0 or Ui.Motion.reduced() or player:GetAttribute("MatchSaveStatus") then
+			window.open()
+			return
+		end
+		ShopGui.close()
+		hideHud()
+		showReopen()
+		task.delay(remaining, function()
+			-- Игрок мог сам открыть и снова закрыть итоги до конца волны.
+			if wasFinished and not presented and workspace:GetAttribute("ResultsAt") == resultsAt then
+				window.open()
+			end
+		end)
+	elseif not finished and wasFinished then
 		wasFinished = false
 		presented = false
+		countdownMax = 0
 		window.close()
+		restoreHud()
 		reopenGui.Enabled = false
 	end
 end
-workspace:GetAttributeChangedSignal("MatchState"):Connect(onMatchState)
+for _, key in ipairs({ "MatchState", "ResultsAt", "ReturnCountdown" }) do
+	workspace:GetAttributeChangedSignal(key):Connect(function()
+		-- Даём журналу закрыться и вернуть HUD до того, как запомним его состояние.
+		task.defer(onMatchState)
+	end)
+end
 player:GetAttributeChangedSignal("MatchSaveStatus"):Connect(function()
 	if workspace:GetAttribute("MatchState") == "finished" and player:GetAttribute("MatchSaveStatus") == "Failed" then
 		window.open()
 	end
 	refreshDecisions()
 end)
-for _, key in ipairs({ "ReturnCountdown", "PlayAgainVotes", "PlayAgainTotal" }) do
+for _, key in ipairs({ "ReturnCountdown", "PlayAgainVotes", "PlayAgainTotal", "TeamSnow" }) do
 	workspace:GetAttributeChangedSignal(key):Connect(refreshDecisions)
 end
 for _, row in ipairs(results) do

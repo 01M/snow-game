@@ -1718,6 +1718,18 @@ local function nextGoal(cash: number)
 		end
 	end
 	if progress.state == "active" then
+		local yard = workspace:FindFirstChild("SnowYard")
+		local folder = yard and yard:FindFirstChild(zone.Name)
+		local route = folder and folder:GetAttribute("RoutePercent")
+		if route and route < 100 and not progress.waitingForPiles then
+			return {
+				text = L("Route." .. zone.Name),
+				share = route / 100,
+				count = ZoneProgress.percent(route / 100),
+				optional = true,
+				pileZone = if folder:GetAttribute("RoutePile") then zone.Name else nil,
+			}
+		end
 		local share = ZoneProgress.share(progress.score, progress.total, false)
 		return {
 			text = L("Hud.Goal.Zone", { zone = L("Zone." .. zone.Name) }),
@@ -1893,7 +1905,7 @@ local function refreshHud()
 			local goal = nextGoal(cash)
 			taskCard.Visible = goal ~= nil
 			if goal then
-				taskTag.Text = L("Hud.NextGoal")
+				taskTag.Text = L(if goal.optional then "Route.Optional" else "Hud.NextGoal")
 				taskTag.BackgroundColor3 = Ui.Color.blue
 				taskText.Text = goal.text
 				setTaskReward(nil)

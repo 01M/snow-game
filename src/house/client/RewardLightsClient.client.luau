@@ -1,5 +1,5 @@
 --!strict
--- RewardLightsClient: огни-награда. Пока в зоне есть снег, её лампочки и гирлянды погашены; очистили — загораются волной.
+-- RewardLightsClient: фонари отмечают готовые участки дорожек. При закрытии зоны зажигаем оставшиеся огни.
 -- Деталь с тегом RewardLight: атрибуты Zone (имя зоны из ZoneConfig), Order (порядок в волне), OnColor (цвет горящей).
 -- Без OnColor деталь только несёт Light: он включается вместе с волной. В самом месте все огни стоят погашенными.
 -- Состояние — State зоны от сервера (BlowServer), поэтому зашедший в середине матча сразу видит огни очищенных зон.
@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
 local zoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
+local Motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local yard = workspace:WaitForChild("SnowYard")
 
 local TAG = "RewardLight"
@@ -25,7 +26,32 @@ zoneDone.Volume = 0.35
 zoneDone.PlaybackSpeed = 0.75
 zoneDone.Parent = SoundService
 
+local alreadyOn: { [Instance]: boolean } = {}
+local progress: { [string]: number } = {}
+
+-- Перед домом фонари стоят парами. У гаража последние два встречают полностью свободный выезд.
+local function earned(part: Instance): boolean
+	if not part:IsA("BasePart") then
+		return false
+	end
+	local zone = part:GetAttribute("Zone")
+	local n = if type(zone) == "string" then progress[zone] or 0 else 0
+	local z = math.round(part.Position.Z)
+	if zone == "Yard" then
+		local bit = if z == 20 then 1 elseif z == -2 then 2 elseif z == -24 then 4 else 0
+		return bit32.band(n, bit) ~= 0
+	elseif zone == "Driveway" then
+		local bit = if z == -6 then 1 elseif z == 12 then 2 else 0
+		return n == 7 or bit32.band(n, bit) ~= 0
+	elseif zone == "Backyard" then
+		local order = part:GetAttribute("Order")
+		return type(order) == "number" and order <= n
+	end
+	return false
+end
+
 local function setLit(part: Instance, lit: boolean)
+	alreadyOn[part] = lit
 	local onColor = part:GetAttribute("OnColor")
 	if part:IsA("BasePart") and typeof(onColor) == "Color3" then
 		part.Material = lit and Enum.Material.Neon or Enum.Material.SmoothPlastic
@@ -39,7 +65,7 @@ local function setLit(part: Instance, lit: boolean)
 end
 
 local function sparkle(part: Instance)
-	if not part:IsA("BasePart") or part:GetAttribute("OnColor") == nil then
+	if not part:IsA("BasePart") or part:GetAttribute("OnColor") == nil or Motion.reduced() then
 		return
 	end
 	local emitter = Instance.new("ParticleEmitter")
@@ -65,7 +91,7 @@ end
 local function chase(zoneName: string)
 	local parts = {}
 	for _, part in CollectionService:GetTagged(TAG) do
-		if part:GetAttribute("Zone") == zoneName then
+		if part:GetAttribute("Zone") == zoneName and not alreadyOn[part] then
 			table.insert(parts, part)
 		end
 	end
@@ -74,8 +100,8 @@ local function chase(zoneName: string)
 	end)
 	zoneDone:Play()
 	for i, part in parts do
-		task.delay((i - 1) / #parts * CHASE_TIME, function()
-			if part.Parent then
+		task.delay(if Motion.reduced() then 0 else (i - 1) / #parts * CHASE_TIME, function()
+			if part.Parent and not alreadyOn[part] then
 				setLit(part, true)
 				sparkle(part)
 			end
@@ -83,20 +109,63 @@ local function chase(zoneName: string)
 	end
 end
 
-CollectionService:GetInstanceAddedSignal(TAG):Connect(function(part)
-	setLit(part, isFinished(part:GetAttribute("Zone")))
+local function restore(part: Instance)
+	setLit(part, isFinished(part:GetAttribute("Zone")) or earned(part))
+end
+
+CollectionService:GetInstanceAddedSignal(TAG):Connect(restore)
+CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(part)
+	alreadyOn[part] = nil
 end)
 for _, part in CollectionService:GetTagged(TAG) do
-	setLit(part, isFinished(part:GetAttribute("Zone")))
+	restore(part)
+end
+
+local function updateProgress(zone: string, value: number)
+	local previous = progress[zone]
+	if value == previous then
+		return
+	end
+	progress[zone] = value
+	for _, part in CollectionService:GetTagged(TAG) do
+		if part:GetAttribute("Zone") ~= zone or isFinished(zone) then
+			continue
+		end
+		local lit = earned(part)
+		if lit ~= alreadyOn[part] then
+			setLit(part, lit)
+			if lit and previous ~= nil then
+				sparkle(part)
+			end
+		end
+	end
 end
 
 for _, zc in zoneConfig.Zones do
-	local state = yard:WaitForChild(zc.Name):WaitForChild("State") :: StringValue
+	local zone = yard:WaitForChild(zc.Name)
+	local state = zone:WaitForChild("State") :: StringValue
 	state.Changed:Connect(function(value: string)
 		if value == "finished" then
 			chase(zc.Name)
 		end
 	end)
+	if zc.Name == "Yard" or zc.Name == "Driveway" then
+		local function refresh()
+			updateProgress(zc.Name, tonumber(zone:GetAttribute("RouteMask")) or 0)
+		end
+		zone:GetAttributeChangedSignal("RouteMask"):Connect(refresh)
+		refresh()
+	elseif zc.Name == "Backyard" then
+		local score = zone:WaitForChild("Score") :: IntValue
+		local total = zone:WaitForChild("Total") :: IntValue
+		local function refresh()
+			-- По фонарю на 20, 40, 60 и 80 процентах. Гирлянда ждёт закрытия всей зоны.
+			updateProgress(zc.Name, math.min(4, math.floor(score.Value * 5 / math.max(1, total.Value))))
+		end
+		score.Changed:Connect(refresh)
+		total.Changed:Connect(refresh)
+		refresh()
+	end
 	-- Зона могла очиститься, пока ждали её State
 	if state.Value == "finished" then
 		for _, part in CollectionService:GetTagged(TAG) do
@@ -106,3 +175,6 @@ for _, zc in zoneConfig.Zones do
 		end
 	end
 end
+
+local startFinale = require(ReplicatedStorage.SnowGame:WaitForChild("BackyardLights"))
+startFinale()

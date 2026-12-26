@@ -14,9 +14,11 @@ local SaveStore = require(game:GetService("ServerScriptService"):WaitForChild("S
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
+local yardScore = workspace:WaitForChild("SnowYard"):WaitForChild("Score")
 
 local LOBBY_PLACE_ID = 91608833946402
-local CHOICE_TIME = 20 -- сек на выбор «Ещё раз» / «В лобби» после конца матча
+local REVEAL_TIME = 2 -- секунды на огни двора до автоматического показа итогов
+local CHOICE_TIME = 20 -- полный срок выбора после показа
 local TELEPORT_RETRIES = 3 -- попыток вызова TeleportAsync подряд
 local INIT_FAILED_RETRIES = 3 -- повторов на игрока после TeleportInitFailed
 local ACTION_COOLDOWN = 0.3
@@ -225,19 +227,24 @@ local function onMatchFinished()
 		return
 	end
 	matchEnding = true
-	workspace:SetAttribute("MatchEndTime", workspace:GetServerTimeNow())
+	local finishedAt = workspace:GetServerTimeNow()
+	workspace:SetAttribute("MatchEndTime", finishedAt)
+	-- Общая карта высот не считает повторно снег из куч и хранит вклад вышедших игроков.
+	workspace:SetAttribute("TeamSnow", yardScore.Value)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		sellBackpack(player)
 		submitRecord(player)
 	end
 
-	-- Окно выбора: покупки и находки за это время попадут в сохранение перед телепортом (T-2)
+	-- При досрочном открытии уже можно голосовать. Отсчёт начинается только после волны огней.
 	choosing = true
 	updateVotes()
-	local deadline = os.clock() + CHOICE_TIME
+	local resultsAt = finishedAt + REVEAL_TIME
+	workspace:SetAttribute("ResultsAt", resultsAt)
+	local deadline = resultsAt + CHOICE_TIME
 	while true do
-		local left = math.max(0, math.ceil(deadline - os.clock()))
+		local left = math.clamp(math.ceil(deadline - workspace:GetServerTimeNow()), 0, CHOICE_TIME)
 		if workspace:GetAttribute("ReturnCountdown") ~= left then
 			workspace:SetAttribute("ReturnCountdown", left)
 		end
@@ -330,7 +337,9 @@ end)
 
 -- При позднем входе сначала ждём загрузку данных, затем используем общий путь выхода.
 Players.PlayerAdded:Connect(function(player)
-	if workspace:GetAttribute("ReturnCountdown") == 0 and player:WaitForChild("leaderstats", 120) then
+	if choosing then
+		updateVotes()
+	elseif workspace:GetAttribute("ReturnCountdown") == 0 and player:WaitForChild("leaderstats", 120) then
 		saveAndTransfer({ player }, lobbyTarget)
 	end
 end)

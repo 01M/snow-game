@@ -139,11 +139,13 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 - **Collection:** player attribute `Collection` ("Id,Id"), in the save the field `Collection`. For the whole set, `SetCrystals` once (the old 1 000 Cash is gone). The journal tab shows all slots. First finds and the set are saved right away (`PlayerData.checkpoint`).
 - With `DebugFinds = true` before Studio Play, both lost items spawn in the first zone and a golden snowflake is guaranteed. Use the actual pickup prompt to check personal eligibility. `DebugCollect` exercises the collection reward separately.
 
-## Reward lights (`RewardLightsClient`)
+## Optional routes and reward lights
 
-- A zone's lights are off until the zone's `State` becomes `finished`, then they light up in a wave over a second, with sparks and a sound. The server code was not changed: the source is the same `State`, so a player who joins later sees the lights of cleared zones right away.
-- A new light is a part with the `RewardLight` tag and the attributes from `docs/studio-world.md`; no code change needed. While the zone is not cleared, Neon is off; the general evening light is not touched.
-- Testing in Play without clearing: on the server `SnowYard.<Zone>.State.Value = "finished"`. `BlowServer` itself will not notice this, so the method does not work for testing match progress.
+- The front path runs from the street to the porch. The driveway has two tire tracks between the bumper and street. `Routes` defines both in House Map coordinates on the first snow field of each zone. Moving the car, path or lamps requires checking those coordinates. The mesh imprints affect appearance only.
+- `RouteProgress` checks rows of snow on the server every half second and at final cleanup. A row clears at depth ≤ 0.16 across all its samples. A pile in the corridor can still block a section. `RouteMask` tracks three sections, `RoutePercent` counts cleared rows and stays below 100 while blocked, and `RouteGap` points to remaining work. `RoutePile` selects the pile hint. Once completed the shared job stays complete. It grants no extra currency and does not gate the next zone.
+- `RouteGuideClient` shows one nearby marker and yields to a full bag. After onboarding, the HUD uses the optional job in place of a duplicate zone percentage. Test both tire tracks, residual snow and piles with `scripts/studio-route-check.luau` on a Studio server.
+- Lamps tagged `RewardLight` follow the route sections in front and 20/40/60/80% of the Backyard score in back. Zone completion lights the rest. `DrivewayClient` signals when the driveway opens and keeps the headlights and garage lights on after the job. Streamed parts pick up current progress.
+- At match end the server snapshots the lot score in `TeamSnow`. The fence lights up and the results button works immediately. The panel opens automatically at `ResultsAt` two seconds later, or immediately with reduced motion. The full 20-second choice window starts at `ResultsAt` and still closes early if everyone chooses.
 
 ## Passes in the world (`PassShowcaseClient`)
 

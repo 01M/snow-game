@@ -7,8 +7,10 @@ local UserInputService = game:GetService("UserInputService")
 local camera = workspace.CurrentCamera
 local AREA = 90 -- ширина области снегопада вокруг камеры
 local HEIGHT = 30 -- высота эмиттера над камерой
-local BASE_RATE = if UserInputService.TouchEnabled then 150 else 300
-local MIN_RATE = 40
+local daytime = workspace:GetAttribute("DayShift")
+local flakes = if daytime then 18 else 300
+local BASE_RATE = if UserInputService.TouchEnabled then flakes / 2 else flakes
+local MIN_RATE = if daytime then 4 else 40
 local FPS_WINDOW = 3 -- секунд на замер FPS
 
 local anchor = Instance.new("Part")

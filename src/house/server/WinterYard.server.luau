@@ -56,7 +56,8 @@ tune("BackpackShop", function(obj)
 	end
 end)
 
-local house = root:FindFirstChild("HouseModel")
+-- У дневного шале уже есть палитра и светильники на фасаде.
+local house = if workspace:GetAttribute("DayShift") then nil else root:FindFirstChild("HouseModel")
 paint(house, "House_Siding", rgb(206, 161, 111))
 paint(house, "House_SidingShade", rgb(141, 89, 62))
 paint(house, "House_Shutter", rgb(43, 98, 105))

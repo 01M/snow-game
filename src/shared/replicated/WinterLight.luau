@@ -1,9 +1,12 @@
 --!strict
--- Зимние сумерки под WinterSky. Оставляем собственное небо и эффекты места.
+-- Дневной свет задаёт сама карта. В старых местах оставляем зимние сумерки.
 local Lighting = game:GetService("Lighting")
 local rgb = Color3.fromRGB
 
 local function apply()
+	if workspace:GetAttribute("DayShift") then
+		return
+	end
 	Lighting.Ambient = rgb(90, 96, 130)
 	Lighting.OutdoorAmbient = rgb(136, 158, 199)
 	Lighting.ColorShift_Top = rgb(255, 165, 115)

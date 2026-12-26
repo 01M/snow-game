@@ -64,7 +64,12 @@ local function attach(obj: Instance)
 	if not parent or not obj:IsA("BasePart") then
 		return
 	end
-	if obj.Name == "Stone" and parent.Name == "Plaza" and not obj:FindFirstChild("Festoon") then
+	if
+		obj.Name == "Stone"
+		and parent.Name == "Plaza"
+		and not workspace:GetAttribute("DayShift")
+		and not obj:FindFirstChild("Festoon")
+	then
 		festoon(obj)
 	elseif parent.Name == "GateB" then
 		-- Части ворот могут вернуться из стриминга по отдельности при неподвижной камере.

@@ -408,7 +408,7 @@ do
 			return
 		end
 		-- Один сигнал на действие, даже когда задание даёт уровень и нашивку одновременно.
-		if view.today.done and not before.today.done then
+		if view.today.done and (not before.today.done or view.today.kind ~= before.today.kind) then
 			Toasts.get().show(L("Career.Applied", { n = Career.TaskXP }), "reward", "Star")
 		elseif view.level > before.level then
 			Toasts.get().show(L("Career.Up", { n = view.level }), "reward", "Star")
@@ -1774,7 +1774,11 @@ local function nextGoal(cash: number)
 		local route = folder and folder:GetAttribute("RoutePercent")
 		if route and route < 100 and not progress.waitingForPiles then
 			return {
-				text = L("Route." .. zone.Name),
+				text = L(
+					if zone.Name == "Yard" and workspace:GetAttribute("PorchShortcut")
+						then "Route.Shortcut"
+						else "Route." .. zone.Name
+				),
 				share = route / 100,
 				count = ZoneProgress.percent(route / 100),
 				optional = true,

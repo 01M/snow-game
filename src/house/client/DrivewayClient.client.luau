@@ -1,6 +1,8 @@
 --!strict
 -- Фары показывают начало выезда, после расчистки остаются включёнными вместе с подсветкой гаража.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local DrivePath = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("DrivePath"))
 local Motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local driveway = workspace:WaitForChild("SnowYard"):WaitForChild("Driveway")
 local state = driveway:WaitForChild("State") :: StringValue
@@ -88,6 +90,66 @@ local function refresh()
 		end
 	end
 end
+
+-- Модель целиком приходит по streaming. Сервер даёт одно время старта для всех клиентов.
+-- Если игрок вошёл или вернулся в радиус видимости на повороте, продолжаем с текущей точки.
+local motion: RBXScriptConnection? = nil
+local function drive()
+	local departure = driveway:GetAttribute("DepartureAt")
+	local car = props:FindFirstChild("Car")
+	if typeof(departure) ~= "number" or not car or not car:IsA("Model") then
+		return
+	end
+	if motion then
+		motion:Disconnect()
+	end
+	local vehicle: Model = car
+	local parts: { BasePart } = {}
+	for _, item in vehicle:GetChildren() do
+		if item:IsA("BasePart") and item.Transparency < 1 then
+			table.insert(parts, item)
+		end
+	end
+	local faded = false
+	local function move()
+		if not vehicle.Parent then
+			if motion then
+				motion:Disconnect()
+			end
+			return
+		end
+		local age = workspace:GetServerTimeNow() - departure
+		if age < 0 then
+			return
+		end
+		local frame = DrivePath.pose(age)
+		vehicle:PivotTo(frame)
+		-- На узкой дорожке кузов не должен закрывать обзор изнутри.
+		local camera = workspace.CurrentCamera
+		local pos = if camera then frame:PointToObjectSpace(camera.CFrame.Position) else Vector3.zero
+		local obscure = math.abs(pos.X) < 5 and math.abs(pos.Z) < 10 and pos.Y < 7
+		if obscure ~= faded or age > DrivePath.duration - 1 then
+			faded = obscure
+			local opacity = math.max(if faded then 0.9 else 0, math.clamp(age - DrivePath.duration + 1, 0, 1))
+			for _, part in parts do
+				part.LocalTransparencyModifier = opacity
+			end
+		end
+		if age >= DrivePath.duration and motion then
+			motion:Disconnect()
+		end
+	end
+	motion = RunService.Heartbeat:Connect(move)
+	move()
+end
+
+driveway:GetAttributeChangedSignal("DepartureAt"):Connect(drive)
+props.ChildAdded:Connect(function(child)
+	if child.Name == "Car" then
+		drive()
+	end
+end)
+drive()
 
 -- Подгрузка возвращает текущее состояние без повторного сигнала.
 props.DescendantAdded:Connect(function(child)

@@ -77,7 +77,9 @@ for name in Routes.byZone do
 	zone:GetAttributeChangedSignal("RouteMask"):Connect(function()
 		local state = zone:FindFirstChild("State")
 		if zone:GetAttribute("RouteMask") == 7 and state and state:IsA("StringValue") and state.Value == "active" then
-			Toasts.get().show(L("Route." .. name .. "Done"), "reward", "Check")
+			local shortcut = name == "Yard" and workspace:GetAttribute("PorchShortcut")
+			Toasts.get()
+				.show(L(if shortcut then "Route.ShortcutDone" else "Route." .. name .. "Done"), "reward", "Check")
 			chime:Play()
 		end
 	end)
@@ -130,12 +132,15 @@ local function show(): boolean
 			continue
 		end
 		-- Не дублируем заголовок карточки HUD. При пропуске оставляем точную подсказку.
-		local job = L("Route." .. name)
+		local jobKey = if name == "Yard" and workspace:GetAttribute("PorchShortcut")
+			then "Route.Shortcut"
+			else "Route." .. name
+		local job = L(jobKey)
 		local taskText = hud:FindFirstChild("TaskText", true)
 		local compact = not pile and progress < 75 and taskText and taskText:IsA("TextLabel") and taskText.Text == job
 		marker.Size = UDim2.fromOffset(if compact then 132 else 226, 64)
 		title.Visible = not compact
-		title.Text = L(if pile then "Route.Pile" elseif progress >= 75 then "Route.Gap" else "Route." .. name)
+		title.Text = L(if pile then "Route.Pile" elseif progress >= 75 then "Route.Gap" else jobKey)
 		-- Со стороны улицы метка проходит над крышей автомобиля и оставляет фары открытыми.
 		local aboveCar = name == "Driveway" and pos.Z > target.Z and not pile
 		point.WorldPosition = target + Vector3.new(0, if aboveCar then 7.5 else 4.4, 0)

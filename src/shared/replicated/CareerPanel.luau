@@ -20,10 +20,11 @@ local function text(parent: GuiObject, name: string, pos: UDim2, size: UDim2, co
 	}, { Ui.new("UITextSizeConstraint", { MinTextSize = Ui.TextSize.caption, MaxTextSize = cap }) })
 end
 
-local function goal(m: Career.Mission, showProgress: boolean): string
-	local function amount(current: number, total: number): string
-		return if showProgress then Ui.number(current) .. "/" .. Ui.number(total) else Ui.number(total)
-	end
+local function amount(current: number, total: number): string
+	return Ui.number(current) .. "/" .. Ui.number(total)
+end
+
+local function fallback(m: Career.Mission): string
 	return L("Career.Goal." .. m.kind, { cut = amount(m.cut, m.cutGoal), sold = amount(m.sold, m.soldGoal) })
 end
 
@@ -60,37 +61,48 @@ local function summary(parent: Frame): (Career.View) -> ()
 		Size = UDim2.new(0.65, -7, 0.3, 14),
 		Parent = parent,
 	})
-	local heading = text(taskCard, "Heading", UDim2.new(0, 16, 0.06, 0), UDim2.new(0.59, -22, 0.23, 0), C.blueDark, 22)
+	local heading = text(taskCard, "Heading", UDim2.new(0, 16, 0.04, 0), UDim2.new(0.59, -22, 0.20, 0), C.blueDark, 22)
 	heading.Text = L("Career.Daily")
-	local reward = text(taskCard, "Reward", UDim2.new(0.59, 0, 0.06, 0), UDim2.new(0.41, -14, 0.25, 0), C.ink, 17)
+	local reward = text(taskCard, "Reward", UDim2.new(0.59, 0, 0.04, 0), UDim2.new(0.41, -14, 0.21, 0), C.ink, 17)
 	reward.TextXAlignment = Enum.TextXAlignment.Center
 	reward.BackgroundTransparency = 0
 	Ui.corner(Ui.Radius.tag).Parent = reward
-	local action = text(taskCard, "Goal", UDim2.new(0, 16, 0.32, 0), UDim2.new(1, -32, 0.22, 0), C.ink, 23)
+	local action = text(taskCard, "Goal", UDim2.new(0, 16, 0.26, 0), UDim2.new(1, -32, 0.20, 0), C.ink, 22)
+	local alternative = text(taskCard, "Alternative", UDim2.new(0, 16, 0.46, 0), UDim2.new(1, -32, 0.17, 0), C.ink, 18)
+	alternative.FontFace = Ui.Font.bold
 	local _, setDaily = Ui.bar({
 		Name = "Progress",
-		Position = UDim2.new(0, 16, 0.59, 0),
-		Size = UDim2.new(1, -32, 0.06, 2),
+		Position = UDim2.new(0, 16, 0.66, 0),
+		Size = UDim2.new(1, -32, 0.05, 2),
 		Parent = taskCard,
 	})
 	Ui.icon("Clock", {
-		Position = UDim2.new(0, 15, 0.835, 0),
+		Position = UDim2.new(0, 15, 0.855, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Size = UDim2.fromOffset(21, 21),
 		Parent = taskCard,
 	})
-	local nextGoal = text(taskCard, "Tomorrow", UDim2.new(0, 42, 0.735, 0), UDim2.new(1, -56, 0.2, 0), C.blueDark, 18)
+	local nextGoal = text(taskCard, "Tomorrow", UDim2.new(0, 42, 0.76, 0), UDim2.new(1, -56, 0.19, 0), C.blueDark, 18)
 	nextGoal.FontFace = Ui.Font.bold
 
 	return function(v: Career.View)
 		level.Text = L("Career.Level", { n = v.level })
 		xp.Text = L("Career.XP", { n = Ui.number(v.into), total = Ui.number(v.needed) })
 		setXP(v.into / v.needed, C.gold)
-		local done = v.today.done
+		local today, tomorrow = v.today, v.tomorrow
+		local done = today.done
 		reward.Text = L(if done then "Career.Done" else "Career.Reward", { n = Career.TaskXP })
 		reward.BackgroundColor3 = if done then C.greenLight else C.gold
-		action.Text = goal(v.today, true)
-		nextGoal.Text = L("Career.Tomorrow", { goal = goal(v.tomorrow, false) })
+		-- После награды оставляем только выполненный вариант.
+		local basic = fallback(today)
+		action.Position = UDim2.new(0, 16, if done then 0.35 else 0.26, 0)
+		action.Text = if done and today.alt < today.altGoal
+			then basic
+			else L("Career.Goal." .. today.altKind, { n = amount(today.alt, today.altGoal) })
+		alternative.Visible = not done
+		alternative.Text = if done then "" else L("Career.Or", { goal = basic })
+		nextGoal.Text =
+			L("Career.Tomorrow", { goal = L("Career.Goal." .. tomorrow.altKind, { n = Ui.number(tomorrow.altGoal) }) })
 		Ui.setCardState(taskCard, if done then "done" else "normal")
 		setDaily(v.today.share, if done then C.green else C.ice)
 	end

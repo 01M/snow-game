@@ -19,6 +19,9 @@ MatchCache.ATTRIBUTES = {
 	"MatchCrystals",
 	"CareerStartXP", -- опыт в начале именно этого матча
 	"SnowCut", -- срезанные порции за матч (BlowServer): итоги и таблица рекордов
+	"MatchAssisted", -- порции чужих куч, разобранные за матч
+	"AssistCarry", -- остаток помощи после частичного разбора
+	"WeatherCarry", -- доля порции для задания дня на погодных участках
 	"CrystalCarry", -- дробный остаток Crystal Sense (PlayerData.addCrystals)
 }
 

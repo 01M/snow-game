@@ -165,6 +165,10 @@ local function onPlayerAdded(player: Player)
 	-- Коллекция находок (FindServer)
 	player:SetAttribute("Collection", table.concat(data.Collection or {}, ","))
 	local profile = data.Career or Career.clean(nil)
+	-- Решение принимает сервер по загруженному профилю. На весь матч достаточно одного ветерана.
+	if profile.Finishes > 0 then
+		workspace:SetAttribute("PorchShortcut", true)
+	end
 	if state.Attributes.CareerStartXP == nil then
 		local initial = table.clone(profile)
 		initial.Finds = #(data.Collection or {})

@@ -10,7 +10,7 @@ local SaveSchema = {}
 
 export type Status = "ok" | "newer" | "failed"
 
-SaveSchema.CURRENT = 5
+SaveSchema.CURRENT = 6
 
 local steps: { [number]: (data: { [string]: any }) -> () } = {
 	-- 0 → 1: поля те же, только появляется SchemaVersion
@@ -60,6 +60,14 @@ local steps: { [number]: (data: { [string]: any }) -> () } = {
 		if typeof(data.Career) ~= "table" then
 			data.Career = { Cut = 0, Sold = 0, Finishes = 0, Tasks = 0, Day = 0, DayCut = 0, DaySold = 0 }
 		end
+	end,
+	-- 5 → 6: помощь и второй способ выполнить задачу. Старые дневные счётчики остаются на месте.
+	[6] = function(data)
+		if typeof(data.Career) ~= "table" then
+			data.Career = {}
+		end
+		data.Career.Assisted = data.Career.Assisted or 0
+		data.Career.DayAlt = data.Career.DayAlt or 0
 	end,
 }
 

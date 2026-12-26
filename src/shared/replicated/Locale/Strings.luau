@@ -89,6 +89,36 @@ return {
 	["Career.Goal.Cut"] = { en = "Cut {cut} snow", ru = "Срежь {cut} снега" },
 	["Career.Goal.Sold"] = { en = "Deliver {sold} snow", ru = "Сдай {sold} снега" },
 	["Career.Goal.Both"] = { en = "Cut {cut} · Deliver {sold}", ru = "Срежь {cut} · Сдай {sold}" },
+	["Career.Goal.Route"] = { en = "Help clear a route · {n}", ru = "Помоги открыть путь · {n}" },
+	["Career.Goal.Assisted"] = {
+		en = "Collect teammates’ piles · {n}",
+		ru = "Разбери чужие кучи · {n}",
+	},
+	["Career.Goal.Weather"] = {
+		en = "Cut in the weather zone · {n}",
+		ru = "Срежь в зоне погоды · {n}",
+	},
+	["Career.Or"] = { en = "OR  {goal}", ru = "ИЛИ  {goal}" },
+	["Route.Shortcut"] = {
+		en = "Clear the porch path for early access",
+		ru = "Открой выезд через дорожку к крыльцу",
+	},
+	["Route.ShortcutDone"] = {
+		en = "Driveway open early! Clear both tracks",
+		ru = "Выезд открыт раньше! Расчисти колеи",
+	},
+	["Gate.Porch"] = {
+		en = "Open early via the porch path",
+		ru = "Открой раньше по дорожке к крыльцу",
+	},
+	["Gate.Both"] = {
+		en = "Clear the front lot and driveway",
+		ru = "Убери передний двор и выезд",
+	},
+	["MatchEnd.DeliveredWithHelp"] = {
+		en = "Delivered  {n}  ·  Pile assists  {help}",
+		ru = "Сдано  {n}  ·  Помощь с кучами  {help}",
+	},
 	["Career.Badges"] = { en = "Patches · {n}/{total}", ru = "Нашивки · {n}/{total}" },
 	["Career.Badge.Cut"] = { en = "Snow cut", ru = "Снег срезан" },
 	["Career.Badge.Sold"] = { en = "Snow delivered", ru = "Снег сдан" },
@@ -251,7 +281,10 @@ return {
 	["Route.Gap"] = { en = "Snow left here", ru = "Здесь остался снег" },
 	["Route.Pile"] = { en = "Move this pile", ru = "Убери эту кучу" },
 	["Route.YardDone"] = { en = "The porch path is clear!", ru = "Дорожка к крыльцу свободна!" },
-	["Route.DrivewayDone"] = { en = "The car can get out!", ru = "Машина может выехать!" },
+	["Route.DrivewayDone"] = {
+		en = "Tracks clear! Car pulling out",
+		ru = "Колея свободна! Машина выезжает",
+	},
 	["Weather.Thaw"] = { en = "Sunny thaw", ru = "Оттепель" },
 	["Weather.Gust"] = { en = "Tailwind", ru = "Попутный ветер" },
 	["Weather.Aurora"] = { en = "Aurora · {n}/{total}", ru = "Сияние · {n}/{total}" },

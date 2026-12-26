@@ -39,7 +39,9 @@ function ZoneWork.merge(target: Sources, other: Sources)
 end
 
 -- При частичном разборе содержимое убывает пропорционально. Автор уже получил зачёт за срез.
-function ZoneWork.deliver(sources: Sources, player: Player, fraction: number)
+function ZoneWork.deliver(sources: Sources, player: Player, fraction: number): number
+	local total = 0
+	fraction = math.clamp(fraction, 0, 1)
 	for zone, byUser in sources do
 		local assisted = 0
 		for id, amount in byUser do
@@ -50,9 +52,25 @@ function ZoneWork.deliver(sources: Sources, player: Player, fraction: number)
 			end
 		end
 		if assisted > 0 then
+			total += assisted
 			ZoneWork.record(zone, player, assisted)
 		end
 	end
+	return total
+end
+
+-- Остаток общий для всех зон и люков. В карьеру передаём только новые целые порции.
+function ZoneWork.addAssisted(player: Player, amount: number): number
+	if amount <= 0 then
+		return 0
+	end
+	local portions = ((player:GetAttribute("AssistCarry") or 0) :: number) + amount
+	local whole = math.floor(portions + 1e-6)
+	player:SetAttribute("AssistCarry", portions - whole)
+	if whole > 0 then
+		player:SetAttribute("MatchAssisted", ((player:GetAttribute("MatchAssisted") or 0) :: number) + whole)
+	end
+	return whole
 end
 
 -- Выплачиваем за этап при закрытии последней его зоны. На старте сарай, веранда и двор

@@ -7,11 +7,13 @@ local Locale = require(script.Parent:WaitForChild("Locale"))
 export type State = {
 	Cut: number,
 	Sold: number,
+	Assisted: number,
 	Finishes: number,
 	Tasks: number,
 	Day: number,
 	DayCut: number,
 	DaySold: number,
+	DayAlt: number,
 	Finds: number?,
 }
 export type Mission = {
@@ -20,6 +22,9 @@ export type Mission = {
 	sold: number,
 	cutGoal: number,
 	soldGoal: number,
+	altKind: string,
+	alt: number,
+	altGoal: number,
 	done: boolean,
 	share: number,
 }
@@ -35,10 +40,11 @@ export type View = {
 	badges: { Badge },
 }
 local Career = { TaskXP = 150, FinishXP = 300, FindXP = 50 }
+-- Порядок и основные пороги v5 сохраняются: уже закрытая цель не оплачивается второй раз.
 local targets = {
-	{ kind = "Cut", cut = 150, sold = 0 },
-	{ kind = "Both", cut = 90, sold = 60 },
-	{ kind = "Sold", cut = 0, sold = 120 },
+	{ kind = "Cut", cut = 150, sold = 0, altKind = "Route", altGoal = 1 },
+	{ kind = "Both", cut = 90, sold = 60, altKind = "Assisted", altGoal = 12 },
+	{ kind = "Sold", cut = 0, sold = 120, altKind = "Weather", altGoal = 5 },
 }
 local function count(value: any): number
 	local n = tonumber(value) or 0
@@ -50,30 +56,40 @@ function Career.clean(raw: any): State
 	return {
 		Cut = count(s.Cut),
 		Sold = count(s.Sold),
+		Assisted = count(s.Assisted),
 		Finishes = count(s.Finishes),
 		Tasks = count(s.Tasks),
 		Day = count(s.Day),
 		DayCut = count(s.DayCut),
 		DaySold = count(s.DaySold),
+		DayAlt = count(s.DayAlt),
 	}
+end
+
+local function completed(s: State, goal: typeof(targets[1])): boolean
+	return s.DayAlt >= goal.altGoal or (s.DayCut >= goal.cut and s.DaySold >= goal.sold)
 end
 
 local function mission(s: State, day: number): Mission
 	local goal = targets[day % #targets + 1]
 	local cut = if s.Day == day then math.min(s.DayCut, goal.cut) else 0
 	local sold = if s.Day == day then math.min(s.DaySold, goal.sold) else 0
+	local alt = if s.Day == day then math.min(s.DayAlt, goal.altGoal) else 0
 	return {
 		kind = goal.kind,
 		cut = cut,
 		sold = sold,
 		cutGoal = goal.cut,
 		soldGoal = goal.sold,
-		done = cut == goal.cut and sold == goal.sold,
-		share = (cut + sold) / (goal.cut + goal.sold),
+		altKind = goal.altKind,
+		alt = alt,
+		altGoal = goal.altGoal,
+		done = s.Day == day and completed(s, goal),
+		share = math.max(alt / goal.altGoal, (cut + sold) / (goal.cut + goal.sold)),
 	}
 end
 
--- Вызывается сервером в месте фактического среза, сдачи или заслуженного финиша.
+-- Вызывается сервером при фактической работе. Помощь даёт XP независимо от задачи дня.
 -- Повторное чтение атрибутов при перезаходе не является новым действием.
 function Career.add(s: State, kind: string, amount: number, now: number): boolean
 	local n = count(amount)
@@ -87,7 +103,9 @@ function Career.add(s: State, kind: string, amount: number, now: number): boolea
 		s.Cut += n
 	elseif kind == "Sold" then
 		s.Sold += n
-	else
+	elseif kind == "Assisted" then
+		s.Assisted += n
+	elseif kind ~= "Route" and kind ~= "Weather" then
 		return false
 	end
 	local day = Daily.dayIndex(now)
@@ -95,18 +113,22 @@ function Career.add(s: State, kind: string, amount: number, now: number): boolea
 		return false
 	end
 	if day > s.Day then
-		s.Day, s.DayCut, s.DaySold = day, 0, 0
+		s.Day, s.DayCut, s.DaySold, s.DayAlt = day, 0, 0, 0
 	end
 	local goal = targets[day % #targets + 1]
-	if s.DayCut >= goal.cut and s.DaySold >= goal.sold then
+	if completed(s, goal) then
 		return false
 	end
 	if kind == "Cut" then
 		s.DayCut = math.min(goal.cut, s.DayCut + n)
-	else
+	elseif kind == "Sold" then
 		s.DaySold = math.min(goal.sold, s.DaySold + n)
+	elseif kind == goal.altKind then
+		s.DayAlt = math.min(goal.altGoal, s.DayAlt + n)
+	else
+		return false
 	end
-	if s.DayCut >= goal.cut and s.DaySold >= goal.sold then
+	if completed(s, goal) then
 		s.Tasks += 1
 		return true
 	end
@@ -114,7 +136,11 @@ function Career.add(s: State, kind: string, amount: number, now: number): boolea
 end
 
 function Career.level(s: State): (number, number)
-	local xp = s.Cut + s.Finishes * Career.FinishXP + s.Tasks * Career.TaskXP + (s.Finds or 0) * Career.FindXP
+	local xp = s.Cut
+		+ s.Assisted
+		+ s.Finishes * Career.FinishXP
+		+ s.Tasks * Career.TaskXP
+		+ (s.Finds or 0) * Career.FindXP
 	return math.floor(math.sqrt(xp / 200)) + 1, xp
 end
 

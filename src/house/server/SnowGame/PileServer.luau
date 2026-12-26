@@ -135,6 +135,13 @@ local function addStat(player: Player, name: string, amount: number)
 	player:SetAttribute(name, ((player:GetAttribute(name) or 0) :: number) + amount)
 end
 
+local function creditAssistance(player: Player, amount: number)
+	local whole = ZoneWork.addAssisted(player, amount)
+	if whole > 0 then
+		PlayerData.recordCareer(player, "Assisted", whole)
+	end
+end
+
 -- Куча на люке тает: тому, кто её толкал, сразу Cash за порции × ManholePayRatio
 local function melt(pile: Pile, manhole)
 	local player = pile.owner
@@ -151,7 +158,7 @@ local function melt(pile: Pile, manhole)
 	if not cash then
 		return
 	end
-	ZoneWork.deliver(pile.sources, player, 1)
+	creditAssistance(player, ZoneWork.deliver(pile.sources, player, 1))
 	local c = (cashCarry[player] or 0) + portions * config.ManholePayRatio * Shop.cashMultiplier(player)
 	local pay = math.floor(c + 1e-6)
 	cashCarry[player] = c - pay
@@ -281,6 +288,7 @@ function PileServer.take(
 	end
 	local o = flat(origin)
 	local taken, sample = 0, nil
+	local assisted = 0
 	for i = #piles, 1, -1 do
 		if taken >= maxPortions then
 			break
@@ -305,14 +313,15 @@ function PileServer.take(
 			if pile.portions < 0.05 then
 				-- крошки добираем сразу, чтобы не оставалось видимых шариков
 				taken += pile.portions
-				ZoneWork.deliver(pile.sources, player, 1)
+				assisted += ZoneWork.deliver(pile.sources, player, 1)
 				destroyPile(pile)
 			else
-				ZoneWork.deliver(pile.sources, player, got / original)
+				assisted += ZoneWork.deliver(pile.sources, player, got / original)
 				place(pile, pilePos(pile))
 			end
 		end
 	end
+	creditAssistance(player, assisted)
 	return taken, sample
 end
 

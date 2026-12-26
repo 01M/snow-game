@@ -18,7 +18,7 @@ for _, version in { 0, 4 } do
 		save.SchemaVersion = version
 	end
 	local status, from = Schema.upgrade(save)
-	assert(status == "ok" and from == version and save.SchemaVersion == 5, "Career migration failed")
+	assert(status == "ok" and from == version and save.SchemaVersion == 6, "Career migration failed")
 	assert(save.Career.Cut == 0 and save.Career.Tasks == 0, "Expected clean career")
 	assert(save.Crystals == 315 and save.Collection[2] == "Mitten" and save.Stats.Boots == 3, "Old progress lost")
 	assert(save.Daily.Total == 2 and save.Daily.Claimed[2] == 3, "Daily gifts changed")
@@ -38,6 +38,45 @@ assert(
 )
 
 local midnight = 21001 * 86400 -- Cut → Both → Sold
+-- A v5 player can finish an old goal, but a paid v5 day stays paid on both paths.
+for _, sold in { 59, 60 } do
+	local old: { [string]: any } = {
+		SchemaVersion = 5,
+		Career = { Day = 21001, DayCut = 90, DaySold = sold, Tasks = 2, Cut = 1234 },
+	}
+	assert(Schema.upgrade(old) == "ok" and old.SchemaVersion == 6, "Migration from v5")
+	assert(old.Career.Assisted == 0 and old.Career.DayAlt == 0, "Missing new counters")
+	local state = Career.clean(old.Career)
+	assert(state.Cut == 1234 and state.Sold == 0 and state.Tasks == 2, "Legacy counters")
+	assert(Career.view(state, midnight).today.done == (sold == 60), "Legacy status")
+	assert(Career.add(state, "Sold", 1, midnight) == (sold == 59), "Legacy progress")
+	assert(not Career.add(state, "Assisted", 12, midnight) and state.Assisted == 12, "Legacy replay")
+end
+
+local team = Career.clean(nil)
+assert(Career.add(team, "Route", 1, midnight - 1), "Team route")
+assert(not Career.add(team, "Cut", 150, midnight - 1) and team.Tasks == 1, "Route paid twice")
+assert(not Career.add(team, "Assisted", 9, midnight), "Partial assist")
+assert(not Career.add(team, "Weather", 5, midnight), "Wrong day")
+local partial = Career.view(team, midnight)
+assert(
+	partial.today.altKind == "Assisted" and partial.today.alt == 9 and partial.today.share == 0.75,
+	"Assist progress"
+)
+assert(partial.tomorrow.altKind == "Weather" and partial.tomorrow.alt == 0, "Tomorrow")
+team = Career.clean(table.clone(team))
+assert(Career.add(team, "Assisted", 3, midnight) and team.Tasks == 2, "Assist lost after reload")
+assert(not Career.add(team, "Assisted", 20, midnight) and team.Assisted == 32, "Lifetime assistance")
+assert(not Career.add(team, "Weather", 4, midnight + 86400), "Weather needed five")
+assert(not Career.add(team, "Route", 1, midnight - 1) and team.DayAlt == 4, "Stale UTC event")
+assert(Career.add(team, "Weather", 1, midnight + 86400), "Weather completion")
+team = Career.clean(table.clone(team))
+assert(not Career.add(team, "Sold", 120, midnight + 86400) and team.Tasks == 3, "Sold after weather")
+local totals = Career.view(team, midnight + 86400)
+assert(totals.xp == 150 + 32 + 3 * 150 and totals.today.done and totals.today.share == 1, "Assist XP or daily")
+assert(team.Cut == 150 and totals.badges[1].value == 150, "Assist changed cut badge")
+assert(Career.view(team, midnight + 2 * 86400).today.alt == 0, "Expired progress")
+
 local profile = Career.clean(nil)
 assert(Career.add(profile, "Cut", 150, midnight - 1), "Missed last second of Cut day")
 local nextDay = Career.view(profile, midnight)
@@ -87,4 +126,4 @@ assert(#max.badges == 6 and max.earned == 18, "Expected all 18 tiers")
 for _, item in max.badges do
 	assert(item.tier == 3 and item.share == 1, "Mastered badge must have full progress")
 end
-return "OK: migrations 0/4, future refusal, UTC, snapshots, one daily, XP, collection, 18 tiers"
+return "OK: migrations 0/4/5, future refusal, UTC, both daily paths, assist XP, snapshots, collection, 18 tiers"

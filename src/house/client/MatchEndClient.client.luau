@@ -251,6 +251,59 @@ local reopenText = reopen:FindFirstChild("Text") :: TextLabel
 
 local roster = {}
 local compact = false
+-- Та же нашивка, что в карьере. Порог определяет Career, звёзды различимы даже без цвета ободка.
+local finishesColors = { C.woodLight, C.ice, C.gold }
+local function finishPatch(parent)
+	local ring = Ui.new("Frame", {
+		Name = "FinishPatch",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, -3),
+		Visible = false,
+		Parent = parent,
+	}, { Ui.corner("full"), Ui.border(2) })
+	local face = Ui.new("Frame", {
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.new(1, -6, 1, -6),
+		BackgroundColor3 = C.white,
+		Parent = ring,
+	}, { Ui.corner("full"), Ui.border(1) })
+	Ui.icon("Map", { Size = UDim2.fromScale(1, 1), Parent = face })
+	local stars = {}
+	for i = 1, #finishesColors do
+		stars[i] = Ui.icon("Star", {
+			Name = "Tier" .. i,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromScale(0.4, 0.4),
+			Parent = ring,
+		})
+	end
+	return function(p)
+		local profile = workspace:GetAttribute("MatchState") == "finished" and Career.read(p)
+		local tier = 0
+		if profile then
+			for _, badge in Career.view(profile, workspace:GetServerTimeNow()).badges do
+				if badge.id == "Finishes" then
+					tier = badge.tier
+					break
+				end
+			end
+		end
+		ring.Visible = tier > 0
+		if not ring.Visible then
+			return 8
+		end
+		local size = if compact then 30 else 38
+		ring.Size = UDim2.fromOffset(size, size)
+		ring.BackgroundColor3 = finishesColors[tier]
+		for i, star in stars do
+			local offset = i - (tier + 1) / 2
+			star.Visible = i <= tier
+			star.Position = UDim2.fromScale(0.5 + offset * 0.36, 1 - math.abs(offset) * 0.1)
+		end
+		return size + 17
+	end
+end
+
 local function layoutPlayers()
 	local list = Players:GetPlayers()
 	table.sort(list, function(a, b)
@@ -267,13 +320,15 @@ local function layoutPlayers()
 		if entry then
 			entry.card.LayoutOrder = i
 			entry.card.Size = UDim2.fromOffset(width, if compact then 52 else 72)
-			entry.icon.Size = UDim2.fromOffset(if compact then 32 else 40, if compact then 32 else 40)
-			entry.icon.Position = UDim2.new(0, 10, 0.5, 0)
-			local left = if compact then 52 else 60
+			local right = entry.patch(p)
+			local iconSize = if compact then 28 else 36
+			entry.icon.Size = UDim2.fromOffset(iconSize, iconSize)
+			entry.icon.Position = UDim2.new(0, 8, 0.5, 0)
+			local left = iconSize + 15
 			entry.name.Position = UDim2.fromOffset(left, if compact then 3 else 11)
 			entry.status.Position = UDim2.fromOffset(left, if compact then 26 else 38)
-			entry.name.Size = UDim2.new(1, -left - 8, 0, 24)
-			entry.status.Size = UDim2.new(1, -left - 8, 0, 22)
+			entry.name.Size = UDim2.new(1, -left - right, 0, 24)
+			entry.status.Size = UDim2.new(1, -left - right, 0, 22)
 		end
 	end
 end
@@ -324,7 +379,11 @@ end
 -- MatchState, последняя сдача снега и продажа остатка могут прийти клиенту в разном порядке.
 local function refreshDelivered()
 	local total = (player:GetAttribute("SnowSold") or 0) + (player:GetAttribute("MatchEndSold") or 0)
-	delivered.Text = L("MatchEnd.Delivered", { n = Ui.number(total) })
+	local helped = player:GetAttribute("MatchAssisted") or 0
+	delivered.Text = L(if helped > 0 then "MatchEnd.DeliveredWithHelp" else "MatchEnd.Delivered", {
+		n = Ui.number(total),
+		help = Ui.number(helped),
+	})
 end
 local function shownValue(row)
 	return tonumber((string.gsub(row.amount.Text, "[^%d]", ""))) or 0
@@ -469,16 +528,23 @@ local function addPlayer(p)
 	local status = Ui.label({
 		Name = "Decision",
 		Text = "",
-		TextSize = 16,
+		TextScaled = true,
 		FontFace = Ui.Font.bold,
 		TextColor3 = C.inkSoft,
 		Parent = card,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 12 }) })
 	roster[p] = {
 		card = card,
 		icon = icon,
 		name = name,
 		status = status,
+		patch = finishPatch(card),
+		careerConnection = p:GetAttributeChangedSignal("Career"):Connect(function()
+			-- Снимок с последним финишем может прийти уже после открытия итогов.
+			if window.isOpen() then
+				layoutPlayers()
+			end
+		end),
 		connection = p:GetAttributeChangedSignal("EndChoice"):Connect(refreshDecisions),
 	}
 	layoutPlayers()
@@ -489,6 +555,7 @@ Players.PlayerRemoving:Connect(function(p)
 	local entry = roster[p]
 	if entry then
 		entry.connection:Disconnect()
+		entry.careerConnection:Disconnect()
 		entry.card:Destroy()
 		roster[p] = nil
 	end
@@ -527,6 +594,7 @@ local function showReopen()
 end
 onOpen = function()
 	refreshCareer()
+	layoutPlayers()
 	reopenGui.Enabled = false
 	refreshDelivered()
 	hideHud()
@@ -620,4 +688,5 @@ for _, row in ipairs(results) do
 end
 player:GetAttributeChangedSignal("SnowSold"):Connect(refreshDelivered)
 player:GetAttributeChangedSignal("MatchEndSold"):Connect(refreshDelivered)
+player:GetAttributeChangedSignal("MatchAssisted"):Connect(refreshDelivered)
 onMatchState()

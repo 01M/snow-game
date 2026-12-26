@@ -18,6 +18,8 @@ local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local RouteProgress = require(script.Parent:WaitForChild("RouteProgress"))
+local StageFlow = require(script.Parent:WaitForChild("StageFlow"))
+local DrivewayExit = require(script.Parent:WaitForChild("DrivewayExit"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -171,6 +173,7 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 end
 
 FindServer.start(zones)
+local leaveDriveway = DrivewayExit.prepare()
 
 local WeatherRound = require(script.Parent:WaitForChild("WeatherRound"))
 workspace:SetAttribute("SnowEvent", nil)
@@ -265,6 +268,33 @@ local function rewardStage(zone, matchFinished: boolean)
 	end
 end
 
+local function activate(z)
+	z.state = "active"
+	z.stateValue.Value = "active"
+	openGate(z.config.Gate)
+end
+
+-- На повторе первый маршрут даёт команде выбор. Обычный путь через все три зоны остаётся.
+local function routeCompleted(zone)
+	if zone.config.Name == "Driveway" then
+		leaveDriveway(zone.folder)
+	elseif zone.config.Name == "Yard" and workspace:GetAttribute("PorchShortcut") and StageFlow.early(zones) then
+		for _, candidate in zones do
+			if candidate.config.Name == "Driveway" then
+				candidate.folder:SetAttribute("OpenedEarly", true)
+				activate(candidate)
+				break
+			end
+		end
+	end
+	-- Засчитываем заказ только тем, кто помогал убирать эту зону к завершению пути.
+	for _, player in Players:GetPlayers() do
+		if (zone.work[player.UserId] or 0) >= 1 then
+			PlayerData.recordCareer(player, "Route", 1)
+		end
+	end
+end
+
 local function finishZone(zone)
 	if zone.state ~= "active" then
 		return
@@ -273,25 +303,19 @@ local function finishZone(zone)
 	zone.stateValue.Value = "finished"
 	zone.folder:SetAttribute("WaitingForPiles", nil)
 
-	-- Этап ещё не очищен целиком: следующий подождёт
-	for _, z in ipairs(zones) do
-		if z.state == "active" then
-			return
-		end
+	local pay, nextStage, finished = StageFlow.after(zones, zone)
+	if not pay then
+		return
 	end
-
-	-- Открыть следующий этап: первая закрытая зона и зоны с тем же Stage
-	local nextStage
-	for _, z in ipairs(zones) do
-		if z.state == "locked" and (not nextStage or z.config.Stage == nextStage) then
-			nextStage = z.config.Stage
-			z.state = "active"
-			z.stateValue.Value = "active"
-			openGate(z.config.Gate)
-		end
-	end
-	rewardStage(zone, nextStage == nil)
 	if nextStage then
+		for _, z in zones do
+			if z.state == "locked" and z.config.Stage == nextStage then
+				activate(z)
+			end
+		end
+	end
+	rewardStage(zone, finished)
+	if not finished then
 		return
 	end
 
@@ -307,6 +331,10 @@ local function tryFinish(zone)
 	-- Общий опрос раз в полсекунды и последняя проверка при доочистке. Заказ не задерживает ворота.
 	if zone.checkRoute then
 		zone.checkRoute()
+		if zone.folder:GetAttribute("RouteMask") == 7 then
+			zone.checkRoute = nil
+			routeCompleted(zone)
+		end
 	end
 	if not zone.cleared then
 		return
@@ -760,7 +788,15 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 				end
 			end)
 			if target and eventCut > 0 then
-				weather.record(target, eventCut / pv, cutTime)
+				local fresh = eventCut / pv
+				weather.record(target, fresh, cutTime)
+				-- Сохраняем долю до накопления целой порции, не округляем каждый взмах.
+				local total = (player:GetAttribute("WeatherCarry") or 0) + fresh
+				local whole = math.floor(total + 1e-6)
+				player:SetAttribute("WeatherCarry", math.max(0, total - whole))
+				if whole > 0 then
+					PlayerData.recordCareer(player, "Weather", whole)
+				end
 			end
 		end
 

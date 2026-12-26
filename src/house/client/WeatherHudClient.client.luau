@@ -1,0 +1,171 @@
+--!strict
+-- Общая цель под задачей матча. Масштаб, безопасные отступы и видимость задаёт GameHud.
+local Players = game:GetService("Players")
+local storage = game:GetService("ReplicatedStorage")
+local shared = storage:WaitForChild("Shared")
+local Ui = require(shared:WaitForChild("Ui"))
+local L = require(shared:WaitForChild("Locale")).t
+local Weather = require(storage:WaitForChild("SnowGame"):WaitForChild("Weather"))
+local chat = game:GetService("TextChatService"):FindFirstChildOfClass("ChatInputBarConfiguration")
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local hud = playerGui:WaitForChild("GameHud")
+local group = hud:WaitForChild("TopLeft")
+local taskCard = group:WaitForChild("TaskCard") :: Frame
+local pct = math.round((Weather.Power - 1) * 100)
+
+local card: Frame = Ui.new("Frame", {
+	Name = "Weather",
+	Visible = false,
+	BackgroundColor3 = Ui.Color.nightRaised,
+	BackgroundTransparency = 0.05,
+	Size = UDim2.new(1, 0, 0, 100),
+	Parent = group,
+}, { Ui.corner(Ui.Radius.card), Ui.border() })
+
+local function position()
+	card.Position = UDim2.fromOffset(0, if taskCard.Visible then taskCard.Size.Y.Offset + 16 else 0)
+end
+taskCard:GetPropertyChangedSignal("Visible"):Connect(position)
+position()
+
+-- Компас на значке указывает на площадку даже за спиной. Сам снежок не вращается.
+local direction = Ui.new("Frame", {
+	Name = "Direction",
+	Position = UDim2.fromOffset(14, 12),
+	Size = UDim2.fromOffset(36, 36),
+	BackgroundTransparency = 1,
+	Parent = card,
+}, {
+	Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromOffset(14, 14),
+		Rotation = 45,
+		BackgroundColor3 = Ui.Color.white,
+		BorderSizePixel = 0,
+	}),
+})
+local function pointTo(e: Weather.Event)
+	local camera, character = workspace.CurrentCamera, Players.LocalPlayer.Character
+	if not camera or not character or e.phase ~= "active" then
+		direction.Visible = false
+		return
+	end
+	local p = character:GetPivot().Position
+	direction.Visible = Weather.distanceSquared(e, p.X, p.Z) > e.radius ^ 2
+	if direction.Visible then
+		local right = camera.CFrame.RightVector
+		local x, z = e.x - p.X, e.z - p.Z
+		direction.Rotation = math.deg(math.atan2(x * right.X + z * right.Z, x * right.Z - z * right.X))
+	end
+end
+local emblem = Ui.new("Frame", {
+	Name = "Emblem",
+	Position = direction.Position,
+	Size = direction.Size,
+	Parent = card,
+}, { Ui.corner("full"), Ui.border(2) })
+local icon = Ui.icon("Snow", {
+	Position = UDim2.fromOffset(2, 2),
+	Size = UDim2.fromOffset(32, 32),
+	Parent = emblem,
+})
+
+local function label(name: string, x: number, y: number, width: number, size: number, right: boolean?): TextLabel
+	return Ui.label({
+		Name = name,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(width, 24),
+		Text = "",
+		TextScaled = true,
+		TextXAlignment = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left,
+		Parent = card,
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = size, MinTextSize = 16 }) })
+end
+local title = label("Title", 62, 6, 181, 20)
+local clock = label("Time", 248, 6, 68, 20, true)
+local action = label("Action", 62, 29, 192, 17)
+local count = label("Count", 258, 29, 58, 17, true)
+local bar, setBar = Ui.bar({
+	Name = "Progress",
+	Position = UDim2.fromOffset(14, 59),
+	Size = UDim2.new(1, -28, 0, 9),
+	Parent = card,
+})
+local reward = label("Reward", 14, 71, 302, 16)
+reward.Text = L("Weather.Reward", { pct = pct, seconds = Weather.BoostSeconds })
+reward.TextColor3 = Ui.Color.goldLight
+
+-- Пока открыт ввод чата или длинный тост заходит на карточку, уступаем ему место.
+local function hasRoom(): boolean
+	if chat and chat.IsFocused then
+		return false
+	end
+	local notices = playerGui:FindFirstChild("MatchToasts")
+	local stack = notices and notices:FindFirstChild("Toasts")
+	if stack then
+		local start = card.AbsolutePosition
+		local finish = start + card.AbsoluteSize
+		for _, item in stack:GetChildren() do
+			if item:IsA("Frame") and item.Visible then
+				local pos = item.AbsolutePosition
+				if pos.X < finish.X + 6 and pos.Y < finish.Y + 6 and pos.Y + item.AbsoluteSize.Y > start.Y - 6 then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Таймер идёт по серверному времени, в том числе при входе посреди события.
+local pending: thread? = nil
+local function countdown(event: Weather.Event)
+	pending = nil
+	local time = event.endsAt - workspace:GetServerTimeNow()
+	if time <= 0 then
+		card.Visible = false
+		return
+	end
+	local seconds = math.ceil(time)
+	card.Visible = hasRoom()
+	pointTo(event)
+	clock.Text = string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+	clock.TextColor3 = if seconds <= 10 then Ui.Color.gold else Ui.Color.white
+	pending = task.delay(math.min(time, 0.15), countdown, event)
+end
+
+local function refresh()
+	if pending then
+		task.cancel(pending)
+		pending = nil
+	end
+	local event = Weather.read()
+	if not event or workspace:GetAttribute("MatchState") ~= "playing" then
+		card.Visible = false
+		return
+	end
+	local boost = event.phase == "boost"
+	local color = if boost then Ui.Color.green else Weather.colors[event.kind]
+	title.TextColor3 = color:Lerp(Ui.Color.white, 0.25)
+	emblem.BackgroundColor3 = color
+	Ui.setIcon(icon, if boost then "Boost" else "Snow")
+	card.Size = UDim2.new(1, 0, 0, if boost then 60 else 100)
+	count.Visible = not boost
+	reward.Visible = not boost
+	bar.Visible = not boost
+	action.Size = UDim2.fromOffset(if boost then 254 else 192, 24)
+	if boost then
+		title.Text = L("Weather.Boost")
+		action.Text = L("Weather.Power", { pct = pct })
+	else
+		title.Text = L("Weather." .. event.kind, { n = event.step, total = event.steps })
+		action.Text = L(if event.kind == "Gust" then "Weather.Lane" else "Weather.Circle")
+		count.Text = string.format("%d/%d", event.count, event.goal)
+		setBar(event.count / math.max(1, event.goal), color)
+	end
+	countdown(event)
+end
+workspace:GetAttributeChangedSignal("SnowEvent"):Connect(refresh)
+workspace:GetAttributeChangedSignal("MatchState"):Connect(refresh)
+refresh()

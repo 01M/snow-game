@@ -184,6 +184,12 @@ local function belowHud(x: number, y: number, half: Vector2, vp: Vector2): UDim2
 		for name, edge in HUD_EDGES do
 			local group = hud:FindFirstChild(name)
 			local item = group and group:FindFirstChild(edge)
+			if group and name == "TopLeft" then
+				local weather = group:FindFirstChild("Weather")
+				if weather and weather:IsA("Frame") and weather.Visible then
+					item = weather
+				end
+			end
 			if item and item:IsA("GuiObject") and item.Visible then
 				local pos = item.AbsolutePosition - screen.AbsolutePosition
 				local endPos = pos + item.AbsoluteSize

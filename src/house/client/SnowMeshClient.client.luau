@@ -17,6 +17,7 @@ local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local LateDrop = require(snowGame:WaitForChild("LateDrop"))
 local Routes = require(snowGame:WaitForChild("Routes"))
+local Weather = require(snowGame:WaitForChild("Weather"))
 local snowSync = snowGame:WaitForChild("Remotes"):WaitForChild("SnowSync")
 local yard = workspace:WaitForChild("SnowYard")
 
@@ -95,6 +96,41 @@ snowFolder.Name = "LocalSnow"
 snowFolder.Parent = workspace
 
 local fields = {} -- [fieldIndex] = состояние поля
+local event = nil
+
+-- Перекрашиваем только прежнюю и новую цель при переходе, а не весь этап при каждом срезе.
+local function highlight(z)
+	if z.highlight then
+		for i in z.highlight do
+			z.dirty[i] = true
+		end
+		z.highlight = nil
+	end
+	if event and event.zone == z.zc.Name then
+		local c = z.zc.Center
+		z.highlight = Weather.points(event, c.X - z.halfX, c.Z - z.halfZ, z.nx, z.nz, z.res)
+		for i in z.highlight do
+			z.dirty[i] = true
+		end
+	end
+end
+
+local function updateHighlight()
+	local e = Weather.read()
+	if not e or e.phase ~= "active" or workspace:GetAttribute("MatchState") ~= "playing" then
+		e = nil
+	end
+	if (not e and not event) or (e and event and e.id == event.id and e.step == event.step) then
+		return
+	end
+	event = e
+	for _, z in fields do
+		highlight(z)
+	end
+end
+workspace:GetAttributeChangedSignal("SnowEvent"):Connect(updateHighlight)
+workspace:GetAttributeChangedSignal("MatchState"):Connect(updateHighlight)
+updateHighlight()
 local fieldStates = {} -- поле → состояние его зоны, в том числе в общем меше стартового этапа
 local stages = {} -- [Stage] = общий меш полей этапа
 for stageIndex, sc in zoneConfig.Stages do
@@ -199,6 +235,7 @@ local function buildField(fieldIndex: number)
 		return (idx // nz) * res - halfX, (idx % nz) * res - halfZ
 	end
 
+	highlight(z)
 	fields[fieldIndex] = z
 	table.insert(stage.fields, z)
 	return z
@@ -361,6 +398,9 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	if shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
 	end
+	if event and z.highlight and z.highlight[i] and shown > 0 then
+		color = color:Lerp(Weather.colors[event.kind], 0.48)
+	end
 	return z.offset + Vector3.new(x, y, zz), color
 end
 
@@ -500,6 +540,9 @@ local function updateBlocks(z)
 			p.Color = if sum <= 0
 				then COLOR_FRESH
 				else COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+			if event and z.highlight and sum > 0 and Weather.distanceSquared(event, wx, wz) <= event.radius ^ 2 then
+				p.Color = p.Color:Lerp(Weather.colors[event.kind], 0.48)
+			end
 		end
 	end
 end
@@ -883,3 +926,5 @@ end
 
 local startPreview = require(snowGame:WaitForChild("StripPreview"))
 startPreview(snowSurface)
+local startWeatherTarget = require(snowGame:WaitForChild("WeatherTarget"))
+startWeatherTarget(snowSurface)

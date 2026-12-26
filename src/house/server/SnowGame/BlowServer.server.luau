@@ -3,6 +3,7 @@
 -- каждая собранная порция = +1 в рюкзак, +1 к Score зоны. Число порций — в IntValue Total зоны.
 -- Зоны открываются этапами (ZoneConfig Stage, State "locked" → "active" → "finished"), с открытием зоны исчезают её ворота.
 -- Клиенты рисуют снег сами (SnowMeshClient), сервер шлёт им изменения высот через SnowSync.
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -171,6 +172,12 @@ end
 
 FindServer.start(zones)
 
+local WeatherRound = require(script.Parent:WaitForChild("WeatherRound"))
+workspace:SetAttribute("SnowEvent", nil)
+local weather = WeatherRound.new(Random.new(), function(event)
+	workspace:SetAttribute("SnowEvent", if event then HttpService:JSONEncode(event) else nil)
+end)
+
 -- ============================================================
 -- Regeneration / finish
 -- ============================================================
@@ -285,6 +292,7 @@ local function finishZone(zone)
 		return
 	end
 
+	weather.stop()
 	workspace:SetAttribute("MatchState", "finished")
 end
 
@@ -342,6 +350,9 @@ task.spawn(function()
 		task.wait(0.5)
 		for _, zone in ipairs(zones) do
 			tryFinish(zone)
+		end
+		if MATCH_MODE and workspace:GetAttribute("MatchState") == "playing" then
+			weather.update(zones, workspace:GetServerTimeNow())
 		end
 	end
 end)
@@ -657,6 +668,9 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	end
 	local scanRadius = (strip and math.sqrt(reach * reach + halfWidth * halfWidth) + 1 or reach) + CUT_EDGE_HALF
 
+	-- Бонус усиливает срез, не умножает объём снега, продажу или разбор куч.
+	local cutTime = workspace:GetServerTimeNow()
+	rateMax *= weather.power(cutTime)
 	-- Зона определяется по точке снега, а не по ногам: можно чистить с тротуара или через границу зон.
 	-- Закрытые (locked) и завершённые зоны не трогаем.
 	for _, zone in ipairs(zones) do
@@ -675,6 +689,8 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 				continue
 			end
 
+			local target = weather.target(field, cutTime)
+			local eventCut = 0
 			field:forEachNear(origin, scanRadius, function(i, wx, wz)
 				if gained >= freePortions or field.h[i] <= 0 then
 					return
@@ -724,6 +740,9 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 				local got = field:remove(i, math.min(rate, (freePortions - gained) * pv))
 				if got > 0 then
 					gained += got / pv
+					if target and target[i] then
+						eventCut += got
+					end
 					FindServer.onCut(player, field, i)
 					-- Случайные точки для комьев снега (reservoir sampling, до 4 штук)
 					touched += 1
@@ -737,6 +756,9 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 					end
 				end
 			end)
+			if target and eventCut > 0 then
+				weather.record(target, eventCut / pv, cutTime)
+			end
 		end
 
 		if gained > before then

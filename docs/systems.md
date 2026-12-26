@@ -139,6 +139,14 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 - **Collection:** player attribute `Collection` ("Id,Id"), in the save the field `Collection`. For the whole set, `SetCrystals` once (the old 1 000 Cash is gone). The journal tab shows all slots. First finds and the set are saved right away (`PlayerData.checkpoint`).
 - With `DebugFinds = true` before Studio Play, both lost items spawn in the first zone and a golden snowflake is guaranteed. Use the actual pickup prompt to check personal eligibility. `DebugCollect` exercises the collection reward separately.
 
+## Weather events in House Map
+
+- Each match schedules up to three optional jobs. The Yard gets either a sunny circle or a wind lane at 17–28% cleared. The other event runs in either Driveway or SideYard at 14–29%. At 20–36% of Backyard, the aurora moves between three nearby circles on one timer. The first two jobs allow 80 and 65 seconds. The chain allows 95 seconds.
+- `WeatherRound` picks a location on the first field of the active zone. The goal is capped at 52% of the portions still present there. Empty locations are skipped. If no further aurora spot is viable, the last successful step completes the chain. Expiry and skipping carry no penalty. Jobs never regenerate snow or gate progress.
+- `BlowServer` counts only actual cuts inside the current mask, before handling bag or pile delivery. The team shares fractional progress. A win increases snow cutting power by 50% for 45 seconds, including after moving to another zone. Pile pickup, sales, bag capacity, cash multipliers and paid Blizzard are unchanged.
+- `workspace.SnowEvent` holds one server snapshot for late joiners. Surface tint and scoring use the same grid in `Weather`. The compass points at the target relative to the camera until the player enters it. The sky, snowfall and card reset on timeout or match end.
+- Run `scripts/studio-weather-check.luau` on a Studio server to exercise the scheduler, time limits and masks with a separate clock and artificial fields.
+
 ## Optional routes and reward lights
 
 - The front path runs from the street to the porch. The driveway has two tire tracks between the bumper and street. `Routes` defines both in House Map coordinates on the first snow field of each zone. Moving the car, path or lamps requires checking those coordinates. The mesh imprints affect appearance only.

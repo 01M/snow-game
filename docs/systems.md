@@ -6,7 +6,7 @@ Numbers and lists are deliberately not repeated here: the source of truth is `Co
 
 1. `LeaderstatsServer` loads the player through `PlayerData`, creates `leaderstats` (Cash, Backpack), `ToolServer` gives out the tools. Since B1 (2026-11-09) every join starts with Cash 0, backpack level 0 and the Hand only: Cash, tools, upgrades and the backpack live one match (see "Per-match progress").
 2. The player clears snow: `ToolClient` → `BlowState` or `ToolClick` → `BlowServer.cutSnow`. The snow goes into the backpack or, with the Snow Pusher, into a pile.
-3. The backpack is sold in `Snowmelter.SellZone` (`MelterServer`); a pile on a manhole pays Cash right away (`PileServer`).
+3. Sell the backpack at the front melter or, once SideYard opens, at the Side Yard melter (`MelterServer`). A pile on a manhole pays Cash right away (`PileServer`).
 4. Cash is spent on tools, their upgrades and the backpack.
 5. All zones of a stage are cleared → the next stage opens. All zones are cleared → `MatchState = "finished"`, `MatchServer` sells what is left in the backpacks, opens a 20-second window to choose "Play again" / "Lobby", saves and teleports (see "Other").
 
@@ -96,6 +96,14 @@ The server, journal and stall read the same backpack table in `SnowGame.Config`.
 - A pile on a manhole melts: whoever pushed it immediately gets Cash = portions × `ManholePayRatio` × the shop multiplier; fractional remainders accumulate. `SnowCollected`, `SnowSold`, `ManholeCash`, `MatchCashEarned` grow.
 - `PileTake` (Hand, Shovel): take from a pile into the backpack, in portions per second.
 - Snow in a pile has already been removed from the heightmap, so it already counts toward the zone's Score.
+
+## Side Yard melter
+
+`MelterServer` creates one `SnowYard.LateSnowDrop` when SideYard opens. It remains available in Backyard. The 8 × 8 × 8 trigger at (−39, 4.5, −76) uses the same one-second cooldown and `Shop.cashFor` calculation as the front melter. Only the cylinder around the stove blocks movement. The trigger and six decorative meshes have no collision.
+
+- The source is `blender/late_drop.blend`. The template `src/house/server/SnowGame/LateDropModel.rbxmx` references the six mesh assets from Roblox model `111474636131079`. Rojo stores the calibrated orientation, sizes and colors. The template origin is the center of the base. The reference package imports in gray, so use the template to reproduce the in-game model.
+- `SnowGame.LateDrop` defines the pivot, trigger and warm area. Before counting portions and placing finds, `BlowServer` blocks the center and tapers snow depth at the rim. `SnowMeshClient` keeps a thin visual frost layer until the stage ends. It adds nothing to the remaining snow.
+- `LateDropClient` adds steam and light. With snow in the bag, it shows four corner marks within 18 studs. `SellPointerClient` projects the active destination into the HUD, switches to an arrow outside the view and hides the sell marker within 16 studs. At 90% capacity the nearby Side Yard drop takes priority over the shed hint for players without AutoSell.
 
 ## Studio playtest data
 

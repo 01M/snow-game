@@ -1,4 +1,4 @@
--- MelterServer: снегоплавилка (Workspace.SnowYard.Snowmelter). Вошёл в невидимую SellZone — рюкзак продаётся: 1 Cash за порцию
+-- MelterServer: SellZone первой плавилки и поздняя точка сдачи. Рюкзак продаётся по одному тарифу: 1 Cash за порцию
 -- × множитель магазина (Shop.cashFor). С пассом «Автопродажа» полный рюкзак продаётся в любом месте.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6,18 +6,71 @@ local RunService = game:GetService("RunService")
 
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
+local LateDrop = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("LateDrop"))
 
 local yard = workspace:WaitForChild("SnowYard")
 local collector = yard:WaitForChild("Snowmelter"):WaitForChild("SellZone") :: BasePart
+local lateCollector: BasePart? = nil
 
 local DEPOSIT_COOLDOWN = 1.0
 local lastDeposit: { [Player]: number } = {}
 
--- Игроки внутри SellZone (или с автопродажей и полным рюкзаком): рюкзак → Cash
+-- Проход открыт со стороны дорожки. Столкновения только с корпусом, а не со всей зоной сдачи.
+local function makeDrop(): BasePart
+	local zone = Instance.new("Part")
+	zone.Name = "LateSnowDrop"
+	zone.Size = LateDrop.ZoneSize
+	zone.Position = LateDrop.ZoneCenter
+	zone.Anchored = true
+	zone.Transparency = 1
+	zone.CanCollide = false
+	zone.CanTouch = false
+	zone.CanQuery = false
+
+	local body = Instance.new("Part")
+	body.Name = "ReceiverBody"
+	body.Shape = Enum.PartType.Cylinder
+	body.Size = Vector3.new(4.1, 3.12, 3.12)
+	body.CFrame = CFrame.new(LateDrop.Pivot + Vector3.new(0, body.Size.X / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	body.Anchored = true
+	body.Transparency = 1
+	body.CanTouch = false
+	body.Parent = zone
+	-- У шаблона в Rojo начало координат лежит на земле под центром воронки.
+	local model = (script.Parent:WaitForChild("LateDropModel") :: Model):Clone()
+	model:TranslateBy(LateDrop.Pivot)
+	model.Parent = zone
+	zone.Parent = yard
+	return zone
+end
+
+task.spawn(function()
+	local state = yard:WaitForChild("SideYard"):WaitForChild("State") :: StringValue
+	local function updateAvailability()
+		local available = state.Value == "active" or state.Value == "finished"
+		if available and not lateCollector then
+			lateCollector = makeDrop()
+		elseif not available and lateCollector then
+			lateCollector:Destroy()
+			lateCollector = nil
+		end
+	end
+	state.Changed:Connect(updateAvailability)
+	updateAvailability()
+end)
+
+local function contains(zone: BasePart, position: Vector3): boolean
+	local delta = position - zone.Position
+	local half = zone.Size * 0.5
+	return math.abs(delta.X) <= half.X and math.abs(delta.Y) <= half.Y and math.abs(delta.Z) <= half.Z
+end
+
+-- Один расчёт и один cooldown независимо от точки продажи или AutoSell.
 RunService.Heartbeat:Connect(function()
+	if workspace:GetAttribute("MatchState") ~= "playing" then
+		return
+	end
 	local now = os.clock()
-	local zoneSize = collector.Size
-	local zonePos = collector.Position
 
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -41,24 +94,22 @@ RunService.Heartbeat:Connect(function()
 			continue
 		end
 
-		-- AABB zone check
 		local pos = root.Position
-		local half = zoneSize * 0.5
-		local inZone = math.abs(pos.X - zonePos.X) <= half.X
-			and math.abs(pos.Y - zonePos.Y) <= half.Y
-			and math.abs(pos.Z - zonePos.Z) <= half.Z
 		local autoSell = Shop.hasPass(player, "AutoSell")
 			and bp.Value >= (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity)
+		local late = lateCollector
+		local inZone = contains(collector, pos) or (late and late.Parent == yard and contains(late, pos))
 
 		if inZone or autoSell then
-			local earned = Shop.cashFor(player, bp.Value)
+			local amount = bp.Value
+			local earned = Shop.cashFor(player, amount)
+			lastDeposit[player] = now
+			bp.Value = 0
 			cash.Value += earned
 			-- продано за матч (для задачи «Продай снег» в журнале)
-			player:SetAttribute("SnowSold", (player:GetAttribute("SnowSold") or 0) + bp.Value)
+			player:SetAttribute("SnowSold", (player:GetAttribute("SnowSold") or 0) + amount)
 			-- Cash, заработанный за матч (экран итогов MatchEndClient)
 			player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
-			bp.Value = 0
-			lastDeposit[player] = now
 		end
 	end
 end)

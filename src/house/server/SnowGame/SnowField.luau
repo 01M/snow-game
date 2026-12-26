@@ -152,6 +152,17 @@ function SnowField:blockParts(parts: { BasePart }, margin: number)
 	end
 end
 
+-- Расстояние от края тёплого участка и ширина перехода — в одних и тех же единицах.
+-- При перекрытии нескольких проталин оставляем наименьшую высоту.
+function SnowField:meltPoint(i: number, distance: number, soft: number)
+	if distance <= 0 then
+		self.blocked[i] = true
+	elseif distance < soft then
+		local t = distance / soft
+		self.falloff[i] = math.min(self.falloff[i] or 1, t * t * (3 - 2 * t))
+	end
+end
+
 -- Круглые проталины вокруг лежащих цилиндров (диаметр по Y/Z): снега нет в радиусе детали + margin,
 -- дальше он плавно нарастает на ширине soft, поэтому края нет
 function SnowField:meltDiscs(parts: { BasePart }, margin: number, soft: number)
@@ -168,13 +179,7 @@ function SnowField:meltDiscs(parts: { BasePart }, margin: number, soft: number)
 			for iz = izMin, izMax do
 				local i = ix * self.nz + iz + 1
 				local dx, dz = self.x0 + ix * res - pos.X, self.z0 + iz * res - pos.Z
-				local d = math.sqrt(dx * dx + dz * dz)
-				if d <= radius then
-					self.blocked[i] = true
-				elseif d < outer then
-					local t = (d - radius) / soft
-					self.falloff[i] = math.min(self.falloff[i] or 1, t * t * (3 - 2 * t))
-				end
+				self:meltPoint(i, math.sqrt(dx * dx + dz * dz) - radius, soft)
 			end
 		end
 	end

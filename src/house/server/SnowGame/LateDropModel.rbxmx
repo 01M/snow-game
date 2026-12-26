@@ -1,0 +1,133 @@
+<roblox version="4">
+	<Item class="Model" referent="RBX0">
+		<Properties>
+			<string name="Name">LateDropModel</string>
+		</Properties>
+		<Item class="MeshPart" referent="RBX1">
+			<Properties>
+				<string name="Name">Brass</string>
+				<Content name="MeshId"><url>rbxassetid://139120240398781</url></Content>
+				<Vector3 name="InitialSize"><X>2.6254003</X><Y>2.4679894</Y><Z>3.9025261</Z></Vector3>
+				<Vector3 name="size"><X>2.6254003</X><Y>2.4679894</Y><Z>3.9025261</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0.3352631</X><Y>3.0470054</Y><Z>0.0513612</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1088</token>
+				<Color3uint8 name="Color3uint8">4293764160</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX2">
+			<Properties>
+				<string name="Name">Fire</string>
+				<Content name="MeshId"><url>rbxassetid://133885204880069</url></Content>
+				<Vector3 name="InitialSize"><X>3.1780000</X><Y>2.5669999</Y><Z>2.8226228</Z></Vector3>
+				<Vector3 name="size"><X>3.1780000</X><Y>2.5669999</Y><Z>2.8226228</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-0.1776886</X><Y>1.8965000</Y><Z>0.0000000</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">288</token>
+				<Color3uint8 name="Color3uint8">4294938398</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX3">
+			<Properties>
+				<string name="Name">Iron</string>
+				<Content name="MeshId"><url>rbxassetid://70878544159573</url></Content>
+				<Vector3 name="InitialSize"><X>3.6602907</X><Y>5.8600001</Y><Z>4.3336630</Z></Vector3>
+				<Vector3 name="size"><X>3.6602907</X><Y>5.8600001</Y><Z>4.3336630</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0.3366860</X><Y>2.9300001</Y><Z>0.0000000</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">272</token>
+				<Color3uint8 name="Color3uint8">4280825165</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX4">
+			<Properties>
+				<string name="Name">RedPaint</string>
+				<Content name="MeshId"><url>rbxassetid://110228509665003</url></Content>
+				<Vector3 name="InitialSize"><X>3.0848780</X><Y>1.6100000</Y><Z>3.1015325</Z></Vector3>
+				<Vector3 name="size"><X>3.0848780</X><Y>1.6100000</Y><Z>3.1015325</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-0.0692338</X><Y>2.2050000</Y><Z>0.0000000</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">272</token>
+				<Color3uint8 name="Color3uint8">4291570727</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX5">
+			<Properties>
+				<string name="Name">Snow</string>
+				<Content name="MeshId"><url>rbxassetid://98897785968965</url></Content>
+				<Vector3 name="InitialSize"><X>3.1059852</X><Y>2.5219996</Y><Z>3.0591586</Z></Vector3>
+				<Vector3 name="size"><X>3.1059852</X><Y>2.5219996</Y><Z>3.0591586</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-0.0554208</X><Y>3.1040000</Y><Z>0.0000000</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1328</token>
+				<Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX6">
+			<Properties>
+				<string name="Name">Steel</string>
+				<Content name="MeshId"><url>rbxassetid://73593755760895</url></Content>
+				<Vector3 name="InitialSize"><X>3.7112916</X><Y>5.9349999</Y><Z>4.3698812</Z></Vector3>
+				<Vector3 name="size"><X>3.7112916</X><Y>5.9349999</Y><Z>4.3698812</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0.3292949</X><Y>3.0525000</Y><Z>0.0000000</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1088</token>
+				<Color3uint8 name="Color3uint8">4289050571</Color3uint8>
+			</Properties>
+		</Item>
+	</Item>
+</roblox>

@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
+local LateDrop = require(snowGame:WaitForChild("LateDrop"))
 local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
 local SnowField = require(script.Parent:WaitForChild("SnowField"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
@@ -113,6 +114,14 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 		field:blockParts(obstacles, 0)
 		-- На тёплых люках теплотрассы снег не лежит
 		field:meltDiscs(manholeParts, 0.5, 3)
+		-- Учесть тепло до подсчёта порций и размещения находок, даже пока двор закрыт.
+		if fc.Name == "SideYard" then
+			local center, radius = LateDrop.WarmCenter, LateDrop.WarmRadius
+			local outer = math.max(radius.X, radius.Y) * (1 + LateDrop.WarmFade)
+			field:forEachNear(Vector3.new(center.X, 0, center.Y), outer, function(i, x, z)
+				field:meltPoint(i, LateDrop.warmDistance(x, z) - 1, LateDrop.WarmFade)
+			end)
+		end
 		field:fill(snowSeed)
 		total += field.total
 		table.insert(fields, field)

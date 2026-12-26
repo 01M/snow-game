@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
+local LateDrop = require(snowGame:WaitForChild("LateDrop"))
 local snowSync = snowGame:WaitForChild("Remotes"):WaitForChild("SnowSync")
 local yard = workspace:WaitForChild("SnowYard")
 
@@ -23,6 +24,7 @@ local Y_LIFT = 0.02 -- чтобы пустое место не мерцало с
 local SKIRT_BOTTOM = -0.25 -- низ «юбки» по краям поля, ниже уровня земли
 local UV_SCALE = 1 / 8
 local MIN_VISIBLE_HEIGHT = 0.12 -- тонкий остаток должен быть заметен над поверхностью
+local FROST_HEIGHT = 0.064 -- иней у печки ниже любого собираемого слоя
 local HIDDEN_Y = SKIRT_BOTTOM
 -- Цвет по толщине: тонкий/примятый снег серо-голубой, свежий белый (иначе при ровном свете глубину не видно)
 local COLOR_FRESH = Color3.fromRGB(255, 255, 255)
@@ -128,6 +130,10 @@ local function buildField(fieldIndex: number)
 	local inShape = table.create(count, false)
 	local cap = table.create(count, 0) -- высота, выше которой снег считается сугробом (visualHeight)
 	local keep = table.create(count, 0)
+	-- Внутри проталины и на стыке с первой полосой сетки остаётся тонкий белый наст.
+	-- Он принадлежит мешу этапа, поэтому исчезнет вместе с ним, не изменяя карту сбора.
+	local frost = {}
+	local frostEdge = 1 + res / math.max(LateDrop.WarmRadius.X, LateDrop.WarmRadius.Y)
 	for ix = 0, nx - 1 do
 		for iz = 0, nz - 1 do
 			local wx, wz = zc.Center.X - halfX + ix * res, zc.Center.Z - halfZ + iz * res
@@ -135,6 +141,9 @@ local function buildField(fieldIndex: number)
 			inShape[ix * nz + iz + 1] = depth > 0
 			cap[ix * nz + iz + 1] = depth * DRIFT_CAP
 			keep[ix * nz + iz + 1] = keepAt(zc, wx, wz)
+			if zc.Name == "SideYard" and depth > 0 and LateDrop.warmDistance(wx, wz) <= frostEdge then
+				frost[ix * nz + iz + 1] = true
+			end
 		end
 	end
 
@@ -158,6 +167,7 @@ local function buildField(fieldIndex: number)
 		inShape = inShape,
 		cap = cap,
 		keep = keep,
+		frost = frost,
 		srv = table.create(count, 0), -- высоты с сервера
 		shown = table.create(count, 0), -- показанные высоты: плавно догоняют easeTarget (EASE_TAU)
 		moving = {}, -- [i] = true: вершины, которые ещё догоняют высоту с сервера
@@ -322,6 +332,9 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	local minimum = MIN_VISIBLE_HEIGHT * math.clamp(shown / config.SnowMinHeight, 0, 1)
 	local y = if shown < 0 then shown * depthScale else math.max(minimum, visualHeight(h, z.cap[i], z.keep[i]))
 	local x, zz = z.localXZ(i)
+	if z.frost[i] and y < FROST_HEIGHT then
+		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
+	end
 	local color = COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
 	if shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
@@ -393,6 +406,7 @@ local function makeBlocks(z)
 			p.Parent = folder
 			z.cells[cx * cnz + cz + 1] = {
 				part = p,
+				frost = z.frost[((ix0 + ix1) // 2) * z.nz + (iz0 + iz1) // 2 + 1],
 				ix0 = ix0,
 				ix1 = ix1,
 				iz0 = iz0,
@@ -447,17 +461,23 @@ local function updateBlocks(z)
 			end
 		end
 		local p = cell.part
-		if sum <= 0 then
+		if sum <= 0 and not cell.frost then
 			p.Transparency = 1
 		else
 			p.Transparency = 0
 			local h = sum / n
 			local wx, wz = c.X + cell.lx, c.Z + cell.lz
-			local vh =
-				math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, z.zc:depthAt(wx, wz) * DRIFT_CAP, keepAt(z.zc, wx, wz)))
+			local vh = if sum <= 0
+				then FROST_HEIGHT + Y_LIFT
+				else math.max(
+					MIN_VISIBLE_HEIGHT,
+					visualHeight(h, z.zc:depthAt(wx, wz) * DRIFT_CAP, keepAt(z.zc, wx, wz))
+				)
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
-			p.Color = COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
+			p.Color = if sum <= 0
+				then COLOR_FRESH
+				else COLOR_THIN:Lerp(COLOR_FRESH, math.clamp(h / COLOR_FULL_DEPTH, 0, 1))
 		end
 	end
 end

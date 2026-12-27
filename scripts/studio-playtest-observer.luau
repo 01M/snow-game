@@ -1,12 +1,38 @@
 --!strict
--- Run from the Server context of an isolated Studio Play. Change the observed zone for this session.
-local ZONE_NAME = "Backyard"
+-- Run before playing in a solo Studio TestSave match. The Client pass records named finds.
+local CLIENT_LOG_TAG = ""
 
 local players = game:GetService("Players")
 local rs = game:GetService("RunService")
-local storage = game:GetService("ServerStorage")
 local hs = game:GetService("HttpService")
-assert(rs:IsStudio() and rs:IsServer() and workspace:GetAttribute("TestSave") == true, "Use the Studio TestSave server")
+local replicated = game:GetService("ReplicatedStorage")
+assert(rs:IsStudio() and workspace:GetAttribute("TestSave") == true, "Use a Studio TestSave session")
+local snowGame = replicated:WaitForChild("SnowGame")
+if rs:IsClient() then
+	assert(CLIENT_LOG_TAG ~= "", "Set CLIENT_LOG_TAG to the server observer tag")
+	local findEvent = snowGame:WaitForChild("Remotes"):WaitForChild("FindEvent") :: RemoteEvent
+	findEvent.OnClientEvent:Connect(function(kind: string, item: string?, amount: number, crystals: number?)
+		if kind == "Ice" or kind == "Gold" or kind == "New" or kind == "Duplicate" or kind == "SetDone" then
+			print(CLIENT_LOG_TAG .. hs:JSONEncode({
+				kind = "findFeedback",
+				find = kind,
+				item = item,
+				amount = amount,
+				crystals = crystals,
+				serverTime = workspace:GetServerTimeNow(),
+			}))
+		end
+	end)
+	print(
+		CLIENT_LOG_TAG
+			.. hs:JSONEncode({ key = "client", kind = "findObserverReady", serverTime = workspace:GetServerTimeNow() })
+	)
+	return "Find observer ready"
+end
+local storage = game:GetService("ServerStorage")
+local config = require(snowGame:WaitForChild("Config")) :: any
+local zoneConfig = require(snowGame:WaitForChild("ZoneConfig")) :: any
+local shop = require(replicated:WaitForChild("Shared"):WaitForChild("Shop")) :: any
 assert(#players:GetPlayers() == 1 and workspace:GetAttribute("MatchState") == "playing", "Start a solo match first")
 assert(not storage:FindFirstChild("ProgressionPlaytestRead"), "Observer already running")
 local p = players:GetPlayers()[1]
@@ -14,10 +40,36 @@ local ls = p:WaitForChild("leaderstats")
 local bag = ls:WaitForChild("Backpack") :: IntValue
 local cash = ls:WaitForChild("Cash") :: IntValue
 local yard = workspace:WaitForChild("SnowYard")
-local zone = assert(yard:FindFirstChild(ZONE_NAME), "Unknown zone")
-local zoneState = zone:WaitForChild("State") :: StringValue
-local zoneScore = zone:WaitForChild("Score") :: IntValue
-local zoneTotal = zone:WaitForChild("Total") :: IntValue
+type Zone = { name: string, folder: Instance, state: StringValue, score: IntValue, total: IntValue }
+local zones: { Zone } = {}
+for _, definition in zoneConfig.Zones do
+	local folder = yard:WaitForChild(definition.Name)
+	table.insert(zones, {
+		name = definition.Name,
+		folder = folder,
+		state = folder:WaitForChild("State") :: StringValue,
+		score = folder:WaitForChild("Score") :: IntValue,
+		total = folder:WaitForChild("Total") :: IntValue,
+	})
+end
+local function mapProgress(): (number, number, number)
+	local score, total = 0, 0
+	for _, zone in zones do
+		score += zone.score.Value
+		total += zone.total.Value
+	end
+	return score, total, if total > 0 then math.round(10000 * score / total) / 100 else 0
+end
+local function zoneAt(pos: Vector3?): string?
+	if not pos then
+		return nil
+	end
+	local z = zoneConfig.zoneAt(pos.X, pos.Z)
+	return z and z.Name
+end
+local function toolLevels(): { [string]: { [string]: number } }
+	return hs:JSONDecode((p:GetAttribute("ToolUpgrades") or "{}") :: string)
+end
 local front = yard:WaitForChild("Snowmelter"):WaitForChild("SellZone") :: BasePart
 local logTag = "[SnowPlaytest:" .. hs:GenerateGUID(false) .. "] "
 local function equipped()
@@ -62,7 +114,7 @@ local armedAt = serverTime()
 type Point = { pos: Vector3?, time: number, studs: number, breaks: number }
 type Load = { pos: Vector3, time: number, studs: number, breaks: number, full: boolean }
 type Sale = { id: number, station: string, amount: number, cash: number, at: Point, load: Load }
-type Empty = { time: number, amount: number, fromCash: number, load: Load? }
+type Empty = { time: number, amount: number, load: Load? }
 local events: { [number]: { [string]: any } } = {}
 local seq, first = 0, 1
 local origin = assert(position())
@@ -89,16 +141,25 @@ local function point()
 	return lastPoint
 end
 local function values(): { [string]: any }
+	local score, total, percent = mapProgress()
 	return {
 		snowCut = count("SnowCut"),
 		snowSold = count("SnowSold"),
 		bag = bag.Value,
 		cash = cash.Value,
-		score = zoneScore.Value,
-		total = zoneTotal.Value,
-		state = zoneState.Value,
+		crystals = count("Crystals"),
+		matchCrystals = count("MatchCrystals"),
+		backpackLevel = count("BackpackUpgradeLevel"),
+		capacity = count("BackpackCapacity"),
+		mapScore = score,
+		mapTotal = total,
+		mapPercent = percent,
+		zone = zoneAt(position()),
 		tool = equipped(),
+		levels = toolLevels(),
 		findCash = count("FindCash"),
+		manholeCash = count("ManholeCash"),
+		taskCash = count("TaskCash"),
 	}
 end
 local function add(kind: string, at: number, data: { [string]: any }?)
@@ -107,6 +168,7 @@ local function add(kind: string, at: number, data: { [string]: any }?)
 	e.id = seq
 	e.kind = kind
 	e.t = round(at - armedAt)
+	e.serverTime = at
 	if activeSince then
 		e.activeT = round(at - activeSince)
 	end
@@ -140,6 +202,7 @@ local function closeCycle(q: Point, reason: string)
 		cash = s.cash,
 		snowCut = count("SnowCut"),
 		departurePos = xyz(s.load.pos),
+		fromZone = zoneAt(s.load.pos),
 		returnPos = q.pos and xyz(q.pos),
 		packWasFull = s.load.full,
 		outboundSeconds = round(s.at.time - s.load.time),
@@ -168,11 +231,106 @@ local function tryReturn(q: Point, resumed: boolean)
 	end
 end
 local current = values()
-current.levels = hs:JSONDecode((p:GetAttribute("ToolUpgrades") or "[]") :: string)
-current.capacity = p:GetAttribute("BackpackCapacity")
 current.pos = xyz(origin)
-current.zone = ZONE_NAME
+current.ownedTools = p:GetAttribute("OwnedTools")
+current.onboardingStep = p:GetAttribute("OnboardingStep")
+current.matchStart = workspace:GetAttribute("MatchStartTime")
 add("baseline", armedAt, current)
+for _, zone in zones do
+	add(
+		"zoneInitial",
+		armedAt,
+		{ zone = zone.name, state = zone.state.Value, score = zone.score.Value, total = zone.total.Value }
+	)
+end
+
+local function purchase(sku: string, price: number?, level: number?)
+	local data = values()
+	data.sku = sku
+	data.price = price
+	data.level = level
+	add("purchase", serverTime(), data)
+end
+
+local knownTools: { [string]: boolean } = {}
+for id in string.gmatch((p:GetAttribute("OwnedTools") or "") :: string, "[^,]+") do
+	knownTools[id] = true
+end
+p:GetAttributeChangedSignal("OwnedTools"):Connect(function()
+	local currentTools: { [string]: boolean } = {}
+	for id in string.gmatch((p:GetAttribute("OwnedTools") or "") :: string, "[^,]+") do
+		currentTools[id] = true
+		local tool = config.getTool(id)
+		if not knownTools[id] and tool and tool.Price > 0 then
+			purchase("Tool:" .. id, tool.Price)
+		end
+	end
+	knownTools = currentTools
+end)
+local knownLevels = toolLevels()
+p:GetAttributeChangedSignal("ToolUpgrades"):Connect(function()
+	local currentLevels = toolLevels()
+	for toolId, levels in currentLevels do
+		for upgradeId, level in levels do
+			local previous = (knownLevels[toolId] or {})[upgradeId] or 0
+			if level > previous then
+				local upgrade = config.getToolUpgrade(toolId, upgradeId)
+				purchase(
+					"ToolUpgrade:" .. toolId .. "." .. upgradeId,
+					upgrade and config.getToolUpgradePrice(upgrade, previous),
+					level
+				)
+			end
+		end
+	end
+	knownLevels = currentLevels
+end)
+local backpackLevel = count("BackpackUpgradeLevel")
+p:GetAttributeChangedSignal("BackpackUpgradeLevel"):Connect(function()
+	local level = count("BackpackUpgradeLevel")
+	if level > backpackLevel then
+		purchase("Backpack", config.getBackpackUpgrade(backpackLevel), level)
+	end
+	backpackLevel = level
+end)
+
+local previousTool = equipped()
+local function observeCharacter(character: Model)
+	local function track(item: Instance)
+		if p.Character == character and item:IsA("Tool") then
+			task.defer(function()
+				local tool = equipped()
+				if tool ~= previousTool then
+					previousTool = tool
+					add("equip", serverTime(), values())
+				end
+			end)
+		end
+	end
+	character.ChildAdded:Connect(track)
+	character.ChildRemoved:Connect(track)
+end
+if p.Character then
+	observeCharacter(p.Character)
+end
+p.CharacterAdded:Connect(observeCharacter)
+
+local incomeSources: { [string]: string } =
+	{ FindCash = "find", ManholeCash = "manhole", TaskCash = "onboarding", IapCash = "iap" }
+for attribute, source in incomeSources do
+	local previous = count(attribute)
+	p:GetAttributeChangedSignal(attribute):Connect(function()
+		local total = count(attribute)
+		if total > previous then
+			add(
+				"income",
+				serverTime(),
+				{ source = source, cash = total - previous, total = total, zone = zoneAt(position()) }
+			)
+		end
+		previous = total
+	end)
+end
 local prevBag, prevCash, prevSold, prevCut = bag.Value, cash.Value, count("SnowSold"), count("SnowCut")
 bag.Changed:Connect(function(n)
 	local q = point()
@@ -184,10 +342,10 @@ bag.Changed:Connect(function(n)
 			time = q.time,
 			studs = q.studs,
 			breaks = q.breaks,
-			full = n == p:GetAttribute("BackpackCapacity"),
+			full = n >= count("BackpackCapacity"),
 		}
 	elseif n == 0 and prevBag > 0 then
-		emptied = { time = q.time, amount = prevBag, fromCash = prevCash, load = lastLoad }
+		emptied = { time = q.time, amount = prevBag, load = lastLoad }
 		lastLoad = nil
 	end
 	prevBag = n
@@ -223,10 +381,11 @@ p:GetAttributeChangedSignal("SnowSold"):Connect(function()
 	emptied = nil
 	abortCycle(q, "newSaleBeforeReturn")
 	saleCount += 1
-	local earned = cash.Value - trace.fromCash
+	local earned = shop.cashFor(p, amount)
 	add("sale", q.time, {
 		station = station,
 		amount = amount,
+		fromZone = trace.load and zoneAt(trace.load.pos),
 		soldTotal = total,
 		cash = earned,
 		wallet = cash.Value,
@@ -239,25 +398,41 @@ p:GetAttributeChangedSignal("SnowSold"):Connect(function()
 		add("cycleIncomplete", q.time, { saleId = seq, station = station, reason = "noLoadPoint" })
 	end
 end)
-local thresholds = { 90, 95, 99 }
-local reached = {}
-local function recordProgress()
-	local score, total = zoneScore.Value, zoneTotal.Value
-	for _, pct in thresholds do
-		if score * 100 >= total * pct and not reached[pct] then
-			reached[pct] = true
-			add("zoneProgress", serverTime(), { zone = ZONE_NAME, percent = pct, score = score, total = total })
-		end
+for _, zone in zones do
+	local reached: { [number]: boolean } = {}
+	for _, threshold in { 90, 95, 99 } do
+		reached[threshold] = zone.score.Value * 100 >= zone.total.Value * threshold
 	end
+	zone.score.Changed:Connect(function(score)
+		for _, threshold in { 90, 95, 99 } do
+			if score * 100 >= zone.total.Value * threshold and not reached[threshold] then
+				reached[threshold] = true
+				add(
+					"zoneProgress",
+					serverTime(),
+					{ zone = zone.name, percent = threshold, score = score, total = zone.total.Value }
+				)
+			end
+		end
+	end)
+	zone.state.Changed:Connect(function(state)
+		local _, _, percent = mapProgress()
+		add("zone", serverTime(), {
+			zone = zone.name,
+			state = state,
+			score = zone.score.Value,
+			total = zone.total.Value,
+			mapPercent = percent,
+		})
+	end)
+	zone.folder:GetAttributeChangedSignal("WaitingForPiles"):Connect(function()
+		add(
+			"zonePiles",
+			serverTime(),
+			{ zone = zone.name, waiting = zone.folder:GetAttribute("WaitingForPiles") == true }
+		)
+	end)
 end
-recordProgress()
-zoneScore.Changed:Connect(recordProgress)
-zoneState.Changed:Connect(function(state)
-	add("zone", serverTime(), { zone = ZONE_NAME, state = state, score = zoneScore.Value, total = zoneTotal.Value })
-end)
-zone:GetAttributeChangedSignal("WaitingForPiles"):Connect(function()
-	add("zonePiles", serverTime(), { zone = ZONE_NAME, waiting = zone:GetAttribute("WaitingForPiles") == true })
-end)
 workspace:GetAttributeChangedSignal("MatchState"):Connect(function()
 	local q = point()
 	local state = workspace:GetAttribute("MatchState")
@@ -265,7 +440,13 @@ workspace:GetAttributeChangedSignal("MatchState"):Connect(function()
 	if state ~= "playing" then
 		abortCycle(q, "matchEnded")
 		task.defer(function()
-			add("settlement", serverTime(), { values = values(), matchCashEarned = count("MatchCashEarned") })
+			local started = workspace:GetAttribute("MatchStartTime") :: number?
+			local ended = (workspace:GetAttribute("MatchEndTime") or q.time) :: number
+			local data = values()
+			data.matchCashEarned = count("MatchCashEarned")
+			data.durationSeconds = started and round(ended - started)
+			data.activeDurationSeconds = activeSince and round(ended - activeSince)
+			add("settlement", serverTime(), data)
 		end)
 	end
 end)

@@ -56,7 +56,7 @@ local Config = {
 	PileMaxRadius = 4, -- больше куча загораживает обзор от первого лица
 	PilePushGap = 4.8, -- от корня игрока до ближнего края кучи (сразу за скребком Движка, он в ~5 studs)
 	PileGrabDistance = 2.5, -- насколько куча может быть в стороне от места перед игроком, чтобы её подхватить
-	ManholePayRatio = 0.5, -- куча на люке теплотрассы: Cash = порции × это (снегоплавилка платит 1)
+	ManholePayRatio = 0.85, -- куча на люке теплотрассы: Cash = порции × это (снегоплавилка платит 1)
 
 	-- Snow particle visuals: сервер шлёт BlowParticles только игрокам ближе этого к соплу
 	ParticleRenderDistance = 80,
@@ -67,15 +67,22 @@ local Config = {
 -- поэтому новые шаги — только в конец списка. Text — ключ Locale, Reward — Cash за шаг. Чем проверяется шаг:
 -- Stat — атрибут игрока вырос на Goal с начала шага; Tool — инструмент куплен;
 -- BackpackLevel — уровень рюкзака; Zone — зона очищена (прогресс — её Score и Total).
-Config.Onboarding = {
+export type OnboardingStep = { Id: string, Text: string, Reward: number } & (
+	{ Stat: string, Goal: number, Tool: nil, BackpackLevel: nil, Zone: nil }
+	| { Stat: nil, Goal: nil, Tool: string, BackpackLevel: nil, Zone: nil }
+	| { Stat: nil, Goal: nil, Tool: nil, BackpackLevel: number, Zone: nil }
+	| { Stat: nil, Goal: nil, Tool: nil, BackpackLevel: nil, Zone: string }
+)
+local onboarding: { OnboardingStep } = {
 	{ Id = "Collect", Text = "Task.Collect", Stat = "SnowCollected", Goal = 5, Reward = 2 },
 	{ Id = "Sell", Text = "Task.Sell", Stat = "SnowSold", Goal = 5, Reward = 1 },
 	{ Id = "BuyShovel", Text = "Task.BuyShovel", Tool = "Shovel", Reward = 2 },
-	{ Id = "ClearVeranda", Text = "Task.ClearVeranda", Zone = "Veranda", Reward = 15 },
-	{ Id = "UpgradeBackpack", Text = "Task.UpgradeBackpack", BackpackLevel = 1, Reward = 10 },
-	{ Id = "ClearShed", Text = "Task.ClearShed", Zone = "Shed", Reward = 15 },
-	{ Id = "ClearYard", Text = "Task.ClearYard", Zone = "Yard", Reward = 50 },
+	{ Id = "ClearVeranda", Text = "Task.ClearVeranda", Zone = "Veranda", Reward = 8 },
+	{ Id = "UpgradeBackpack", Text = "Task.UpgradeBackpack", BackpackLevel = 1, Reward = 6 },
+	{ Id = "ClearShed", Text = "Task.ClearShed", Zone = "Shed", Reward = 10 },
+	{ Id = "ClearYard", Text = "Task.ClearYard", Zone = "Yard", Reward = 25 },
 }
+Config.Onboarding = onboarding
 
 -- Инструменты уборки (порядок = слоты хотбара). Модели — ServerStorage.SnowTools.<Id> (Tool с атрибутом SnowToolId).
 -- Bare = true — не предмет: работает, когда в руках ничего нет (Рука, Config.BareTool), в Backpack не выдаётся.
@@ -92,7 +99,7 @@ Config.Onboarding = {
 --   "speed" — MeltRate и ClickRate × (1 + PerLevel × уровень)
 --   "range" — Range × (1 + PerLevel × уровень)
 --   "width" — HalfAngle × (1 + PerLevel × уровень)
--- Цена уровня L (0 — первая покупка) = floor(BasePrice × UpgradePriceGrowth^L); Price — для разовых.
+-- Price — для разовых, Prices — явные цены уровней. Иначе цена = floor(BasePrice × UpgradePriceGrowth^L), L начинается с 0.
 -- Названия и описания — в ReplicatedStorage.Shared.Locale.Strings: Tool.<Id>, Upgrade.<ToolId>.<UpgradeId>.Name / .Desc.
 Config.Tools = {
 	{
@@ -126,40 +133,40 @@ Config.Tools = {
 		NozzleOffset = 0.6,
 		PileTake = 14,
 		Upgrades = {
-			{ Id = "Strength", Effect = "speed", MaxLevel = 5, BasePrice = 15, PerLevel = 0.15 },
-			{ Id = "Handle", Effect = "range", MaxLevel = 5, BasePrice = 20, PerLevel = 0.1 },
-			{ Id = "Blade", Effect = "width", MaxLevel = 5, BasePrice = 18, PerLevel = 0.12 },
+			{ Id = "Strength", Effect = "speed", MaxLevel = 3, BasePrice = 10, PerLevel = 0.12 },
+			{ Id = "Handle", Effect = "range", MaxLevel = 3, BasePrice = 12, PerLevel = 0.06 },
+			{ Id = "Blade", Effect = "width", MaxLevel = 3, BasePrice = 10, PerLevel = 0.08 },
 		},
 	},
 	{
 		Id = "Blower",
-		Price = 30,
+		Price = 125,
 		Range = 6,
 		HalfAngle = 40,
-		MeltRate = 0.1,
+		MeltRate = 0.16,
 		Pile = true,
 		MinDistance = 1.5,
 		NozzleOffset = 1,
 		Upgrades = {
-			{ Id = "Turbo", Effect = "speed", MaxLevel = 5, BasePrice = 35, PerLevel = 0.15 },
-			{ Id = "Nozzle", Effect = "range", MaxLevel = 5, BasePrice = 45, PerLevel = 0.1 },
-			{ Id = "Spread", Effect = "width", MaxLevel = 5, BasePrice = 40, PerLevel = 0.12 },
+			{ Id = "Turbo", Effect = "speed", MaxLevel = 3, BasePrice = 16, PerLevel = 0.12 },
+			{ Id = "Nozzle", Effect = "range", MaxLevel = 3, BasePrice = 18, PerLevel = 0.06 },
+			{ Id = "Spread", Effect = "width", MaxLevel = 3, BasePrice = 16, PerLevel = 0.08 },
 		},
 	},
 	{
 		Id = "Vacuum",
-		Price = 100,
+		Price = 600,
 		Range = 7,
 		HalfAngle = 28,
-		MeltRate = 0.09,
+		MeltRate = 0.11,
 		Shape = "strip",
 		StripWidth = 7,
 		MinDistance = 1.5,
 		NozzleOffset = 1.5,
 		Upgrades = {
-			{ Id = "Power", Effect = "speed", MaxLevel = 5, BasePrice = 60, PerLevel = 0.15 },
-			{ Id = "Reach", Effect = "range", MaxLevel = 5, BasePrice = 80, PerLevel = 0.1 },
-			{ Id = "Width", Effect = "width", MaxLevel = 5, BasePrice = 70, PerLevel = 0.12 },
+			{ Id = "Power", Effect = "speed", MaxLevel = 3, Prices = { 24, 55, 120 }, PerLevel = 0.15 },
+			{ Id = "Reach", Effect = "range", MaxLevel = 3, Prices = { 28, 65, 140 }, PerLevel = 0.08 },
+			{ Id = "Width", Effect = "width", MaxLevel = 3, Prices = { 24, 55, 120 }, PerLevel = 0.10 },
 		},
 	},
 }
@@ -193,6 +200,9 @@ function Config.getToolUpgradePrice(upgrade, level: number): number?
 	end
 	if upgrade.Price then
 		return upgrade.Price
+	end
+	if upgrade.Prices then
+		return upgrade.Prices[level + 1]
 	end
 	return math.floor(upgrade.BasePrice * (Config.UpgradePriceGrowth ^ level))
 end

@@ -806,7 +806,8 @@ function Ui.number(n: number): string
 	local s = tostring(math.floor(n))
 	local sign = ""
 	if string.sub(s, 1, 1) == "-" then
-		sign, s = "-", string.sub(s, 2)
+		sign = "-"
+		s = string.sub(s, 2)
 	end
 	local out = string.reverse((string.gsub(string.reverse(s), "(%d%d%d)", "%1 ")))
 	return sign .. (string.gsub(out, "^ ", ""))
@@ -1029,7 +1030,8 @@ function Ui.toasts(parent: ScreenGui, position: UDim2?): Toasts
 	end
 
 	local function show(text: string, kind: ToastKind?, icon: string?, big: boolean?, cue: string?)
-		table.insert(queue, { text = text, kind = kind or "info", icon = icon, big = big, cue = cue })
+		local item: Waiting = { text = text, kind = kind or "info", icon = icon, big = big, cue = cue }
+		table.insert(queue, item)
 		while #queue > TOAST_QUEUE_MAX do
 			table.remove(queue, 1)
 		end
@@ -1107,7 +1109,8 @@ export type Tabs = {
 	setMode: (mode: TabMode) -> (),
 }
 
-local TAB_SIZE = {
+type TabSize = { w: number, h: number, wSel: number, hSel: number, gap: number }
+local TAB_SIZE: { [TabMode]: TabSize } = {
 	column = { w = 246, h = 64, wSel = 274, hSel = 64, gap = 12 },
 	row = { w = 214, h = 60, wSel = 214, hSel = 64, gap = 10 },
 	portrait = { w = 64, h = 58, wSel = 64, hSel = 62, gap = 7 },
@@ -1599,10 +1602,12 @@ function Ui.window(p: WindowProps): Window
 	type Layout = { name: WindowLayout, size: Vector2 }
 	local layouts: { Layout } = { { name = "normal", size = p.Size } }
 	if p.Compact then
-		table.insert(layouts, { name = "compact", size = p.Compact })
+		local compact: Layout = { name = "compact", size = p.Compact }
+		table.insert(layouts, compact)
 	end
 	if p.Narrow then
-		table.insert(layouts, { name = "narrow", size = p.Narrow })
+		local narrow: Layout = { name = "narrow", size = p.Narrow }
+		table.insert(layouts, narrow)
 	end
 	local current: WindowLayout? = nil
 	local target = 1

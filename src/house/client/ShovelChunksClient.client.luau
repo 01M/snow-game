@@ -156,7 +156,7 @@ task.spawn(function()
 				table.insert(templates, t)
 			end
 		end
-		table.sort(templates, function(a, b)
+		table.sort(templates, function(a: BasePart, b: BasePart)
 			return a.Name < b.Name
 		end)
 	end
@@ -597,7 +597,7 @@ shovelSwing.Throw:Connect(function()
 	swing.points = {}
 end)
 
-blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, points: any)
+blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknown, points: { unknown })
 	if useOldFx() or typeof(blower) ~= "Instance" or not blower:IsA("Player") or type(points) ~= "table" then
 		return
 	end
@@ -606,7 +606,8 @@ blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, point
 	end
 	local swing = swings[blower]
 	if not swing then
-		swing = { last = -math.huge, points = {}, fresh = -math.huge }
+		local created: Swing = { last = -math.huge, points = {}, fresh = -math.huge }
+		swing = created
 		swings[blower] = swing
 	end
 	local now = os.clock()

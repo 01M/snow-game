@@ -185,7 +185,11 @@ local function reveal(find: any, player: Player, dugHere: boolean)
 		find.part:Destroy()
 		local amount = Shop.cashFor(player, finds.GoldCash)
 		addCash(player, amount)
-		findEvent:FireClient(player, "Gold", nil, amount)
+		local crystals = PlayerData.addCrystals(player, finds.GoldCrystals, "Find:GoldSnowflake")
+		if crystals > 0 then
+			PlayerData.checkpoint(player)
+		end
+		findEvent:FireClient(player, "Gold", nil, amount, crystals)
 	else
 		local part: BasePart = find.part
 		local zone = find.zone
@@ -254,6 +258,15 @@ end
 
 local function spawnGold(zone: any)
 	local field, i = randomPoint(zone)
+	-- The random search is bounded. A rare miss should not cancel a successful spawn roll.
+	if not i then
+		for index, height in field.h do
+			if height >= MIN_SNOW and not centers[field][index] then
+				i = index
+				break
+			end
+		end
+	end
 	if not i then
 		return
 	end
@@ -333,7 +346,16 @@ function FindServer.start(zones: { any })
 	end
 	local debugFinds = RunService:IsStudio() and workspace:GetAttribute("DebugFinds") == true
 	if debugFinds or math.random() < finds.GoldChance then
-		spawnGold(debugFinds and zones[1] or zones[math.random(#zones)])
+		local goldZones = {}
+		for _, zone in zones do
+			local name = zone.config.Name
+			if name == "Driveway" or name == "SideYard" then
+				table.insert(goldZones, zone)
+			end
+		end
+		if #goldZones > 0 then
+			spawnGold(goldZones[math.random(#goldZones)])
+		end
 	end
 
 	local pool = table.clone(zones)

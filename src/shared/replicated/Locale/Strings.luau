@@ -39,6 +39,7 @@ return {
 	["Hud.Pile.Push"] = { en = "Push piles onto a manhole", ru = "Толкай кучи на люк" },
 	["Hud.Pile.Switch"] = { en = "Switch to Hand for piles", ru = "Для куч выбери Руку" },
 	["Hud.Pile.Sell"] = { en = "Sell snow to make room", ru = "Освободи рюкзак у печки" },
+	["Hud.LateSnowDrop"] = { en = "SNOW DROP-OFF", ru = "ПРИЁМ СНЕГА" },
 	["Hud.ShedMarker"] = { en = "Tool shed · {m} m", ru = "Сарай · {m} м" },
 	["Hud.TaskDone"] = { en = "Done! +{cash} Cash", ru = "Готово! +{cash} Cash" },
 	["Hud.NextGoal"] = { en = "GOAL", ru = "ЦЕЛЬ" },
@@ -318,6 +319,10 @@ return {
 	["Find.PickUp"] = { en = "Pick up", ru = "Подобрать" },
 	["Find.Ice"] = { en = "Ice chunk! +{n} snow", ru = "Ледышка! +{n} снега" },
 	["Find.Gold"] = { en = "Golden snowflake! +{cash} Cash", ru = "Золотая снежинка! +{cash} Cash" },
+	["Find.GoldWithCrystals"] = {
+		en = "Golden snowflake! +{cash} Cash · +{n} Crystals",
+		ru = "Золотая снежинка! +{cash} Cash · +{n} крист.",
+	},
 	["Find.New"] = {
 		en = "New find: {name}! +{n} Crystals",
 		ru = "Новая находка: {name}! Кристаллы: +{n}",
@@ -372,8 +377,8 @@ return {
 		ru = "Движок не кладёт снег в рюкзак, а сгребает его в кучу и толкает перед собой. Из кучи Рука и Лопата берут снег в разы быстрее.",
 	},
 	["Tip.Manhole"] = {
-		en = "Push a pile onto a heating manhole: it melts and pays Cash right away (half of what the Snow Melter pays).",
-		ru = "Затолкай кучу на люк теплотрассы — она растает и сразу даст Cash (вдвое меньше, чем в снегоплавилке).",
+		en = "Push a pile onto a heating manhole to melt it and earn {pct}% of the Snow Melter's rate.",
+		ru = "Затолкай кучу на люк теплотрассы — она растает и принесёт {pct}% от тарифа снегоплавилки.",
 	},
 	["Tip.Snowblower"] = {
 		en = "The Snowblower picks up a wide strip of snow straight into your backpack.",

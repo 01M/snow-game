@@ -45,7 +45,7 @@ local function centeredInk(parent: SurfaceGui, name: string, top: number, height
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = maxSize }) })
 end
 
-local function findPass(key: any)
+local function findPass(key: unknown): typeof(Shop.Passes[1])?
 	for _, pass in Shop.Passes do
 		if pass.Key == key then
 			return pass

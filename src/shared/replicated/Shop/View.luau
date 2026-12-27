@@ -632,7 +632,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		end
 		local columnGap = if spread then SPREAD_GAP else GAP
 		for _, group in groups do
-			local height = p.row
+			local height: number = p.row
 			local cardW = (width - SIDE * 2 - GUTTER * 2 - 16 - columnGap * (#group - 1)) / #group
 			local left = if desktop and #group == 3 then CASH_LEFT else p.left
 			local available = math.floor(cardW) - left - (if mode == "narrow" then BUTTON_W + 40 else 20)

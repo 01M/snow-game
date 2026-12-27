@@ -1,6 +1,6 @@
 # Game systems
 
-Numbers and lists are deliberately not repeated here: the source of truth is `Config.luau`, `ZoneConfig.luau`, `Shop/init.luau`, `Maps.luau`. This file covers only how the systems are built and what is not obvious from the code. The mark `[unverified]` means it cannot be confirmed from the code or in Studio.
+The configuration modules `Config.luau`, `ZoneConfig.luau`, `Shop/init.luau` and `Maps.luau` define the values used at runtime. Tables below summarize them for review. `[unverified]` marks details that still need confirmation.
 
 ## Match loop
 
@@ -93,6 +93,15 @@ Run `scripts/studio-progression-check.luau` on the Studio server to compare full
 
 ## Choosing equipment
 
+| Tool | Purchase (Cash) | All upgrades (Cash) | Levels by upgrade |
+| --- | ---: | ---: | --- |
+| Hand | 0 | 53 | 1 / 3 / 3 |
+| Shovel | 68 | 151 | 3 / 3 / 3 |
+| Snow Pusher | 125 | 237 | 3 / 3 / 3 |
+| Snowblower | 600 | 631 | 3 / 3 / 3 |
+
+The Snow Pusher pays out through manholes at 85% of the melter rate before multipliers. Its Turbo and Spread upgrades each cost 16 / 24 / 36 Cash and Nozzle costs 18 / 27 / 40. The Snowblower uses explicit `Prices` arrays. All purchase checks and previews use `Config.getToolUpgradePrice`.
+
 - In the journal, a locked tool has one card showing its purpose and price. Set Goal tracks one purchase locally until cleared, replaced or bought at the shed. The first collection and sale tasks stay visible. Pushing a pile and selling a full bag take priority over pointing to a shelf.
 - The next upgrade shows effective cut speed relative to the base tool, reach, full cone angle or strip width. The number on an unaffordable button is the shortfall. The server still verifies ownership, level, price and funds.
 - On first equip and after upgrades, `StripPreview` traces the Snowblower's bounds on the local snow surface for four visible seconds. `CutAim` supplies the same horizontal direction and aim-limited reach to the server and preview. The tapered edges can cut partially beyond those bounds.
@@ -115,7 +124,7 @@ Run `scripts/studio-progression-check.luau` on the Studio server to compare full
 
 ## Studio playtest data
 
-In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/studio-playtest-observer.luau` and run its contents from the Server context. Keep the returned `[SnowPlaytest:…]` tag. Each JSON event goes to Studio Output as it occurs. The same tag finds the events in the local Roblox Studio log under `%LOCALAPPDATA%\Roblox\logs`, including after the match returns to the lobby. Export those lines before closing Studio. `ServerStorage.ProgressionPlaytestRead` is available for live inspection on the match server.
+In a solo House Map Play with `TestSave`, run `scripts/studio-playtest-observer.luau` from the Server context before playing. Run it once more on the Client with `CLIENT_LOG_TAG` set to the returned `[SnowPlaytest:…] ` tag (including the trailing space) to record item and ice rewards. The server logs progress for all zones, purchases, income, equipment, round trips and the final settlement. Each event goes to Studio Output as it occurs. A sale away from a station, including an automatic sale in the field, is recorded as `snowSoldOther` and does not count as a round trip. The tag identifies the JSON events in the local Studio logs under `%LOCALAPPDATA%\Roblox\logs` after a return to the lobby. `ServerStorage.ProgressionPlaytestRead` remains available for live inspection on the match server.
 
 ## Pile visuals (`PileClient`, 2026-11-08/09)
 
@@ -133,8 +142,8 @@ In a solo House Map Play with `TestSave`, set the zone at the top of `scripts/st
 
 - Numbers and the list — `Finds.luau`. At the start of a match the server picks a random snow point in the first field of the zone for each find. The server decides everything: `BlowServer.cutSnow` reports every cut point (`onCut`), and when a zone is cleared out — `claimZone`.
 - **Icicle:** sticks out of the snow; when the point under it is cut → portions go straight into the backpack, even over capacity. The Snow Pusher also picks it up into the backpack.
-- **Golden snowflake:** a chance per match. It sparkles when snow nearby starts being cut; when its point is cut → Cash with the shop multiplier.
-- **Lost item.** Digging up a lost item unlocks its prompt for the digger and everyone who contributes at least one portion to its zone, including later helpers. Each eligible UserId can claim that find once per match. First finds give the normal permanent slot and Crystals. Only the first duplicate claim on that object pays `DuplicateCash`. The object stays available to players missing the slot.
+- **Golden snowflake:** a 60% chance per match of one find in Driveway or SideYard, chosen with equal probability. It sparkles when nearby snow is cut and pays 75 Cash through the shop multiplier and 3 base Crystals through the normal Crystal reward and checkpoint.
+- **Lost item.** Digging up a lost item unlocks its prompt for the digger and everyone who contributes at least one portion to its zone, including later helpers. Each eligible UserId can claim that find once per match. First finds give the normal permanent slot and Crystals. Only the first duplicate claim on that object pays `DuplicateCash` (a flat 10 Cash). The object stays available to players missing the slot.
 - **Snowman gnome:** one random place from `GnomeSpots`, stands in the open, even behind locked gates. Each player finds it on their own, once per match.
 - **Collection:** player attribute `Collection` ("Id,Id"), in the save the field `Collection`. For the whole set, `SetCrystals` once (the old 1 000 Cash is gone). The journal tab shows all slots. First finds and the set are saved right away (`PlayerData.checkpoint`).
 - With `DebugFinds = true` before Studio Play, both lost items spawn in the first zone and a golden snowflake is guaranteed. Use the actual pickup prompt to check personal eligibility. `DebugCollect` exercises the collection reward separately.
@@ -174,7 +183,7 @@ Open Career below Crystals in the lobby or from the House journal. Both use Shar
 
 ## Newcomer tasks (`OnboardingServer`)
 
-- Steps and rewards — `Config.Onboarding`: collect snow → sell → buy the Shovel → clear the porch → upgrade the backpack → clear the shed → clear the yard. Pushing a pile onto a manhole is not in the chain: the Snow Pusher costs 30 Cash, and the step could stall the chain for a long time.
+- `Config.Onboarding` starts with collecting snow, selling it, buying the Shovel, clearing the porch, upgrading the backpack, clearing the shed and clearing the yard. Manholes are optional. The Snow Pusher costs 125 Cash.
 - The server counts, the client only displays: player attributes `OnboardingStep` (steps completed), `OnboardingProgress`, `OnboardingGoal`. The journal shows the same list.
 - `OnboardingStep` is stored in the save, so completed steps and rewards are not repeated. Steps are identified by number: new ones only at the end of the list. The counter inside a step lives for one match.
 - An already fulfilled condition (the Shovel bought, the zone cleared by the group) counts by itself, no more often than once per `STEP_PAUSE`. Players with old saves also go through the chain from the start.
@@ -233,7 +242,7 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 - Window: on PC in the match the B key, because the mouse is locked in `LockFirstPerson`. A Modal button in the window frees it.
 - `Shop.Gui` keeps prices/prompts and the existing purchase callbacks; `Shop.View` owns presentation. It reuses the chrome, modality, fit and motion of `Ui.window` inside a content-sized panel, without changing global window behavior. Desktop passes use two columns; products use three Cash cards plus two effects, all visible. Phone tabs move into the header; compact uses two columns, narrow uses horizontal single-column cards. The lobby's single eligible product gets a compact panel. TextService measures wrapped descriptions, and local price groups keep the action, Robux icon and amount together.
 - Price loading coalesces requests with the world pass signs; a failed lookup offers a retry. A purchase dialog closing does not confirm fulfillment: pending feedback observes the existing replicated pass/effect attributes. After the same 15-second lock, an unconfirmed delivery remains visible as a reminder without blocking other products. The fixed message slot never covers navigation; it never grants or acknowledges a receipt. `DebugShopState` is a labeled, prompt-blocking Studio/TestSave preview (see CLAUDE.md).
-- `[unverified]` Prices are set in the Creator Dashboard; the window gets them through `GetProductInfo`.
+- `[unverified]` Prices are set in the Creator Dashboard. The window gets them through `GetProductInfoAsync`.
 
 ## Localization
 
@@ -253,14 +262,15 @@ One manual F2P run in House Map with `TestSave`, zero starting Cash, and no pass
 
 ## Interface look (`Ui`)
 
-- `ReplicatedStorage.Shared.Ui` — shared colours, fonts (Nunito; Amatic SC for "handwritten" captions, both have Cyrillic) and pieces: a button with an outline, a "lip" and a snow cap, a dark plate, a progress bar, `autoScale`.
-- Icons are one atlas `assets/ui/icons.svg` → `icons.png` (128 px cell), uploaded as `rbxassetid://101963241650337`. The cell number is `Ui.Icons`. A new icon: draw it in the SVG, render without background, upload again and change `Ui.ATLAS`.
-- `UIListLayout` sorts by name by default: in lists set `SortOrder = LayoutOrder`, and don't put the snow cap inside a frame with a list.
+- `ReplicatedStorage.Shared.Ui` supplies Builder Sans, the paper panels, tabs, buttons and shared window layout. `Ui.Motion` respects reduced motion. Keep list items in layout order.
+- The base atlas and the illustrated sets are mapped by `Ui`. Their sources live in `assets/ui/`. Roblox's backpack uses separate tool images. Keep the inventory and in-game artwork in sync.
+- `Ui.Soundscape` mixes local sound effects and wind in `SoundService.WinterAudio`. Opening a modal stops held tools and lowers tool volume. The journal and shop alternate page sounds. Reward cues follow confirmed outcomes.
+- `CutSurface` shares the rendered snow height with `SnowParticles` and `ShovelChunksClient`. A confirmed cut drives scoops, clumps, pushing or discharge from the Snowblower chute. Clients limit effects for other players and for lower detail settings.
 
 ## Match HUD (`GameHudClient`)
 
 - `PlayerGui.GameHud` in three groups, each with its own `UIScale` (`Ui.autoScale`, 1280x720 layout, scale 0.6–1.2). Top left, under the Roblox menu: the task card (the current step of the newcomer chain, see below). Centre: the backpack with a bar (full — amber and "take it to the melter"), the zone and timer labels (`MatchStartTime`, `MatchEndTime`), a pop-up "+N" when Cash grows. Right: Cash with the multiplier (x1 hidden), the journal (Tab) and shop (B) buttons; key labels are visible only with a keyboard. The bottom of the screen is free for the stick, jump and the "Clear" button on phones.
-- `PlayerGui.JournalGui` (Tab): the "Snow Service" wooden clipboard with a paper sheet, a clip and snow on top; bookmark tabs Journal, Upgrades, Collection, Tips. Upgrade and find icons come from the `Ui` atlas (`Finds.Items[].Icon` is the icon name). While the journal is open, the HUD and the chat window are hidden, a Modal button frees the mouse.
+- `PlayerGui.JournalGui` (Tab) groups the journal, upgrades, collection, career and tips. Opening it releases the mouse and hides the HUD and chat. Closing it restores gameplay controls.
 - `MatchCache.ATTRIBUTES` includes `SnowCollected`, `SnowSold`, `UpgradesBought`, `MatchCashEarned`, `SnowCut`, `MatchCrystals` and `CrystalCarry`. Results show snow cut for the record and snow delivered (`SnowSold` plus the final bag sale in `MatchEndSold`). The final sale adds income once and leaves onboarding progress unchanged.
 - `MatchEndClient` — the results screen and countdown. `HideCoreGui` turns off the PlayerList.
 

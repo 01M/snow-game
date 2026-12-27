@@ -1,15 +1,23 @@
 # Type checks both places. Each place is analyzed with its own sourcemap together with src/shared,
 # so shared code is checked against both; an error reported by both places is printed once.
 # Exits 0 only when there are no errors.
+$ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 
-# Roblox types are pinned to the luau-lsp release from rokit.toml. Change both together.
-$typesVersion = "1.70.1"
+# Use the matching definitions on every runner, including local cache hits.
+$typesVersion = "1.71.0"
+$typesHash = "CBC2C2694857635F518D4E187E4345D5832C65A9A4BFC9E91C8D67B28E556984"
+if (-not (Select-String -Path "rokit.toml" -SimpleMatch "JohnnyMorganz/luau-lsp@$typesVersion`"")) {
+	throw "Update the Roblox types version and checksum to match the pinned luau-lsp."
+}
 $dir = ".luau-lsp"
 $types = "$dir/globalTypes.$typesVersion.d.luau"
 New-Item -ItemType Directory -Force $dir | Out-Null
-if (-not (Test-Path $types)) {
-	Invoke-WebRequest "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$typesVersion/scripts/globalTypes.None.d.luau" -OutFile $types -ErrorAction Stop
+if (-not (Test-Path $types) -or (Get-FileHash -LiteralPath $types).Hash -ne $typesHash) {
+	Invoke-WebRequest "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$typesVersion/scripts/globalTypes.None.d.luau" -OutFile $types -TimeoutSec 60
+	if ((Get-FileHash -LiteralPath $types).Hash -ne $typesHash) {
+		throw "Unexpected Roblox definitions for luau-lsp $typesVersion."
+	}
 }
 
 $failed = $false

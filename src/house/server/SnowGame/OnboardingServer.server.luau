@@ -20,7 +20,7 @@ local statBase: { [Player]: number } = {}
 local nextStepAt: { [Player]: number } = {}
 
 -- Прогресс, цель и выполнен ли шаг
-local function measure(player: Player, step): (number, number, boolean)
+local function measure(player: Player, step: config.OnboardingStep): (number, number, boolean)
 	if step.Stat then
 		local value = (player:GetAttribute(step.Stat) or 0) :: number
 		local base = statBase[player]
@@ -48,7 +48,7 @@ local function measure(player: Player, step): (number, number, boolean)
 	return score.Value, total.Value, state.Value == "finished"
 end
 
-local function complete(player: Player, step)
+local function complete(player: Player, step: config.OnboardingStep)
 	local leaderstats = player:FindFirstChild("leaderstats")
 	local cash = leaderstats and leaderstats:FindFirstChild("Cash") :: IntValue?
 	if not cash then

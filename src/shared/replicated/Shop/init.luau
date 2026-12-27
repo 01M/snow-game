@@ -22,7 +22,7 @@ Shop.Products = {
 	{ Key = "CashS", Id = 3723261055, Icon = "CashS", Cash = 300, MatchOnly = true },
 	{ Key = "CashM", Id = 3723261117, Icon = "CashM", Cash = 1100, MatchOnly = true },
 	{ Key = "CashL", Id = 3723261166, Icon = "CashL", Cash = 3600, MatchOnly = true },
-	{ Key = "Boost", Id = 3723261211, Icon = "Boost", BoostMinutes = 15 },
+	{ Key = "Boost", Id = 3723261211, Icon = "Boost", BoostMinutes = 15, MatchOnly = false },
 	{ Key = "Blizzard", Id = 3723261365, Icon = "Blizzard", BlizzardMinutes = 10, MatchOnly = true },
 }
 

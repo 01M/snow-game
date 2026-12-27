@@ -21,9 +21,10 @@ local SIGN_STUDS = Vector2.new(7.5, 3) -- размер таблички
 local SIGN_CENTER_Y = 8 -- высота центра таблички: над воротами (~1..7), снег у забора их почти засыпает
 local UPDATE_EVERY = 0.25
 
+type Zone = typeof(zoneConfig.Zones[1])
 type Sign = {
-	zone: any,
-	previous: { any },
+	zone: Zone,
+	previous: { Zone },
 	guis: { SurfaceGui },
 	hints: { TextLabel },
 	percents: { TextLabel },
@@ -123,7 +124,7 @@ for _, zone in zoneConfig.Zones do
 	if old then
 		old.Enabled = false
 	end
-	local previous = {}
+	local previous: { Zone } = {}
 	for _, z in zoneConfig.Zones do
 		if z.Stage == zone.Stage - 1 then
 			table.insert(previous, z)

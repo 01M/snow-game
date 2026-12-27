@@ -59,7 +59,7 @@ local function loadPrice(id: number, infoType: Enum.InfoType, onReady: (number?,
 	end
 	requests[id] = { onReady }
 	task.spawn(function()
-		local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, id, infoType)
+		local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, infoType)
 		local price = if ok and type(info) == "table" then info.PriceInRobux else nil
 		local state = "error"
 		if ok and type(info) == "table" and info.IsForSale == false then

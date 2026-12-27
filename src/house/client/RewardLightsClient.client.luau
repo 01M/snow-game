@@ -74,22 +74,27 @@ local function sparkle(part: Instance)
 	Debris:AddItem(emitter, 1.5)
 end
 
-local function isFinished(zoneName: any): boolean
-	local zone = type(zoneName) == "string" and yard:FindFirstChild(zoneName)
+local function isFinished(zoneName: unknown): boolean
+	local zone = if type(zoneName) == "string" then yard:FindFirstChild(zoneName) else nil
 	local state = zone and zone:FindFirstChild("State") :: StringValue?
 	return state ~= nil and state.Value == "finished"
 end
 
+local function lightOrder(part: Instance): number
+	local order = part:GetAttribute("Order")
+	return if type(order) == "number" then order else 0
+end
+
 -- Волна по огням зоны
 local function chase(zoneName: string)
-	local parts = {}
+	local parts: { Instance } = {}
 	for _, part in CollectionService:GetTagged(TAG) do
 		if part:GetAttribute("Zone") == zoneName and not alreadyOn[part] then
 			table.insert(parts, part)
 		end
 	end
-	table.sort(parts, function(a, b)
-		return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
+	table.sort(parts, function(a: Instance, b: Instance)
+		return lightOrder(a) < lightOrder(b)
 	end)
 	Ui.Sound.play("zone")
 	for i, part in parts do

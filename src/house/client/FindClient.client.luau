@@ -79,13 +79,14 @@ local function iconOf(id: string?): string
 	return "Question"
 end
 
-findEvent.OnClientEvent:Connect(function(kind: string, id: string?, value: number)
+findEvent.OnClientEvent:Connect(function(kind: string, id: string?, value: number, goldCrystals: number?)
 	-- id — вещь коллекции, у ZoneCrystals — имя зоны
 	local name = if id and kind ~= "ZoneCrystals" then L("Find.Item." .. id) else nil
 	if kind == "Ice" then
 		show(L("Find.Ice", { n = value }), "click", "SnowArt")
 	elseif kind == "Gold" then
-		show(L("Find.Gold", { cash = value }), "reward", "CashArt")
+		local key = if goldCrystals and goldCrystals > 0 then "Find.GoldWithCrystals" else "Find.Gold"
+		show(L(key, { cash = value, n = goldCrystals }), "reward", "CashArt")
 	elseif kind == "New" then
 		show(L("Find.New", { name = name, n = value }), "reward", iconOf(id))
 	elseif kind == "Duplicate" then

@@ -125,7 +125,11 @@ local function equippedOf(player: Player): string?
 end
 
 local function upgradeLevel(player: Player, toolId: string, upgradeId: string): number
-	local ok, all = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("ToolUpgrades") or "{}")
+	local encoded = player:GetAttribute("ToolUpgrades")
+	if type(encoded) ~= "string" then
+		return 0
+	end
+	local ok, all = pcall(HttpService.JSONDecode, HttpService, encoded)
 	local levels = ok and type(all) == "table" and all[toolId]
 	local lv = type(levels) == "table" and levels[upgradeId]
 	return if type(lv) == "number" then lv else 0
@@ -322,7 +326,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Глубина срезанного снега 0..1: высота точек среза над землёй у ног (оценка) против SnowBaseDepth × 1,25
-local function depthOf(player: Player, root: BasePart, points: { any }): number
+local function depthOf(player: Player, root: BasePart, points: { unknown }): number
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local hip = if humanoid then humanoid.HipHeight else 2
@@ -336,7 +340,7 @@ local function depthOf(player: Player, root: BasePart, points: { any }): number
 	return math.clamp(maxH / (config.SnowBaseDepth * 1.25), 0, 1)
 end
 
-blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, points: any)
+blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknown, points: { unknown })
 	if typeof(blower) ~= "Instance" or not blower:IsA("Player") or type(points) ~= "table" then
 		return
 	end
@@ -369,7 +373,8 @@ blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, point
 		end
 		rig.secondStroke = gap < 0.52 and not rig.secondStroke
 		rig.lastScoop = now
-		local at = typeof(points[1]) == "Vector3" and points[1] or root.Position
+		local first = points[1]
+		local at = if typeof(first) == "Vector3" then first else root.Position
 		local weight = (0.76 + 0.44 * depth) * (if rig.secondStroke then 0.84 else 1)
 		playShot("scoop", at, own, weight, 1.08 - 0.15 * depth)
 		return

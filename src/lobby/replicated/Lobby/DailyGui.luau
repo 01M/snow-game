@@ -60,8 +60,9 @@ local function formatTime(seconds: number): string
 	return string.format("%02d:%02d:%02d", seconds // 3600, (seconds // 60) % 60, seconds % 60)
 end
 local function updateStatus()
+	local timer = timerLabel
 	local icon = statusIcon
-	if not statusLabel or not timerLabel or not icon then
+	if not statusLabel or not timer or not icon then
 		return
 	end
 	if notice and notice.expires <= os.clock() then
@@ -76,14 +77,15 @@ local function updateStatus()
 	statusLabel.TextColor3 = if notice then notice.color else C.text
 	Ui.setIcon(icon, if notice then notice.icon elseif ready() then "Gift" else "Clock")
 	icon.ImageColor3 = if notice then notice.color elseif ready() then C.gold else ivory
-	timerLabel.Text = if not loaded()
+	timer.Text = if not loaded()
 		then ""
 		elseif ready() then L("Daily.ResetHint")
 		else L("Daily.NextIn", { time = formatTime(Daily.secondsToMidnight(workspace:GetServerTimeNow())) })
 end
 local function refresh()
 	local currentWindow = window
-	if not currentWindow or not claimButton then
+	local button = claimButton
+	if not currentWindow or not button then
 		return
 	end
 	local n = today()
@@ -146,19 +148,19 @@ local function refresh()
 		Ui.setIcon(card.mark, if open then "Check" elseif missed then "Close" elseif isToday then "Clock" else "Lock")
 		card.mark.ImageColor3 = card.status.TextColor3
 	end
-	local text = claimButton:FindFirstChild("Text") :: TextLabel
+	local text = button:FindFirstChild("Text") :: TextLabel
 	text.Text = if claiming
 		then L("Daily.Claiming")
 		elseif not loaded() then L("Daily.Loading")
 		elseif ready() then L("Daily.Claim", { n = Daily.rewardFor(n) })
 		else L("Daily.Claimed")
-	Ui.setKind(claimButton, if ready() and not claiming then "primary" else "disabled")
+	Ui.setKind(button, if ready() and not claiming then "primary" else "disabled")
 	Ui.setIcon(
-		claimButton:FindFirstChild("Icon") :: ImageLabel,
+		button:FindFirstChild("Icon") :: ImageLabel,
 		if claiming then "Clock" elseif ready() then "GemArt" else "Check"
 	)
-	currentWindow.setDefaultSelection(if ready() and not claiming then claimButton else currentWindow.closeButton)
-	if GuiService.SelectedObject == claimButton and (claiming or not ready()) then
+	currentWindow.setDefaultSelection(if ready() and not claiming then button else currentWindow.closeButton)
+	if GuiService.SelectedObject == button and (claiming or not ready()) then
 		GuiService.SelectedObject = currentWindow.closeButton
 	end
 	updateStatus()

@@ -76,22 +76,34 @@ local PROFILE: { [string]: Profile } = {
 		width = 964,
 		maxH = 472,
 		header = 62,
-		nav = 54,
+		nav = 64,
 		footer = 54,
 		row = 136,
 		icon = 108,
 		left = 132,
 		descTop = 36,
-		button = 50,
+		button = 57,
+	},
+	portrait = {
+		width = 418,
+		maxH = 778,
+		header = 70,
+		nav = 72,
+		footer = 74,
+		row = 174,
+		icon = 92,
+		left = 116,
+		descTop = 46,
+		button = 55,
 	},
 	narrow = {
 		width = 784,
 		maxH = 440,
 		header = 62,
-		nav = 54,
+		nav = 64,
 		footer = 54,
-		row = 120,
-		icon = 92,
+		row = 113,
+		icon = 88,
 		left = 118,
 		descTop = 42,
 		button = 56,
@@ -267,6 +279,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		Size = Vector2.new(1280, 768),
 		Compact = Vector2.new(1000, 472),
 		Narrow = Vector2.new(820, 448),
+		Portrait = Vector2.new(432, 780),
 		OnLayout = function()
 			layout()
 		end,
@@ -367,6 +380,20 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		TextWrapped = true,
 		Parent = body,
 	})
+	-- A clipped catalogue can present exactly two whole items. The page edge
+	-- shows the visible range even while the native scroll bar has faded.
+	local pageRange = Ui.label({
+		Name = "PageRange",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Text = "",
+		TextSize = 18,
+		FontFace = Ui.Font.numbers,
+		TextColor3 = Ui.Color.woodDark,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromOffset(102, 34),
+		Visible = false,
+		Parent = body,
+	})
 	local active = "Passes"
 	local tabs = Ui.tabs(body, {
 		{ Id = "Passes", Text = L("Shop.Section.Passes"), Icon = "VipArt" },
@@ -401,6 +428,31 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	})
 	local rows: { Frame } = {}
 	local visible: { Entry } = {}
+	local function updatePage()
+		if not pageRange.Visible then
+			return
+		end
+		local scroll = if active == "Passes" then passes else products
+		local top = scroll.AbsolutePosition.Y
+		local bottom = top + scroll.AbsoluteWindowSize.Y
+		local first, last = #visible, 0
+		for i, entry in visible do
+			local y = entry.card.AbsolutePosition.Y
+			local h = entry.card.AbsoluteSize.Y
+			if y + h * 0.65 > top and y + h * 0.35 < bottom then
+				first = math.min(first, i)
+				last = i
+			end
+		end
+		pageRange.Text = if last == 0
+			then ""
+			elseif first == last then string.format("%d / %d", first, #visible)
+			else string.format("%d–%d / %d", first, last, #visible)
+	end
+	for _, scroll in { passes, products } do
+		scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(updatePage)
+		scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(updatePage)
+	end
 	local geometry = ""
 	local isPreview = false
 	local textHeights: { [string]: number } = {}
@@ -507,20 +559,23 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	local function cardGeometry(entry: Entry, cash: boolean, mode: string)
 		local p = PROFILE[mode]
 		local desktop, narrow = mode == "normal", mode == "narrow"
+		local portrait = mode == "portrait"
 		local illustrationSize = if cash then 90 else p.icon
 		local left = if cash then CASH_LEFT else p.left
 		local right = if narrow then BUTTON_W + 40 else 20
 		entry.illustration.Size = UDim2.fromOffset(illustrationSize, illustrationSize)
-		entry.title.Position = UDim2.fromOffset(left, if desktop or narrow then 12 else 8)
+		entry.title.Position = UDim2.fromOffset(left, if portrait then 16 elseif desktop or narrow then 12 else 8)
 		entry.title.Size = UDim2.new(1, -left - right, 0, if desktop then 30 else 26)
 		local titleLimit = entry.title:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
 		titleLimit.MaxTextSize = if desktop then 24 else 21
 		entry.desc.Position = UDim2.fromOffset(left, p.descTop)
 		entry.desc.Size = UDim2.new(1, -left - right, 0, descriptionHeights[entry] or 44)
-		local footerY = -p.button / 2 - (if desktop then 16 else 12)
-		entry.meta.Visible = not entry.isPass and not cash
-		entry.meta.Position = if narrow
-			then UDim2.new(0, left, 1, -22)
+		local footerY = -p.button / 2 - (if portrait then 19 elseif desktop then 16 else 12)
+		entry.meta.Visible = not entry.isPass and not cash and not (portrait and entry.item.Cash ~= nil)
+		entry.meta.TextXAlignment = if portrait then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		entry.meta.Position = if portrait
+			then UDim2.new(0, 18, 1, -28)
+			elseif narrow then UDim2.new(0, left, 1, -22)
 			else UDim2.new(0, left + BUTTON_W + 12, 1, footerY)
 		local button = entry.priceButton.button
 		button.Position = if narrow
@@ -535,6 +590,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		local mode = window.layout()
 		local p = PROFILE[mode]
 		local desktop = mode == "normal"
+		local portrait = mode == "portrait"
 
 		local selected: { Entry } = {}
 		for _, entry in entries do
@@ -551,7 +607,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		if desktop and active == "Products" and #selected == 5 then
 			groups = { { selected[1], selected[2], selected[3] }, { selected[4], selected[5] } }
 		else
-			local columns = if mode == "narrow" or single then 1 else 2
+			local columns = if mode == "narrow" or portrait or single then 1 else 2
 			for i = 1, #selected, columns do
 				local group: { Entry } = {}
 				for j = i, math.min(i + columns - 1, #selected) do
@@ -575,7 +631,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			local cardW = (width - SIDE * 2 - GUTTER * 2 - 16 - columnGap * (#group - 1)) / #group
 			local left = if desktop and #group == 3 then CASH_LEFT else p.left
 			local available = math.floor(cardW) - left - (if mode == "narrow" then BUTTON_W + 40 else 20)
-			local reserve = if mode == "narrow" then 36 else p.button + (if desktop then 26 else 18)
+			local reserve = if mode == "narrow" then 36 else p.button + (if desktop or portrait then 26 else 18)
 			for _, entry in group do
 				entry.desc.TextSize = if desktop then 18 else 16
 				local textH = textHeight(entry, available)
@@ -596,15 +652,17 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		local headerLimit = headerTitle:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
 		headerLimit.MaxTextSize = if desktop then 40 else 32
 		for side, ornament in ornaments do
-			ornament.Visible = not isPreview
+			ornament.Visible = not isPreview and not portrait
 			ornament.Position = UDim2.new(0.5, side * (titleWidth / 2 + 8), 0.5, 4)
 			ornament.Size = if desktop and not single then UDim2.fromOffset(156, 40) else UDim2.fromOffset(110, 28)
 		end
+		headerTitle.Visible = not (isPreview and portrait)
 		previewTag.Visible = isPreview
-		previewTag.Position = UDim2.new(1, -80, 0.5, 4)
+		previewTag.Position = if portrait
+			then UDim2.new(0.5, if single then 72 else 88, 0.5, 4)
+			else UDim2.new(1, -80, 0.5, 4)
 		previewTag.Size = UDim2.fromOffset(if single then 144 else 176, 36)
 		previewTag.TextWrapped = true
-		window.closeButton.Size = UDim2.fromOffset(48, 48)
 		window.closeButton.Position = UDim2.new(1, -44, 0, headerH / 2 + 4)
 		body.Position = UDim2.fromOffset(0, headerH)
 		body.Size = UDim2.new(1, 0, 1, -headerH)
@@ -618,20 +676,24 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			if scroll.Visible then
 				local overflow = contentH > panelH - headerH - navH - p.footer + 0.5
 				scroll.ScrollingEnabled = overflow
-				scroll.ScrollBarThickness = if overflow then 6 else 0
+				pageRange.Visible = overflow and not desktop
+				pageRange.Position = if portrait
+					then UDim2.fromOffset(104, -headerH / 2 + 4)
+					else UDim2.new(1, -34, 0, navH / 2)
+				scroll.ScrollBarThickness = if overflow then 8 else 0
 				scroll.ScrollBarImageTransparency = if overflow then 0 else 1
 				if not overflow then
 					scroll.CanvasPosition = Vector2.zero
 				end
 			end
 		end
-		local tabH = if desktop then 60 else 48
-		tabs.frame.Position = UDim2.fromOffset(32, (navH - tabH) / 2)
+		local tabH = if desktop then 60 else 59
+		tabs.frame.Position = UDim2.fromOffset(if portrait then (width - 364) / 2 else 32, (navH - tabH) / 2)
 		tabs.frame.Size = UDim2.fromOffset(364, tabH)
 		local list = tabs.frame:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 		list.Padding = UDim.new(0, 12)
 		for id, button in tabs.buttons do
-			button.Size = UDim2.fromOffset(176, if id == active then tabH else tabH - 4)
+			button.Size = UDim2.fromOffset(176, if id == active then tabH else tabH - 3)
 			local icon = button:FindFirstChild("Icon") :: ImageLabel
 			local size = if desktop then 40 else 34
 			icon.Size = UDim2.fromOffset(size, size)
@@ -640,16 +702,17 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			label.Position = UDim2.new(0, size + 20, 0, 0)
 			label.Size = UDim2.new(1, -size - 30, 1, 0)
 		end
-		hint.TextSize = if desktop then 18 else 16
+		hint.Visible = not portrait
+		hint.TextSize = 18
 		hint.Position = UDim2.fromOffset(418, 0)
-		hint.Size = UDim2.new(1, -450, 0, navH)
+		hint.Size = UDim2.new(1, if pageRange.Visible then -562 else -450, 0, navH)
 		hint.Text = L(
 			if active == "Passes" then "Shop.PassesShort" elseif isMatch then "Shop.ProductsShort" else "Shop.BoostShort"
 		)
 		message.AnchorPoint = Vector2.new(0, 1)
 		message.Position = UDim2.new(0, 24, 1, -10)
 		message.Size = UDim2.new(1, -48, 0, p.footer - 12)
-		messageText.TextSize = if desktop then 18 else 16
+		messageText.TextSize = if desktop then 18 else 17
 		if key ~= geometry then
 			geometry = key
 			for _, entry in entries do
@@ -691,6 +754,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		end
 		navigate()
 		task.defer(scrollToSelection)
+		task.defer(updatePage)
 	end
 
 	local function render(entry: Entry, state: string, price: number?, busy: boolean)
@@ -730,7 +794,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 						else "Shop.Loading"
 				)
 			)
-			Ui.setIcon(entry.priceIcon, if state == "unavailable" then "Lock" else "Clock")
+			Ui.setIcon(entry.priceIcon, if state == "unavailable" then "Lock" else "ClockArt")
 		end
 		if busy and state == "ready" then
 			Ui.setKind(button, "disabled")
@@ -745,7 +809,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	local lastMessage = ""
 	local function setStatus(text: string, kind: string, icon: string)
 		messageText.Text = text
-		Ui.setIcon(messageIcon, icon)
+		Ui.setIcon(messageIcon, if icon == "Clock" or icon == "Vip" or icon == "Shop" then icon .. "Art" else icon)
 		message.BackgroundTransparency = if kind == "idle" then 1 else 0
 		messageBorder.Enabled = kind ~= "idle"
 		message.BackgroundColor3 = if kind == "error"

@@ -5,6 +5,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -156,10 +157,10 @@ Ui.Images = {
 	Clock = 125899334483523, -- clock
 	Journal = 136273357432131, -- journal
 	-- tools: the same pictures are the Tool.TextureId of ServerStorage.SnowTools (set in the place)
-	ToolHand = 85622768936366, -- tool_hand
-	ToolShovel = 113066390364847, -- tool_shovel
-	ToolSnowPusher = 127940828598038, -- tool_snow_pusher
-	ToolSnowblower = 137875515445373, -- tool_snowblower
+	ToolHand = 133350080758733, -- tool_hand
+	ToolShovel = 93930405189267, -- tool_shovel
+	ToolSnowPusher = 109010347686270, -- tool_snow_pusher
+	ToolSnowblower = 78468385581161, -- tool_snowblower
 	-- batch B
 	Close = 92528026371752, -- close
 	Check = 102665838410405, -- check
@@ -184,16 +185,6 @@ Ui.Images = {
 	CashM = 104227861145323, -- cash_m
 	CashL = 84685803721342, -- cash_l
 	Blizzard = 119403939666803, -- blizzard
-	-- batch D (finds)
-	Mitten = 76071270061526, -- mitten
-	Keys = 90986366489562, -- keys
-	Teddy = 87767022113638, -- teddy
-	Scarf = 128516955739312, -- scarf
-	Hat = 134668001588529, -- hat
-	Glasses = 130212617009032, -- glasses
-	AlarmClock = 136473064683504, -- alarm_clock
-	Trumpet = 104035019236525, -- trumpet
-	Snowman = 96390519370066, -- snowman
 } :: { [string]: number }
 local BUTTON_COLORS = {
 	green = { Ui.Color.green, Ui.Color.greenDark, Ui.Color.text },
@@ -467,6 +458,42 @@ do
 	sheets[name] = SOUVENIRS
 end
 
+-- tools.cjs uses separate square textures for native Backpack slots. Keepsakes use
+-- a single 4-column sheet, including the tiny in-world find labels.
+local keepsakes = "rbxassetid://88437711596508"
+for i, name in
+	{
+		"Mitten",
+		"Keys",
+		"Teddy",
+		"Scarf",
+		"Hat",
+		"Glasses",
+		"AlarmClock",
+		"Trumpet",
+		"Snowman",
+		"Melter",
+		"Snow",
+		"Invite",
+		"Clock",
+		"Map",
+		"Upgrade",
+		"Grip",
+		"Speed",
+		"Aim",
+		"Width",
+		"Gear",
+	}
+do
+	local rect = { ((i - 1) % 4) * 204 + 2, ((i - 1) // 4) * 204 + 2, 200, 200 }
+	prints[name .. "Art"] = rect
+	sheets[name .. "Art"] = keepsakes
+	if i <= 9 then
+		prints[name] = rect
+		sheets[name] = keepsakes
+	end
+end
+
 local function setPrint(image: ImageLabel, name: string)
 	local rect = prints[name]
 	image.Image = sheets[name] or POSTCARD
@@ -503,7 +530,7 @@ function Ui.setIcon(image: any, name: string)
 	local icons: { [string]: number } = Ui.Icons
 	local index = icons[name]
 	local art = string.match(name, "^(.+)Art$")
-	if art or name == "Robux" or (index and index >= 32 and index <= 40) then
+	if art or name == "Robux" or string.sub(name, 1, 4) == "Tool" then
 		local id = Ui.Images[art or name]
 		if id then
 			image.Image = "rbxassetid://" .. id
@@ -845,6 +872,7 @@ export type Toasts = {
 	show: (text: string, kind: ToastKind?, icon: string?, big: boolean?) -> (),
 	cash: (amount: number) -> (),
 	setCompact: (active: boolean) -> (),
+	setRestingPosition: (value: UDim2) -> (),
 }
 
 local TOAST_TIME = 2.2
@@ -856,7 +884,7 @@ local TOAST_STYLE: { [string]: { Color3 } } = {
 	error = { Ui.Color.red, Ui.Color.white },
 }
 
-function Ui.toasts(parent: Instance, position: UDim2?): Toasts
+function Ui.toasts(parent: ScreenGui, position: UDim2?): Toasts
 	local holder: Frame = Ui.new("Frame", {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -872,7 +900,27 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = holder,
 	})
-	Ui.autoScale(holder, 0.75, 1.2)
+	local holderScale = Ui.autoScale(holder, 0.75, 1.2)
+	-- Leave room for the icon and both margins, even during a rotation.
+	-- Only long messages wrap. A short cash sum stays on a small ticket.
+	local function fitMessage(label: TextLabel)
+		local limit = math.max(140, math.floor((parent.AbsoluteSize.X - 24) / holderScale.Scale) - 84)
+		local extent =
+			TextService:GetTextSize(label.Text, label.TextSize, Enum.Font.BuilderSansExtraBold, Vector2.new(4096, 256))
+		local width = math.ceil(extent.X) + 6
+		label.TextScaled = width > limit
+		label.Size = UDim2.fromOffset(math.min(width, limit), label.Size.Y.Offset)
+	end
+	local function fitMessages()
+		for _, child in holder:GetChildren() do
+			local message = child:FindFirstChild("Text")
+			if message and message:IsA("TextLabel") then
+				fitMessage(message)
+			end
+		end
+	end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitMessages)
+	holderScale:GetPropertyChangedSignal("Scale"):Connect(fitMessages)
 
 	local function make(
 		text: string,
@@ -916,13 +964,15 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 		local label = Ui.label({
 			Name = "Text",
 			Size = UDim2.fromOffset(0, height),
-			AutomaticSize = Enum.AutomaticSize.X,
+			TextWrapped = true,
 			Text = text,
 			TextSize = if big then 28 else 24,
 			TextColor3 = style[2],
 			LayoutOrder = 2,
 			Parent = frame,
 		})
+		Ui.new("UITextSizeConstraint", { MaxTextSize = label.TextSize, Parent = label })
+		fitMessage(label)
 		local scale: UIScale = Ui.new("UIScale", { Parent = frame })
 		Motion.pop(scale)
 		return frame, label, scale
@@ -974,6 +1024,7 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 		if cashFrame and cashFrame.Parent and cashLabel and cashScale then
 			cashSum += amount
 			cashLabel.Text = "+" .. Ui.number(cashSum)
+			fitMessage(cashLabel)
 			Motion.pop(cashScale)
 		else
 			cashSum = amount
@@ -989,12 +1040,29 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 
 	-- Keep a purchase response visible above the open journal without covering its page.
 	local restingPosition = holder.Position
+	local compact = false
+	local function positionStack()
+		local vp = parent.AbsoluteSize
+		local top = if vp.Y > vp.X * 1.2 then GuiService:GetGuiInset().Y else 0
+		holder.Position = if compact then UDim2.new(0.5, 0, 0, top + 6) else restingPosition
+	end
+	local function setRestingPosition(value: UDim2)
+		restingPosition = value
+		positionStack()
+	end
 	local function setCompact(active: boolean)
-		holder.Position = if active then UDim2.new(0.5, 0, 0, 6) else restingPosition
+		compact = active
+		positionStack()
 		limit = if active then 1 else TOAST_VISIBLE
 		pump()
 	end
-	return { holder = holder, show = show, cash = cash, setCompact = setCompact }
+	return {
+		holder = holder,
+		show = show,
+		cash = cash,
+		setCompact = setCompact,
+		setRestingPosition = setRestingPosition,
+	}
 end
 
 -- ============================================================
@@ -1003,7 +1071,7 @@ end
 -- The label is navy without an outline in both states. Modes: "column" (side bookmarks), "row", "narrow" (narrow)
 -- ============================================================
 export type TabItem = { Id: string, Text: string, Icon: string? }
-export type TabMode = "column" | "row" | "narrow"
+export type TabMode = "column" | "row" | "narrow" | "portrait"
 export type Tabs = {
 	frame: Frame,
 	buttons: { [string]: TextButton },
@@ -1014,7 +1082,8 @@ export type Tabs = {
 
 local TAB_SIZE = {
 	column = { w = 246, h = 64, wSel = 274, hSel = 64, gap = 12 },
-	row = { w = 214, h = 54, wSel = 214, hSel = 64, gap = 10 },
+	row = { w = 214, h = 60, wSel = 214, hSel = 64, gap = 10 },
+	portrait = { w = 64, h = 58, wSel = 64, hSel = 62, gap = 7 },
 	narrow = { w = 140, h = 62, wSel = 140, hSel = 64, gap = 7 },
 }
 
@@ -1028,6 +1097,7 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 	local function apply()
 		local size = TAB_SIZE[mode]
 		local column = mode == "column"
+		local portrait = mode == "portrait"
 		list.FillDirection = if column then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
 		list.VerticalAlignment = if column then Enum.VerticalAlignment.Top else Enum.VerticalAlignment.Bottom
 		list.HorizontalAlignment = if column then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Left
@@ -1045,12 +1115,15 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 			local icon = button:FindFirstChild("Icon") :: ImageLabel?
 			local label = button:FindFirstChild("Label") :: TextLabel?
 			if icon then
-				local side = if column then 48 elseif mode == "narrow" then 26 else 38
+				local side = if portrait then 43 elseif column then 48 elseif mode == "narrow" then 26 else 38
 				icon.Size = UDim2.fromOffset(side, side)
-				icon.AnchorPoint = Vector2.new(0, 0.5)
-				icon.Position = UDim2.new(0, if column then 15 elseif mode == "narrow" then 7 else 13, 0.5, 0)
+				icon.AnchorPoint = Vector2.new(if portrait then 0.5 else 0, 0.5)
+				icon.Position = if portrait
+					then UDim2.fromScale(0.5, 0.5)
+					else UDim2.new(0, if column then 15 elseif mode == "narrow" then 7 else 13, 0.5, 0)
 			end
 			if label then
+				label.Visible = not portrait or not icon
 				local narrow = mode == "narrow"
 				local pad = if not icon then 14 elseif column then 71 elseif narrow then 36 else 58
 				label.Position = UDim2.fromOffset(pad, 0)
@@ -1204,7 +1277,7 @@ function Ui.preloadIcons()
 	})
 	iconCache = gui
 	Ui.icon("Snow", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
-	for _, name in { "Ticket", "GiftArt", "Seal" } do
+	for _, name in { "Ticket", "GiftArt", "Seal", "SnowArt" } do
 		Ui.art(name, { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
 	end
 	for name, id in Ui.Images do
@@ -1232,12 +1305,13 @@ end
 -- Plain = true: no panel and header, the caller draws its own frame inside root (the journal clipboard).
 -- In Studio the workspace attribute DebugWindowLayout = "compact" or "narrow" forces a phone layout on a big screen.
 -- ============================================================
-export type WindowLayout = "normal" | "compact" | "narrow"
+export type WindowLayout = "normal" | "compact" | "narrow" | "portrait"
 export type WindowProps = {
 	Name: string,
 	Size: Vector2,
 	Compact: Vector2?,
 	Narrow: Vector2?,
+	Portrait: Vector2?,
 	Title: string?,
 	Icon: string?,
 	Plain: boolean?,
@@ -1264,12 +1338,17 @@ local WINDOW_SCALE_MAX = 1.2
 local WINDOW_MARGIN = 24
 local WINDOW_DIM = 0.4
 local openWindow: Window? = nil
+local windowChanged = Instance.new("BindableEvent")
+Ui.windowChanged = windowChanged.Event
+function Ui.hasOpenWindow(): boolean
+	return openWindow ~= nil
+end
 
 -- The advent cabinet projects slightly above the backboard. Reserve that space
 -- when fitting the window and keep the title attached to the sign at any width.
 function Ui.headerHeight(root: Frame, height: number)
 	local header = root:FindFirstChild("Header") :: Frame
-	if not header then
+	if not header or not root:FindFirstChild("Body") then
 		return
 	end
 	local body = root:FindFirstChild("Body") :: Frame
@@ -1278,21 +1357,32 @@ function Ui.headerHeight(root: Frame, height: number)
 	body.Position = UDim2.fromOffset(0, height)
 	body.Size = UDim2.new(1, 0, 1, -height)
 	close.Position = UDim2.new(1, -36, 0, height / 2)
+	local portrait = root.Size.X.Offset <= 500 and root.Size.X.Offset < root.Size.Y.Offset
 	local icon = header:FindFirstChild("HeaderIcon") :: ImageLabel?
 	if icon then
-		local side = math.min(62, height - 14)
+		local side = math.min(if portrait then 44 else 62, height - 14)
 		icon.AnchorPoint = Vector2.new(0, 0.5)
-		icon.Position = UDim2.new(0, 16, 0.5, 0)
+		icon.Position = UDim2.new(0, if portrait then 12 else 16, 0.5, 0)
 		icon.Size = UDim2.fromOffset(side, side)
 	end
 	local roof = header:FindFirstChild("Roof") :: ImageLabel?
 	if roof then
-		local h = height + 42
+		local h = height + (if portrait then 14 else 42)
 		local title = header:FindFirstChild("Title") :: TextLabel
-		roof.Size = UDim2.new(1, 34, 0, h)
+		roof.Size = UDim2.new(1, if portrait then 24 else 34, 0, h)
 		title.Size = UDim2.new(0.52, 0, 0, math.round(h * 0.35))
 		title.Position = UDim2.new(0.5, 0, 1, -math.round(h * 0.32))
 		close.Position = UDim2.new(1, -36, 0, height - math.round(h * 0.32))
+	else
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local valley = header:FindFirstChild("Valley") :: ImageLabel
+		local left = if not icon then 22 elseif portrait then 68 else 88
+		title.Position = UDim2.fromOffset(left, 0)
+		title.Size = if portrait then UDim2.new(1, -left - 78, 1, 0) else UDim2.new(0.56, -left, 1, 0)
+		if portrait then
+			valley.Size = UDim2.fromScale(0.44, 1)
+		end
+		valley.ImageTransparency = if portrait then 0.62 else 0
 	end
 end
 
@@ -1491,28 +1581,53 @@ function Ui.window(p: WindowProps): Window
 		local topBar = if p.Plain then GuiService:GetGuiInset().Y else 0
 		-- Studio only: the workspace attribute DebugWindowLayout ("compact" or "narrow") forces that layout
 		local forced = if RunService:IsStudio() then workspace:GetAttribute("DebugWindowLayout") else nil
-		for i, layout in layouts do
-			local inset = if layout.name == "normal" then 0 else topBar
-			local verticalMargin = if inset > 0 then 10 else WINDOW_MARGIN
-			local share = math.min(
-				(vp.X - WINDOW_MARGIN) / (layout.size.X + (if cabinet then 34 else 0)),
-				(vp.Y - inset - verticalMargin) / (layout.size.Y + (if cabinet then 42 else 0))
+		local upright = p.Portrait
+		if upright and (forced == "portrait" or (not forced and vp.Y > vp.X * 1.2)) then
+			local inset = GuiService:GetGuiInset().Y
+			chosen = { name = "portrait", size = upright }
+			chosenFit = math.min(
+				(vp.X - 16) / (upright.X + (if cabinet then 24 else 0)),
+				(vp.Y - inset - 16) / (upright.Y + (if cabinet then 14 else 0))
 			)
-			if forced == layout.name or (forced == nil and share >= WINDOW_SCALE_FLOOR) or i == #layouts then
-				chosen = layout
-				chosenFit = share
-				topOffset = inset / 2
-				break
+			topOffset = inset / 2
+		else
+			for i, layout in layouts do
+				local inset = if layout.name == "normal" then 0 else topBar
+				local verticalMargin = if inset > 0 then 10 else WINDOW_MARGIN
+				local share = math.min(
+					(vp.X - WINDOW_MARGIN) / (layout.size.X + (if cabinet then 34 else 0)),
+					(vp.Y - inset - verticalMargin) / (layout.size.Y + (if cabinet then 42 else 0))
+				)
+				if forced == layout.name or (forced == nil and share >= WINDOW_SCALE_FLOOR) or i == #layouts then
+					chosen = layout
+					chosenFit = share
+					topOffset = inset / 2
+					break
+				end
 			end
 		end
-		target = math.min(chosenFit, WINDOW_SCALE_MAX)
+		target = math.clamp(chosenFit, 0.1, WINDOW_SCALE_MAX)
 		scale.Scale = target
-		root.Position = UDim2.new(0.5, 0, 0.5, if cabinet then 21 * target else topOffset)
+		if cabinet then
+			topOffset += (if chosen.name == "portrait" then 7 else 21) * target
+		end
+		root.Position = UDim2.new(0.5, 0, 0.5, topOffset)
 		if chosen.name ~= current then
 			current = chosen.name
 			root.Size = UDim2.fromOffset(chosen.size.X, chosen.size.Y)
+			if not p.Plain and p.Portrait and not catalogue then
+				Ui.headerHeight(root, 68)
+			end
 			if p.OnLayout then
 				p.OnLayout(chosen.name)
+			end
+		end
+		if UserInputService.TouchEnabled then
+			local side = math.clamp(math.ceil(44 / math.max(0.1, target)), 48, 62)
+			closeButton.Size = UDim2.fromOffset(side, side)
+			local rounding = closeButton:FindFirstChildOfClass("UICorner")
+			if rounding then
+				rounding.CornerRadius = UDim.new(0.5, 0)
 			end
 		end
 	end
@@ -1522,6 +1637,12 @@ function Ui.window(p: WindowProps): Window
 			return
 		end
 		openWindow = nil
+		-- A tab can replace another modal in the same frame. Keep the HUD hidden through the swap.
+		task.defer(function()
+			if not openWindow then
+				windowChanged:Fire(false)
+			end
+		end)
 		animToken += 1
 		local token = animToken
 		ContextActionService:UnbindAction(closeAction)
@@ -1547,10 +1668,14 @@ function Ui.window(p: WindowProps): Window
 		if openWindow == window then
 			return
 		end
+		local switching = openWindow ~= nil
 		if openWindow then
 			openWindow.close()
 		end
 		openWindow = window
+		if not switching then
+			windowChanged:Fire(true)
+		end
 		animToken += 1
 		fit()
 		gui.Enabled = true
@@ -1597,7 +1722,7 @@ function Ui.window(p: WindowProps): Window
 		end,
 	}
 	closeButton.Activated:Connect(close)
-	if p.Plain then
+	if p.Plain or p.Portrait then
 		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(function()
 			if gui.Enabled then
 				fit()

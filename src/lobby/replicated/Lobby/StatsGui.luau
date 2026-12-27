@@ -56,16 +56,25 @@ end
 local function reveal(card: Card)
 	local scroll = row
 	local currentWindow = window
-	if not scroll or not currentWindow or currentWindow.layout() ~= "narrow" then
+	if not scroll or not currentWindow or currentWindow.layout() == "normal" then
 		return
 	end
 	local scale = currentWindow.root:FindFirstChildOfClass("UIScale") :: UIScale
 	-- CanvasPosition and AbsolutePosition use screen pixels, including the window's UIScale.
-	local left = card.frame.AbsolutePosition.X - scroll.AbsolutePosition.X + scroll.CanvasPosition.X
-	local width = scroll.AbsoluteSize.X
-	local margin = 8 * scale.Scale
-	local target = math.clamp(scroll.CanvasPosition.X, left + card.frame.AbsoluteSize.X + margin - width, left - margin)
-	scroll.CanvasPosition = Vector2.new(math.max(0, target), 0)
+	local vertical = currentWindow.layout() == "portrait"
+	local function along(value: Vector2): number
+		return if vertical then value.Y else value.X
+	end
+	local current = along(scroll.CanvasPosition)
+	local first = along(card.frame.AbsolutePosition - scroll.AbsolutePosition) + current
+	local extent = along(card.frame.AbsoluteSize)
+	local viewport = along(scroll.AbsoluteWindowSize)
+	local margin = 4 * scale.Scale
+	if viewport <= extent + 2 * margin then
+		return
+	end
+	local target = math.max(0, math.clamp(current, first + extent + margin - viewport, first - margin))
+	scroll.CanvasPosition = if vertical then Vector2.new(0, target) else Vector2.new(target, 0)
 end
 local function showMessage(key: string, color: Color3, args: { [string]: any }?)
 	local label = message
@@ -357,6 +366,35 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 	end)
 	return card
 end
+-- The same interactive card folds into an illustrated horizontal entry.
+-- Keep the progression under the illustration and the action under its price details.
+local function portraitCard(card: Card)
+	local holder = card.icon.Parent :: Frame
+	card.frame.Size = UDim2.fromOffset(384, 184)
+	card.scene.Size = UDim2.fromOffset(116, 106)
+	holder.Position = UDim2.fromOffset(67, 62)
+	holder.Size = UDim2.fromOffset(102, 102)
+	card.seal.Position = UDim2.fromOffset(130, 4)
+	card.seal.Size = UDim2.fromOffset(34, 34)
+	card.title.Position = UDim2.fromOffset(134, 9)
+	card.title.Size = UDim2.fromOffset(238, 24)
+	card.desc.Position = UDim2.fromOffset(134, 34)
+	card.desc.Size = UDim2.fromOffset(238, 39)
+	card.desc.TextSize = 17
+	card.level.Position = UDim2.fromOffset(67, 122)
+	card.level.Size = UDim2.fromOffset(122, 24)
+	card.level.TextSize = 17
+	card.pipRow.Position = UDim2.fromOffset(67, 153)
+	card.pipRow.Size = UDim2.fromOffset(106, 9)
+	card.current.Position = UDim2.fromOffset(134, 72)
+	card.current.Size = UDim2.fromOffset(238, 19)
+	card.current.TextSize = 17
+	card.next.Position = UDim2.fromOffset(134, 92)
+	card.next.Size = UDim2.fromOffset(238, 20)
+	card.price.button.Position = UDim2.fromOffset(253, 173)
+	card.price.button.Size = UDim2.fromOffset(238, 56)
+end
+
 local function build()
 	local applyLayout: ((Ui.WindowLayout) -> ())? = nil
 	local currentWindow = Ui.window({
@@ -364,8 +402,9 @@ local function build()
 		Title = L("Stats.Title"),
 		Icon = "Upgrade",
 		Size = Vector2.new(1040, 612),
-		Compact = Vector2.new(1000, 468),
-		Narrow = Vector2.new(820, 448),
+		Compact = Vector2.new(882, 480),
+		Narrow = Vector2.new(812, 460),
+		Portrait = Vector2.new(432, 780),
 		OnLayout = function(mode)
 			if applyLayout then
 				applyLayout(mode)
@@ -386,9 +425,8 @@ local function build()
 		end,
 	})
 	window = currentWindow
-	currentWindow.closeButton.Position = UDim2.new(1, -36, 0, 34)
 	local body = currentWindow.body
-	hint = Ui.label({
+	local description = Ui.label({
 		Name = "Hint",
 		Position = UDim2.fromOffset(24, 8),
 		Size = UDim2.new(1, -224, 0, 40),
@@ -399,6 +437,7 @@ local function build()
 		TextColor3 = C.inkSoft,
 		Parent = body,
 	})
+	hint = description
 	local pill = Ui.currencyPill("Gem", {
 		Name = "Balance",
 		AnchorPoint = Vector2.new(1, 0),
@@ -411,11 +450,17 @@ local function build()
 		refresh()
 	end
 	player:GetAttributeChangedSignal("Crystals"):Connect(updateBalance)
-	pill.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	local function fitHint()
+		local portrait = currentWindow.layout() == "portrait"
 		local scale = currentWindow.root:FindFirstChildOfClass("UIScale") :: UIScale
-		local label = hint :: TextLabel
-		label.Size = UDim2.new(1, -64 - pill.frame.AbsoluteSize.X / scale.Scale, 0, 40)
-	end)
+		local balanceWidth = pill.frame.AbsoluteSize.X / scale.Scale
+		description.Size = UDim2.new(1, -(if portrait then 52 else 64) - balanceWidth, 0, if portrait then 58 else 40)
+		description.Position = if portrait then UDim2.fromOffset(18, 4) else UDim2.fromOffset(24, 8)
+		description.TextScaled = portrait
+		pill.frame.Position = if portrait then UDim2.new(1, -18, 0, 13) else UDim2.new(1, -24, 0, 8)
+	end
+	Ui.new("UITextSizeConstraint", { MinTextSize = 13, MaxTextSize = 18, Parent = description })
+	pill.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHint)
 	local scroll: ScrollingFrame = Ui.new("ScrollingFrame", {
 		Name = "Cards",
 		Position = UDim2.fromOffset(20, 56),
@@ -444,6 +489,41 @@ local function build()
 	for i, stat in Crystals.Stats do
 		table.insert(cards, makeCard(scroll, i, stat))
 	end
+	-- Arrows advance the sheet, never select or buy an upgrade. A gamepad
+	-- still follows the prices directly, revealing the focused card.
+	local function pageButton(direction: number): TextButton
+		local button = Ui.button({
+			Name = if direction < 0 then "Previous" else "Next",
+			Kind = "neutral",
+			Icon = if direction < 0 then "ArrowLeft" else "ArrowRight",
+			IconSize = 30,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(58, 68),
+			Parent = body,
+		})
+		button.Selectable = false
+		button.Activated:Connect(function()
+			if not cards[2] or not button.Visible then
+				return
+			end
+			local step = cards[2].frame.AbsolutePosition.X - cards[1].frame.AbsolutePosition.X
+			if step > 0 then
+				local x = (math.round(scroll.CanvasPosition.X / step) + direction) * step
+				local last = math.max(0, scroll.AbsoluteCanvasSize.X - scroll.AbsoluteWindowSize.X)
+				scroll.CanvasPosition = Vector2.new(math.clamp(x, 0, last), 0)
+			end
+		end)
+		return button
+	end
+	local previous, nextPage = pageButton(-1), pageButton(1)
+	local function pageEnds()
+		Ui.setKind(previous, if scroll.CanvasPosition.X <= 1 then "disabled" else "neutral")
+		local remaining = scroll.AbsoluteCanvasSize.X - scroll.AbsoluteWindowSize.X - scroll.CanvasPosition.X
+		Ui.setKind(nextPage, if remaining <= 1 then "disabled" else "neutral")
+	end
+	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(pageEnds)
+	scroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(pageEnds)
+	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(pageEnds)
 	local footer = Ui.label({
 		Name = "Message",
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -458,36 +538,80 @@ local function build()
 	local function fitLayout(mode: Ui.WindowLayout)
 		local normal = mode == "normal"
 		local narrow = mode == "narrow"
-		local height = if normal then 404 elseif narrow then 290 else 310
+		local portrait = mode == "portrait"
+		local height = if normal then 404 elseif narrow then 298 else 318
+		local cardWidth = if normal then 188 elseif narrow then 206 else 228
+		local side = if normal then 20 elseif narrow then 81 else 83
+		local header = currentWindow.root:FindFirstChild("Header") :: Frame
+		local title = header:FindFirstChild("Title") :: TextLabel
+		local emblem = header:FindFirstChild("HeaderIcon") :: ImageLabel
+		local valley = header:FindFirstChild("Valley") :: ImageLabel
 		Ui.headerHeight(currentWindow.root, if normal then 94 else 68)
-		scroll.Position = UDim2.fromOffset(20, if normal then 58 else 48)
-		scroll.Size = UDim2.new(1, -40, 0, height + 12)
-		list.HorizontalAlignment = if narrow then Enum.HorizontalAlignment.Left else Enum.HorizontalAlignment.Center
-		scroll.ScrollingEnabled = narrow
-		scroll.ScrollBarThickness = if narrow then 6 else 0
-		if not narrow then
-			scroll.CanvasPosition = Vector2.zero
+		if not portrait then
+			emblem.Position = UDim2.new(0, if normal then 16 else 182, 0.5, 0)
+			title.Position = UDim2.fromOffset(if normal then 88 else 244, 0)
+			title.Size = UDim2.new(if normal then 0.56 else 0.72, if normal then -88 else -244, 1, 0)
+			valley.Size = UDim2.fromScale(if normal then 0.44 else 0.28, 1)
 		end
-		footer.Position = UDim2.new(0, 24, 1, if normal then -35 else -26)
-		for _, card in cards do
-			card.frame.Size = UDim2.fromOffset(if normal then 188 else 180, height)
+		fitHint()
+		description.TextSize = if normal then 16 else 18
+		scroll.Position = if portrait
+			then UDim2.fromOffset(14, 66)
+			else UDim2.fromOffset(side, if normal then 58 else 50)
+		scroll.Size = if portrait then UDim2.new(1, -28, 1, -120) else UDim2.new(1, -2 * side, 0, height + 12)
+		scroll.ScrollingDirection = if portrait then Enum.ScrollingDirection.Y else Enum.ScrollingDirection.X
+		scroll.AutomaticCanvasSize = if portrait then Enum.AutomaticSize.Y else Enum.AutomaticSize.X
+		list.FillDirection = if portrait then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = if normal or portrait
+			then Enum.HorizontalAlignment.Center
+			else Enum.HorizontalAlignment.Left
+		scroll.ScrollingEnabled = not normal
+		scroll.ScrollBarThickness = if normal then 0 else 5
+		scroll.CanvasPosition = Vector2.zero
+		previous.Visible, nextPage.Visible = not normal and not portrait, not normal and not portrait
+		previous.Position = UDim2.new(0, side / 2, 0.45, 0)
+		nextPage.Position = UDim2.new(1, -side / 2, 0.45, 0)
+		footer.Position = UDim2.new(0, 24, 1, if portrait then -50 elseif normal then -35 else -28)
+		footer.Size = UDim2.new(1, -48, 0, if portrait then 44 else 24)
+		footer.TextWrapped = portrait
+		footer.TextSize = if normal then 16 else 18
+		for i, card in cards do
+			if cards[i - 1] then
+				card.price.button.NextSelectionLeft = cards[i - 1].price.button
+			end
+			if cards[i + 1] then
+				card.price.button.NextSelectionRight = cards[i + 1].price.button
+			end
+			if portrait then
+				portraitCard(card)
+				continue
+			end
+			card.frame.Size = UDim2.fromOffset(cardWidth, height)
 			local holder = card.icon.Parent :: Frame
-			local iconSize = if normal then 136 elseif narrow then 72 else 88
+			local iconSize = if normal then 136 elseif narrow then 66 else 86
 			card.scene.Size = UDim2.new(1, -18, 0, iconSize)
-			card.seal.Size = if normal then UDim2.fromOffset(42, 42) else UDim2.fromOffset(32, 32)
+			card.seal.Position = UDim2.new(1, -5, 0, 4)
+			card.seal.Size = if normal then UDim2.fromOffset(42, 42) else UDim2.fromOffset(34, 34)
 			holder.Size = UDim2.fromOffset(iconSize, iconSize)
 			holder.Position = UDim2.new(0.5, 0, 0, iconSize / 2 + 10)
 			card.title.Position = UDim2.fromOffset(10, iconSize + 12)
 			card.title.Size = UDim2.new(1, -20, 0, 24)
 			card.desc.Position = UDim2.fromOffset(12, iconSize + 37)
-			local bottom = if normal then 220 else height - 143
+			card.desc.TextSize = if normal then 16 else 17
+			card.desc.Size = UDim2.new(1, -24, 0, 40)
+			local bottom = if normal then 220 else height - 153
+			card.level.TextSize = if normal then 16 else 18
+			card.level.Size = UDim2.new(1, -24, 0, 22)
+			card.pipRow.Size = UDim2.new(1, -40, 0, 8)
 			card.level.Position = UDim2.new(0.5, 0, 0, bottom)
 			card.pipRow.Position = UDim2.new(0.5, 0, 0, bottom + (if normal then 29 else 23))
-			card.current.Position = UDim2.fromOffset(12, bottom + (if normal then 48 else 35))
-			card.current.Size = UDim2.new(1, -24, 0, if normal then 22 else 19)
-			card.next.Position = UDim2.fromOffset(12, bottom + (if normal then 71 else 55))
-			card.next.Size = UDim2.new(1, -24, 0, if normal then 25 else 21)
-			card.price.button.Size = UDim2.new(1, -26, 0, if normal then 62 else 49)
+			card.current.Position = UDim2.fromOffset(12, bottom + (if normal then 48 else 34))
+			card.current.TextSize = if normal then 16 else 17
+			card.current.Size = UDim2.new(1, -24, 0, if normal then 22 else 20)
+			card.next.Position = UDim2.fromOffset(12, bottom + (if normal then 71 else 54))
+			card.next.Size = UDim2.new(1, -24, 0, if normal then 25 else 22)
+			card.price.button.Position = UDim2.new(0.5, 0, 1, -12)
+			card.price.button.Size = UDim2.new(1, -26, 0, if normal then 62 else 60)
 		end
 		task.defer(function()
 			for _, card in cards do

@@ -26,7 +26,14 @@ function Toasts.get(): Ui.Toasts
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	-- under the centre HUD group (backpack bar and chips end at about 116 design px)
-	local made = Ui.toasts(gui, UDim2.new(0.5, 0, 0, 142))
+	local made = Ui.toasts(gui)
+	local function place()
+		local vp = gui.AbsoluteSize
+		local y = if vp.Y > vp.X * 1.2 then math.max(260, math.round(vp.Y * 0.36)) else 142
+		made.setRestingPosition(UDim2.new(0.5, 0, 0, y))
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
 	stack = made
 	return made
 end

@@ -135,26 +135,67 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 end)
 
 -- Кнопка броска для сенсорных экранов: общий Ui, группа масштабируется по правилу масштаба (не меньше 0.75).
--- В Studio её можно показать атрибутом workspace DebugTouchButton = true (ставится до Play).
-if UserInputService.TouchEnabled or (RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true) then
-	local group = Ui.new("Frame", {
+do
+	local group: Frame = Ui.new("Frame", {
 		Name = "ThrowGroup",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -30, 1, -160),
+		Visible = false,
 		Size = UDim2.fromOffset(104, 104),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
+	local function showThrow()
+		local touch = UserInputService.TouchEnabled
+			or (RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true)
+		group.Visible = touch and not Ui.hasOpenWindow()
+	end
+	Ui.windowChanged:Connect(showThrow)
+	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(showThrow)
+	workspace:GetAttributeChangedSignal("DebugTouchButton"):Connect(showThrow)
+	showThrow()
+	local function placeThrow()
+		-- On tall screens the ticket and the stamps occupy the bottom centre.
+		if camera.ViewportSize.Y > camera.ViewportSize.X * 1.2 then
+			local stampTop = 136 + 16 + (109 + 108) * Ui.screenScale(0.75, 1.04)
+			local clearance = stampTop + 52 * Ui.screenScale(0.75, 1.2) + 12
+			group.AnchorPoint = Vector2.new(1, 0.5)
+			group.Position = UDim2.new(1, -12, 1, -math.max(gui.AbsoluteSize.Y * 0.57, clearance))
+			return
+		end
+		group.AnchorPoint = Vector2.one
+		local bottom = if gui.AbsoluteSize.Y > 480 then 182 else 126
+		group.Position = UDim2.new(1, -26, 1, -bottom)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeThrow)
+	placeThrow()
 	Ui.autoScale(group, 0.75, 1.2)
 	local button = Ui.button({
 		Name = "Throw",
-		Kind = "secondary",
+		Color = "night",
 		Text = L("Lobby.Hud.Throw"),
 		TextSize = 20,
 		Radius = 52,
 		Size = UDim2.fromOffset(104, 104),
 		Parent = group,
 	})
+	Ui.new("Frame", {
+		Name = "Rim",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -9, 1, -9),
+		Position = UDim2.fromOffset(4, 4),
+		Parent = button,
+	}, { Ui.corner("full"), Ui.border(1, Ui.Color.goldLight) })
+	Ui.icon("SnowArt", {
+		Name = "Snow",
+		Position = UDim2.fromOffset(29, 10),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = button,
+	})
+	local label = button:FindFirstChild("Text") :: TextLabel
+	label.Position = UDim2.fromOffset(10, 56)
+	label.Size = UDim2.new(1, -20, 0, 26)
+	label.TextScaled = true
+	Ui.new("UITextSizeConstraint", { MaxTextSize = 20, Parent = label })
 	button.Activated:Connect(function()
 		local center = camera.ViewportSize / 2
 		throwAlong(camera:ViewportPointToRay(center.X, center.Y))

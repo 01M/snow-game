@@ -36,27 +36,36 @@ local dockHolder = Ui.new("Frame", {
 	Parent = dockGui,
 })
 Ui.autoScale(dockHolder, 0.75, 1.2)
+local function fitDock()
+	local viewport = dockGui.AbsoluteSize
+	local raised = UserInputService.TouchEnabled and (viewport.X < 560 or viewport.Y > viewport.X * 1.2)
+	dockHolder.Position = UDim2.new(0.5, 0, 1, if raised then -136 else -28)
+end
+dockGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitDock)
+UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(fitDock)
+fitDock()
 local dock = Ui.button({
 	Name = "OpenParty",
 	Color = "night",
-	Icon = "Invite",
-	IconSize = 26,
+	Icon = "MittensArt",
+	IconSize = 42,
 	Text = "",
-	TextSize = 18,
+	TextSize = 20,
 	Size = UDim2.fromScale(1, 1),
 	Parent = dockHolder,
 })
-dock.Icon.ImageColor3 = C.gold
 local function updateDock()
-	dockGui.Enabled = myState ~= nil and not window.isOpen()
+	dockGui.Enabled = myState ~= nil and not Ui.hasOpenWindow()
 end
+Ui.windowChanged:Connect(updateDock)
 window = Ui.window({
 	Name = "LobbyMenu",
 	Title = L("Lobby.Menu.Party", { count = 0, max = Maps.MaxPlayers }),
 	Icon = "Invite",
 	Size = Vector2.new(902, 566),
 	Compact = Vector2.new(860, 432),
-	Narrow = Vector2.new(760, 500),
+	Narrow = Vector2.new(788, 446),
+	Portrait = Vector2.new(432, 780),
 	OnLayout = function(mode)
 		if applyLayout then
 			applyLayout(mode)
@@ -69,10 +78,14 @@ window = Ui.window({
 		updateDock()
 	end,
 	OnClose = function()
-		updateDock()
-		if dockGui.Enabled and UserInputService.GamepadEnabled then
-			GuiService.SelectedObject = dock
-		end
+		-- A proximity prompt can replace the manifest with another window
+		-- in this same frame. Never steal that window's controller focus.
+		task.defer(function()
+			updateDock()
+			if dockGui.Enabled and UserInputService.GamepadEnabled then
+				GuiService.SelectedObject = dock
+			end
+		end)
 	end,
 })
 window.closeButton.Position = UDim2.new(1, -36, 0, 34)
@@ -493,7 +506,7 @@ end
 local function membersLayout(mode)
 	local normal = mode == "normal"
 	local compact = mode == "compact"
-	local h = if normal then 48 elseif compact then 60 else 72
+	local h = if normal then 48 elseif compact then 60 else 64
 	local width = if normal then membersPane.Size.X.Offset else (membersPane.Size.X.Offset - 10) / 2
 	for i, slot in slots do
 		slot.frame.Size = UDim2.fromOffset(width, h)
@@ -503,15 +516,18 @@ local function membersLayout(mode)
 		local avatarSize = if slot.userId then (if normal then 36 else 28) else 20
 		slot.fallback.Size = UDim2.fromOffset(avatarSize, avatarSize)
 		slot.portrait.Size = slot.fallback.Size
-		slot.fallback.Position = UDim2.fromOffset(42, (h - avatarSize) / 2)
+		slot.seat.Size = UDim2.new(0, if normal then 35 else 29, 1, 0)
+		slot.seat.TextSize = if normal then 19 else 17
+		local portraitX = if normal then 42 else 34
+		slot.fallback.Position = UDim2.fromOffset(portraitX, (h - avatarSize) / 2)
 		slot.portrait.Position = slot.fallback.Position
-		local first = avatarSize + 48
+		local first = portraitX + avatarSize + (if normal then 6 else 3)
 		slot.name.Position = UDim2.fromOffset(first, h / 2 - (if slot.userId then 22 else 12))
 		slot.name.Size = UDim2.new(1, -first - 5, 0, 24)
-		slot.name.TextSize = if normal then 18 else 16
+		slot.name.TextSize = if normal then 18 else 17
 		slot.role.Position = UDim2.fromOffset(first, h / 2 + 1)
 		slot.role.Size = UDim2.new(1, -first - 5, 0, 20)
-		slot.role.TextSize = if normal then 16 else 14
+		slot.role.TextSize = 16
 	end
 end
 refresh = function()
@@ -663,78 +679,99 @@ end
 applyLayout = function(mode)
 	local normal = mode == "normal"
 	local compact = mode == "compact"
-	local w = if normal then 902 elseif compact then 860 else 760
-	local pad = if compact then 16 else 20
-	local partyWidth = if normal then 396 elseif compact then 380 else 340
-	local gap = if compact then 16 else 20
-	local settingsWidth = w - 2 * pad - partyWidth - gap
-	local top = if compact then 8 else 14
+	local portrait = mode == "portrait"
+	local w = if portrait then 432 elseif normal then 902 elseif compact then 860 else 788
+	local pad = if normal then 20 else 16
+	local partyWidth = if portrait then w - 2 * pad elseif normal then 396 elseif compact then 380 else 344
+	local gap = if normal then 20 else 16
+	local settingsWidth = if portrait then partyWidth else w - 2 * pad - partyWidth - gap
+	local top = if normal then 14 else 6
 	Ui.headerHeight(window.root, if normal then 94 else 68)
-	header.Title.Size = UDim2.new(0.56, -76, 1, 0)
+	-- Keep the crew count to the right of the Roblox controls on phones.
+	if not portrait then
+		header.HeaderIcon.Position = UDim2.new(0, if normal then 16 else 216, 0.5, 0)
+		header.Title.Position = UDim2.fromOffset(if normal then 88 else 282, 0)
+		header.Title.Size = UDim2.new(0.63, if normal then -88 else -282, 1, 0)
+		header.Valley.Size = UDim2.fromScale(if normal then 0.44 else 0.37, 1)
+	end
 	roster.Position = UDim2.fromOffset(pad, top)
-	roster.Size = UDim2.fromOffset(partyWidth, if normal then 338 elseif compact then 250 else 286)
+	roster.Size = UDim2.fromOffset(partyWidth, if normal then 338 elseif compact then 248 else 256)
 	partyHeading.Size = UDim2.fromOffset(partyWidth, 24)
 	settingsHeading.Size = UDim2.fromOffset(settingsWidth, 24)
-	partyHeading.TextSize = if normal then 18 else 16
-	settingsHeading.TextSize = partyHeading.TextSize
-	local heading = if compact then 28 else 34
-	local seatsHeight = if normal then 210 elseif compact then 128 else 152
-	local yInvite = heading + seatsHeight + (if normal then 10 else 12)
+	partyHeading.TextSize = 18
+	settingsHeading.TextSize = 18
+	local heading = if normal then 34 else 26
+	local seatsHeight = if normal then 210 elseif compact then 128 else 136
+	local yInvite = heading + seatsHeight + 10
 	membersPane.Position = UDim2.fromOffset(0, heading)
 	membersPane.Size = UDim2.fromOffset(partyWidth, seatsHeight)
 	invite.Position = UDim2.fromOffset(0, yInvite)
-	invite.Size = UDim2.fromOffset(partyWidth, if compact then 48 else 56)
-	inviteHint.Position = UDim2.fromOffset(0, yInvite + invite.Size.Y.Offset + 4)
+	invite.Size = UDim2.fromOffset(partyWidth, 56)
+	inviteHint.Position = UDim2.fromOffset(0, yInvite + 59)
 	inviteHint.Size = UDim2.fromOffset(partyWidth, 24)
-	inviteHint.TextSize = 16
-	match.Position = UDim2.fromOffset(pad + partyWidth + gap, top)
-	match.Size = UDim2.fromOffset(settingsWidth, roster.Size.Y.Offset)
+	inviteHint.TextSize = 17
+	-- The two halves of the manifest stack on a portrait phone.
+	match.Position = if portrait then UDim2.fromOffset(pad, 276) else UDim2.fromOffset(pad + partyWidth + gap, top)
+	match.Size = UDim2.fromOffset(settingsWidth, if portrait then 266 else roster.Size.Y.Offset)
 	settingsCard.Position = UDim2.fromOffset(0, heading)
-	settingsCard.Size = UDim2.fromOffset(settingsWidth, roster.Size.Y.Offset - heading)
-	local mapHeight = if normal then 114 elseif compact then 54 else 70
+	settingsCard.Size = UDim2.fromOffset(settingsWidth, match.Size.Y.Offset - heading)
+	local mapHeight = if portrait then 68 elseif normal then 114 elseif compact then 50 else 58
 	mapControl.Position = UDim2.fromOffset(12, 8)
 	mapControl.Size = UDim2.fromOffset(settingsWidth - 24, mapHeight)
-	local photoWidth = if normal then 180 elseif compact then 106 else 100
+	local photoWidth = if portrait then 128 elseif normal then 180 else 108
 	panorama.Size = UDim2.fromOffset(photoWidth, mapHeight)
 	mapLabel.Position = UDim2.new(0, photoWidth + 16, 0.5, -23)
 	mapName.Position = UDim2.new(0, photoWidth + 16, 0.5, -3)
 	mapName.Size = UDim2.new(1, -photoWidth - 54, 0, if normal then 36 else 28)
 	mapLabel.Size = UDim2.new(1, -photoWidth - 54, 0, 20)
+	mapLabel.TextSize = 17
 	mapName.TextSize = if normal then 29 else 22
-	mapDivider.Position = UDim2.fromOffset(12, mapHeight + 15)
+	mapDivider.Position = UDim2.fromOffset(12, mapHeight + 14)
 	mapDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
-	local yCapacity = if normal then 138 elseif compact then 78 else 94
+	local yCapacity = mapHeight + (if normal then 24 else 20)
+	local step = if normal then 48 else 56
+	local stepWidth = step * 2 + 56
 	capacity.Position = UDim2.fromOffset(12, yCapacity)
-	capacity.Size = UDim2.fromOffset(settingsWidth - 24, 48)
-	stepper.Size = UDim2.fromOffset(160, 48)
-	minus.Size = UDim2.fromOffset(48, 48)
-	countBox.Position = UDim2.fromOffset(56, 0)
-	countBox.Size = UDim2.fromOffset(48, 48)
-	plus.Position = UDim2.fromOffset(112, 0)
-	plus.Size = UDim2.fromOffset(48, 48)
-	capacityLabel.Size = UDim2.new(1, -172, 1, 0)
+	capacity.Size = UDim2.fromOffset(settingsWidth - 24, step)
+	stepper.Size = UDim2.fromOffset(stepWidth, step)
+	minus.Size = UDim2.fromOffset(step, step)
+	countBox.Position = UDim2.fromOffset(step, 0)
+	countBox.Size = UDim2.fromOffset(56, step)
+	plus.Position = UDim2.fromOffset(step + 56, 0)
+	plus.Size = UDim2.fromOffset(step, step)
+	capacityLabel.Size = UDim2.new(1, -stepWidth - 8, 1, 0)
 	capacityLabel.TextSize = 20
-	capacityDivider.Position = UDim2.fromOffset(12, yCapacity + (if compact then 56 else 60))
+	capacityDivider.Position = UDim2.fromOffset(12, yCapacity + step + (if normal then 12 else 6))
 	capacityDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
-	access.Position = UDim2.fromOffset(12, yCapacity + (if compact then 66 else 70))
-	access.Size = UDim2.fromOffset(settingsWidth - 24, if normal then 88 else 78)
-	friends.Size = UDim2.new(1, 0, 0, if normal then 54 else 48)
-	privacy.Position = UDim2.fromOffset(0, friends.Size.Y.Offset + 6)
-	privacy.Size = UDim2.new(1, 0, 0, if compact then 24 else 26)
-	privacy.TextSize = 16
-	local footerY = if normal then 378 elseif compact then 274 else 320
-	actionDivider.Position = UDim2.fromOffset(pad, footerY - 12)
+	access.Position = UDim2.fromOffset(12, yCapacity + step + (if normal then 22 else 12))
+	access.Size = UDim2.fromOffset(settingsWidth - 24, if normal then 88 else 80)
+	friends.Size = UDim2.new(1, 0, 0, if normal then 54 else 56)
+	privacy.Position = UDim2.fromOffset(0, friends.Size.Y.Offset + (if normal then 6 else 2))
+	privacy.Size = UDim2.new(1, 0, 0, if normal then 26 else 24)
+	privacy.TextSize = if normal then 16 else 17
+	local footerY = if portrait then 598 elseif normal then 378 elseif compact then 268 else 276
+	actionDivider.Position = UDim2.fromOffset(pad, footerY - (if portrait then 44 elseif normal then 12 else 8))
 	actionDivider.Size = UDim2.fromOffset(w - 2 * pad, 2)
-	leave.Position = UDim2.fromOffset(pad, footerY)
-	leave.Size = UDim2.fromOffset(128, if compact then 52 else 60)
-	timer.Position = UDim2.fromOffset(pad + 142, footerY + (leave.Size.Y.Offset - 40) / 2)
-	timer.Size = UDim2.fromOffset(if normal then 260 else 236, 40)
-	timerText.TextSize = if normal then 19 else 17
-	start.Position = UDim2.new(1, -pad, 0, footerY)
-	start.Size = UDim2.fromOffset(w - 2 * pad - timer.Size.X.Offset - 154, leave.Size.Y.Offset)
-	footnote.Position = UDim2.fromOffset(pad, footerY + leave.Size.Y.Offset + (if normal then 6 else 8))
-	footnote.Size = UDim2.fromOffset(w - 2 * pad, if compact then 22 else 24)
-	footnote.TextSize = 16
+	-- The detachable stub sits between the thumbstick and jump, even with
+	-- the narrow two-by-two manifest and a full translated countdown.
+	local inset = if normal or portrait then pad else 76
+	local timerWidth = if normal then 260 else 222
+	leave.Position = UDim2.fromOffset(inset, footerY)
+	leave.Size = UDim2.fromOffset(128, 60)
+	timer.Position = if portrait
+		then UDim2.fromOffset((w - timerWidth) / 2, footerY - 42)
+		else UDim2.fromOffset(inset + 138, footerY + 10)
+	timer.Size = UDim2.fromOffset(timerWidth, 40)
+	timerText.TextSize = if normal then 19 else 18
+	start.Position = UDim2.new(1, -inset, 0, footerY)
+	local actionWidth = if portrait
+		then w - 2 * inset - 140
+		else w - 2 * inset - timerWidth - (if normal then 154 else 148)
+	start.Size = UDim2.fromOffset(actionWidth, 60)
+	footnote.Position = UDim2.fromOffset(pad, footerY + 66)
+	footnote.Size = UDim2.fromOffset(w - 2 * pad, if portrait then 42 else 24)
+	footnote.TextWrapped = portrait
+	footnote.TextSize = if normal then 16 else 17
 	membersLayout(mode)
 end
 applyLayout(window.layout())

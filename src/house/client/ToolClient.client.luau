@@ -301,9 +301,7 @@ local function currentUse(): (boolean, Tool?)
 	return true, tool
 end
 
--- Кнопка «Убирать» для сенсорных экранов: круглая, с картинкой инструмента и подписью «ДЕРЖИ» / «ЖМИ».
--- Вид — общий Ui; группа масштабируется по правилу масштаба (не меньше 0.75: кнопка 110 → от 82 px на экране).
--- Стоит над кнопкой прыжка Roblox (та занимает до 140 px от низа экрана на планшете).
+-- Общая цель для рисунка и подписи. Под медальоном остаётся место для прыжка Roblox.
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 
@@ -311,64 +309,86 @@ local touchGui = Instance.new("ScreenGui")
 touchGui.Name = "ToolTouchGui"
 touchGui.ResetOnSpawn = false
 touchGui.Enabled = false
+touchGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+touchGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 touchGui.Parent = player:WaitForChild("PlayerGui")
 
 local useGroup = Ui.new("Frame", {
 	Name = "UseGroup",
 	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -40, 1, -150),
-	Size = UDim2.fromOffset(130, 150),
+	Position = UDim2.new(1, -24, 1, -128),
+	Size = UDim2.fromOffset(120, 128),
 	BackgroundTransparency = 1,
 	Parent = touchGui,
 })
-Ui.autoScale(useGroup, 0.75, 1.2)
+Ui.autoScale(useGroup, 0.75, 1.12)
+local function placeUseButton()
+	local h = touchGui.AbsoluteSize.Y
+	local jump = math.clamp(math.floor(h * 0.31), 105, 168)
+	useGroup.Position = UDim2.new(1, if h < 500 then -16 else -32, 1, -jump)
+end
+touchGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeUseButton)
+placeUseButton()
 
 local useButton = Ui.new("ImageButton", {
 	Name = "UseTool",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.new(0.5, 0, 0, 55),
-	Size = UDim2.fromOffset(110, 110),
-	BackgroundColor3 = Ui.Color.paper,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
 	AutoButtonColor = false,
-	ScaleType = Enum.ScaleType.Fit,
+	Image = "",
 	Parent = useGroup,
-}, {
-	Ui.corner("full"),
-	Ui.border(3, Ui.Color.wood),
-	Ui.new("UIPadding", {
-		PaddingTop = UDim.new(0, 12),
-		PaddingBottom = UDim.new(0, 12),
-		PaddingLeft = UDim.new(0, 12),
-		PaddingRight = UDim.new(0, 12),
-	}),
 })
 local useScale = Ui.new("UIScale", { Parent = useButton })
-
+local enamel = Ui.new("Frame", {
+	Name = "Enamel",
+	Position = UDim2.fromOffset(5, 2),
+	Size = UDim2.fromOffset(110, 110),
+	BackgroundColor3 = Ui.Color.night,
+	Parent = useButton,
+}, { Ui.corner("full"), Ui.border(2, Ui.Color.woodLight) })
+local picture = Ui.new("Frame", {
+	Name = "Tool",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(96, 96),
+	BackgroundColor3 = Ui.Color.goldLight,
+	Parent = enamel,
+}, {
+	Ui.corner("full"),
+	Ui.border(2, Ui.Color.goldDark),
+	Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Ui.Color.white, Color3.fromHex("F3E5DA")) }),
+})
+local illustration = Ui.new("ImageLabel", {
+	Name = "Illustration",
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(9, 4),
+	Size = UDim2.fromOffset(78, 78),
+	ScaleType = Enum.ScaleType.Fit,
+	Parent = picture,
+})
 local useLabel = Ui.label({
 	Name = "Label",
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, 0),
-	Size = UDim2.fromOffset(0, 32),
-	AutomaticSize = Enum.AutomaticSize.X,
+	Position = UDim2.fromScale(0.5, 1),
+	Size = UDim2.fromOffset(108, 34),
 	BackgroundTransparency = 0,
-	BackgroundColor3 = Ui.Color.nightRaised,
+	BackgroundColor3 = Ui.Color.night,
 	Text = "",
-	TextSize = 18,
+	TextSize = 20,
 	TextXAlignment = Enum.TextXAlignment.Center,
-	Parent = useGroup,
-}, {
-	Ui.corner(Ui.Radius.button),
-	Ui.border(Ui.Stroke.chip, Ui.Color.woodLight),
-	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
-})
-
+	Parent = useButton,
+}, { Ui.corner(Ui.Radius.tag), Ui.border(2, Ui.Color.woodLight) })
 local function refreshTouchButton()
 	local usable, tool = currentUse()
 	local touch = UserInputService.TouchEnabled
 		or (RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true)
-	touchGui.Enabled = touch and usable
-	useButton.Image = tool and tool.TextureId or config.BareTool.Icon
-	-- click-инструмент без апгрейда «Удержание» — «ЖМИ», иначе «ДЕРЖИ»
+	touchGui.Enabled = touch
+		and usable
+		and not Ui.hasOpenWindow()
+		and workspace:GetAttribute("MatchState") ~= "finished"
+	illustration.Image = if tool and tool.TextureId ~= "" then tool.TextureId else config.BareTool.Icon
 	useLabel.Text = L(isClickMode(tool) and "Hud.Use.Tap" or "Hud.Use.Hold")
 end
 
@@ -380,11 +400,21 @@ local function releaseHeld()
 	if heldInput then
 		release(heldTool)
 	end
+	useLabel.BackgroundColor3 = Ui.Color.night
+	picture.BackgroundColor3 = Ui.Color.goldLight
 	Ui.Motion.press(useScale, false)
 	heldInput = nil
 	heldTool = nil
 end
 
+local function updateAvailability()
+	refreshTouchButton()
+	if not touchGui.Enabled and heldInput then
+		releaseHeld()
+	end
+end
+Ui.windowChanged:Connect(updateAvailability)
+workspace:GetAttributeChangedSignal("MatchState"):Connect(updateAvailability)
 useButton.InputBegan:Connect(function(input)
 	if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
 		return
@@ -393,6 +423,8 @@ useButton.InputBegan:Connect(function(input)
 	if usable and not heldInput then
 		heldInput = input
 		heldTool = tool
+		useLabel.BackgroundColor3 = Ui.Color.green
+		picture.BackgroundColor3 = Ui.Color.paper
 		Ui.Motion.press(useScale, true)
 		press(tool)
 	end

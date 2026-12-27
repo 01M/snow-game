@@ -368,8 +368,9 @@ local function build()
 		Title = L("Daily.Title"),
 		Icon = "Gift",
 		Size = Vector2.new(856, 578),
-		Compact = Vector2.new(764, 476),
-		Narrow = Vector2.new(736, 454),
+		Compact = Vector2.new(800, 480),
+		Narrow = Vector2.new(768, 460),
+		Portrait = Vector2.new(432, 780),
 		OnLayout = function(layout)
 			if applyLayout then
 				applyLayout(layout)
@@ -378,12 +379,11 @@ local function build()
 		OnOpen = refresh,
 	})
 	window = currentWindow
-	currentWindow.closeButton.Position = UDim2.new(1, -36, 0, 34)
 	local body = currentWindow.body
 	local hint = Ui.label({
 		Name = "Hint",
-		Position = UDim2.fromOffset(20, 8),
-		Size = UDim2.new(1, -220, 0, 40),
+		Position = UDim2.fromOffset(24, 6),
+		Size = UDim2.new(1, -220, 0, 44),
 		Text = L("Daily.Hint"),
 		FontFace = Ui.Font.medium,
 		TextSize = 16,
@@ -404,10 +404,16 @@ local function build()
 	end
 	player:GetAttributeChangedSignal("Crystals"):Connect(updateBalance)
 	updateBalance()
-	balance.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	local function fitHint()
+		local portrait = currentWindow.layout() == "portrait"
 		local scale = currentWindow.root:FindFirstChildOfClass("UIScale") :: UIScale
-		hint.Size = UDim2.new(1, -56 - balance.frame.AbsoluteSize.X / scale.Scale, 0, 40)
-	end)
+		local balanceWidth = balance.frame.AbsoluteSize.X / scale.Scale
+		hint.Size = UDim2.new(1, -(if portrait then 52 else 60) - balanceWidth, 0, if portrait then 64 else 44)
+		hint.TextScaled = portrait
+		balance.frame.Position = UDim2.new(1, -20, 0, if portrait then 18 else 8)
+	end
+	Ui.new("UITextSizeConstraint", { MinTextSize = 13, MaxTextSize = 18, Parent = hint })
+	balance.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHint)
 	local grid = Ui.new("Frame", { Name = "Days", BackgroundTransparency = 1, Parent = body })
 	local layout = Ui.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(169, 134),
@@ -430,22 +436,22 @@ local function build()
 	statusLabel = Ui.label({
 		Name = "Status",
 		Position = UDim2.fromOffset(30, 0),
-		Size = UDim2.new(1, -350, 0, 28),
+		Size = UDim2.new(1, -336, 0, 28),
 		Text = "",
-		TextSize = 18,
+		TextScaled = true,
 		TextColor3 = C.text,
 		Parent = footer,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 14, MaxTextSize = 19 }) })
 	timerLabel = Ui.label({
 		Name = "Timer",
 		FontFace = Ui.Font.medium,
-		Position = UDim2.fromOffset(0, 30),
-		Size = UDim2.new(1, -320, 0, 24),
+		Position = UDim2.fromOffset(30, 31),
+		Size = UDim2.new(1, -336, 0, 24),
 		Text = "",
-		TextSize = 16,
+		TextScaled = true,
 		TextColor3 = ivory,
 		Parent = footer,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 14, MaxTextSize = 18 }) })
 	local button = Ui.button({
 		Name = "Claim",
 		Kind = "primary",
@@ -462,14 +468,32 @@ local function build()
 	button.Activated:Connect(claim)
 	local function fitLayout(mode: Ui.WindowLayout)
 		local normal = mode == "normal"
+		local portrait = mode == "portrait"
 		Ui.headerHeight(currentWindow.root, if normal then 94 else 68)
-		local height = if normal then 154 elseif mode == "compact" then 131 else 120
-		grid.Position = UDim2.fromOffset(24, if normal then 68 else 54)
-		grid.Size = UDim2.new(1, -48, 0, height * 2 + 10)
-		layout.CellSize = UDim2.new(0.25, -9, 0, height)
-		footer.Position = UDim2.new(0, 24, 1, if normal then -82 else -72)
-		footer.Size = UDim2.new(1, -48, 0, if normal then 64 else 60)
-		button.Size = UDim2.fromOffset(292, if normal then 64 else 60)
+		fitHint()
+		hint.TextSize = if normal then 16 else 18
+		local height = if portrait then 114 elseif normal then 154 elseif mode == "compact" then 130 else 120
+		local rows = if portrait then 4 else 2
+		grid.Position = UDim2.fromOffset(24, if portrait then 76 elseif normal then 68 else 54)
+		grid.Size = UDim2.new(1, -48, 0, height * rows + 10 * (rows - 1))
+		layout.FillDirectionMaxCells = if portrait then 2 else 4
+		layout.CellSize = if portrait then UDim2.new(0.5, -6, 0, height) else UDim2.new(0.25, -9, 0, height)
+		for _, card in cards do
+			card.status.TextSize = if normal then 16 else 18
+			card.mark.Size = if normal then UDim2.fromOffset(16, 16) else UDim2.fromOffset(19, 19)
+		end
+		-- On the tall board the prize and the reset countdown have a full
+		-- row each above the claim action, including longer failure notices.
+		local inset = if normal or portrait then 24 else 48
+		footer.Position = UDim2.new(0, inset, 1, if portrait then -140 elseif normal then -82 else -78)
+		footer.Size = UDim2.new(1, -2 * inset, 0, if portrait then 124 else 64)
+		local status = statusLabel :: TextLabel
+		local timer = timerLabel :: TextLabel
+		status.Size = UDim2.new(1, if portrait then -30 else -336, 0, 28)
+		timer.Size = UDim2.new(1, if portrait then -30 else -336, 0, 24)
+		timer.Position = UDim2.fromOffset(30, if portrait then 26 else 31)
+		button.Position = if portrait then UDim2.new(0.5, 146, 0, 60) else UDim2.fromScale(1, 0)
+		button.Size = UDim2.fromOffset(292, 64)
 	end
 	applyLayout = fitLayout
 	fitLayout(currentWindow.layout())

@@ -126,6 +126,17 @@ local hud = new("ScreenGui", {
 	Parent = playerGui,
 }) :: ScreenGui
 
+-- Окна сменяют друг друга, а до показа итогов идёт короткая пауза.
+-- У HUD один источник видимости и для магазина, и для журнала, и для итогов.
+do
+	local function update()
+		hud.Enabled = not Ui.hasOpenWindow() and not hud:GetAttribute("ResultsOpen")
+	end
+	Ui.windowChanged:Connect(update)
+	hud:GetAttributeChangedSignal("ResultsOpen"):Connect(update)
+	update()
+end
+
 local function group(name: string, anchor: Vector2, position: UDim2, size: Vector2)
 	local frame = new("Frame", {
 		Name = name,
@@ -373,23 +384,23 @@ local function readout(name, icon, isTimer)
 		Parent = bag,
 	})
 	Ui.icon(icon, {
-		Position = UDim2.fromOffset(0, 2),
-		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.fromOffset(-2, -2),
+		Size = UDim2.fromOffset(28, 28),
 		ImageColor3 = C.white,
 		Parent = frame,
 	})
 	return Ui.label({
-		Position = UDim2.fromOffset(26, -4),
-		Size = UDim2.new(1, -26, 1, 8),
+		Position = UDim2.fromOffset(29, -4),
+		Size = UDim2.new(1, -29, 1, 8),
 		FontFace = if isTimer then Ui.Font.numbers else Ui.Font.medium,
 		Text = "",
 		TextScaled = true,
 		TextXAlignment = if isTimer then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left,
 		Parent = frame,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 12 }) })
+	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12 }) })
 end
 local zoneLabel = readout("Zone", "SnowArt", false)
-local timerLabel = readout("Timer", "Clock", true)
+local timerLabel = readout("Timer", "ClockArt", true)
 local barZone = mainZone -- зона, в которой стоит игрок; вне зон остаётся прежняя
 
 -- Всплывающее «+N», когда растёт Cash (продажа, награда): общая стопка SnowGame.Toasts, суммы подряд складываются
@@ -438,7 +449,7 @@ end
 
 -- В широкой раскладке кошелёк и действия идут в одну строку. На узком экране
 -- переносим кнопки под баланс, даже если сумма выросла посреди матча.
-local rightGroup = group("TopRight", Vector2.new(1, 0), UDim2.new(1, -16, 0, 12), Vector2.new(128, 60))
+local rightGroup = group("TopRight", Vector2.new(1, 0), UDim2.new(1, -16, 0, 12), Vector2.new(140, 66))
 local cashPill = Ui.currencyPill("Cash", {
 	Name = "Cash",
 	AnchorPoint = Vector2.new(1, 0),
@@ -464,8 +475,8 @@ local function actionButton(name, icon, key, order)
 		Name = name,
 		Color = "night",
 		Icon = icon,
-		IconSize = 42,
-		Size = UDim2.fromOffset(60, 60),
+		IconSize = 46,
+		Size = UDim2.fromOffset(66, 66),
 		LayoutOrder = order,
 		Parent = buttonRow,
 	})
@@ -473,7 +484,7 @@ local function actionButton(name, icon, key, order)
 	symbol.ImageColor3 = C.white
 	local tag = Ui.label({
 		Name = "KeyTag",
-		Position = UDim2.fromOffset(0, 39),
+		Position = UDim2.fromOffset(0, 44),
 		Size = UDim2.new(1, 0, 0, 19),
 		Text = key,
 		TextSize = Ui.TextSize.caption,
@@ -483,6 +494,7 @@ local function actionButton(name, icon, key, order)
 	})
 	local function update()
 		tag.Visible = UserInputService.KeyboardEnabled
+		symbol.Size = if tag.Visible then UDim2.fromOffset(46, 46) else UDim2.fromOffset(56, 56)
 		symbol.Position = UDim2.new(0.5, 0, 0.5, if tag.Visible then -9 else 0)
 	end
 	update()
@@ -501,36 +513,57 @@ upgradeBadge.Position = UDim2.new(1, -8, 0, 8)
 upgradeBadge.BackgroundColor3 = Ui.Color.gold
 
 do
+	local rowLayout = buttonRow:FindFirstChildOfClass("UIListLayout")
 	local function layout()
 		local width = hud.AbsoluteSize.X
-		local available = (width - centerGroup.AbsoluteSize.X) / 2
-		local stacked = available < rightGroup.AbsoluteSize.X + cashPill.frame.AbsoluteSize.X + 42
-		cashPill.frame.Position = UDim2.new(1, if stacked then 0 else -138, 0, if stacked then 0 else 6)
-		buttonRow.Position = UDim2.fromOffset(0, if stacked then 56 else 0)
-		-- В узкой раскладке оставляем системному меню верхний левый угол.
-		local top = if available < 178 then 64 else 12
-		centerGroup.Position = UDim2.new(0.5, 0, 0, top)
-		local bottom = top + centerGroup.AbsoluteSize.Y + 12
-		leftGroup.Position = UDim2.fromOffset(16, if available < leftGroup.AbsoluteSize.X + 24 then bottom else 74)
-		local rightWidth = math.max(rightGroup.AbsoluteSize.X, cashPill.frame.AbsoluteSize.X)
-		rightGroup.Position = UDim2.new(1, -16, 0, if available < rightWidth + 24 then bottom else 12)
+		local scale = Ui.screenScale(0.75, 1.2)
+		local pad = if width < 880 then 10 else 16
+		local top = if hud.AbsoluteSize.Y < 480 then 7 else 12
+		local cash = cashPill.frame.AbsoluteSize.X
+		local buttons = 140 * scale
+		local row = buttons + 10 * scale + cash
+		local left = 312 * scale + pad + 16 -- выступ рюкзака за край прибора
+		local right = math.max(buttons, cash) + pad + 8
+		-- На телефоне немного сужаем шкалу и сдвигаем её вправо,
+		-- чтобы лист заказа оставался прямо под меню Roblox.
+		local gaugeWidth = math.clamp(math.floor((width - left - right) / scale), 340, 396)
+		local spare = width - gaugeWidth * scale
+		local beside = spare >= left + right
+		local below = spare < 170 + right
+		local x = if below then spare / 2 else math.clamp(spare / 2, if beside then left else 170, spare - right)
+		local stacked = if below then width < 170 + row + pad else spare - x < row + pad + 8
+		local cashY = if below and width < 170 + cash + pad then 53 else top
+		local gaugeY = if below then math.max(60, cashY + (if stacked then 48 else 66) * scale + 9) else top
+		local taskY = if beside then (if top == 7 then 62 else 74) else gaugeY + 88 * scale + 10
+		centerGroup.Size = UDim2.fromOffset(gaugeWidth, 88)
+		centerGroup.Position = UDim2.fromOffset(x + gaugeWidth * scale / 2, gaugeY)
+		leftGroup.Position = UDim2.fromOffset(pad, taskY)
+		rightGroup.Position = UDim2.new(1, -pad, 0, cashY)
+		cashPill.frame.Position = UDim2.new(1, if stacked then 0 else -150, 0, if stacked then 0 else 9)
+		-- В портретной ориентации кнопки помещаются в столбик рядом с листом заказа.
+		local vertical = below and stacked and width < left + buttons + pad
+		rowLayout.FillDirection = if vertical then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+		buttonRow.Size = if vertical then UDim2.fromOffset(66, 140) else UDim2.fromScale(1, 1)
+		local buttonY = if not stacked then 0 elseif below then (taskY - cashY) / scale else 56
+		buttonRow.Position = UDim2.fromOffset(if vertical then 74 else 0, buttonY)
 	end
 	hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-	for _, item in { leftGroup, centerGroup, rightGroup, cashPill.frame } do
-		item:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-	end
+	cashPill.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	rightGroup:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
 end
 
 -- ============================================================
--- Журнал. В обычном окне навигация слева, в compact над страницей, в narrow короткие закладки.
+-- Журнал. На большом экране закладки слева, в низком окне сверху, на портретном телефоне только рисунки.
 -- ============================================================
 local ROOT_W, ROOT_H = 1180, 640
 local COMPACT_W, COMPACT_H = 1050, 468
-local NARROW_W, NARROW_H = 820, 448
+local NARROW_W, NARROW_H = 820, 388
+local PORTRAIT = Vector2.new(432, 748)
 local TAB_ROW_H = 66
 
 local applyJournalLayout -- задаётся ниже, когда собраны страницы и вкладки
+local layoutColumns -- в портретном режиме список игроков идёт под списком задач
 local layoutWorkshop -- в низком окне уменьшаем рисунок, сохраняя место для описания
 local collectionLayout -- шапка и число колонок «Коллекции» по раскладке
 local onJournalOpen, onJournalClose
@@ -540,6 +573,7 @@ local journalWindow = Ui.window({
 	Size = Vector2.new(ROOT_W, ROOT_H),
 	Compact = Vector2.new(COMPACT_W, COMPACT_H),
 	Narrow = Vector2.new(NARROW_W, NARROW_H),
+	Portrait = PORTRAIT,
 	Plain = true,
 	DisplayOrder = 5,
 	OnLayout = function(layout)
@@ -581,11 +615,16 @@ Ui.label({
 local journalZone = Ui.label({
 	Name = "Area",
 	Position = UDim2.fromOffset(298, 0),
-	Size = UDim2.new(1, -610, 1, 0),
+	Size = UDim2.new(1, -624, 1, 0),
+	TextScaled = true,
 	Text = "",
 	TextColor3 = Ui.Color.textSoft,
-	TextSize = Ui.TextSize.body,
 	FontFace = Ui.Font.medium,
+	Parent = masthead,
+}, { new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
+Ui.icon("ClockArt", {
+	Position = UDim2.new(1, -174, 0, 8),
+	Size = UDim2.fromOffset(38, 38),
 	Parent = masthead,
 })
 local journalTime = Ui.label({
@@ -710,21 +749,21 @@ refreshCareer = CareerPanel.mount(pages.Career)
 
 -- «Выйти в лобби»: небольшая белая кнопка в правом нижнем углу страницы «Задачи», под списком игроков,
 -- в стороне от вкладок и крестика. Первое нажатие просит подтвердить (3 с), второе — уходит (MatchServer, MatchAction).
--- Высота 60: при масштабе 0.75 кнопка остаётся 45 px
+-- При масштабе 0.75 высота кнопки остаётся больше 45 px.
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
 local LEAVE_CONFIRM_TIME = 3
-local LEAVE_H = 60
+local LEAVE_H = 62
 local leaveButton = Ui.button({
 	Name = "LeaveMatch",
 	Kind = "neutral",
 	Icon = "Leave",
 	IconSize = 36,
 	Text = L("Hud.LeaveMatch"),
-	TextSize = 18,
+	TextSize = 20,
 	Radius = Ui.Radius.button,
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -16, 1, -12),
-	Size = UDim2.fromOffset(230, LEAVE_H),
+	Size = UDim2.fromOffset(260, LEAVE_H),
 	Parent = pages.Journal,
 })
 local leaveText = leaveButton:FindFirstChild("Text") :: TextLabel
@@ -766,7 +805,12 @@ refreshLeave()
 -- Раскладка журнала под размер окна (правило масштаба в Ui.window)
 applyJournalLayout = function(layout)
 	local side = layout == "normal"
-	local w = if layout == "narrow" then NARROW_W elseif layout == "compact" then COMPACT_W else ROOT_W
+	local portrait = layout == "portrait"
+	local w = if portrait
+		then PORTRAIT.X
+		elseif layout == "narrow" then NARROW_W
+		elseif layout == "compact" then COMPACT_W
+		else ROOT_W
 	masthead.Visible = side
 	binding.Visible = side
 	holly.Visible = side
@@ -779,15 +823,23 @@ applyJournalLayout = function(layout)
 		screen.Position = UDim2.fromOffset(306, 76)
 		screen.Size = UDim2.new(1, -320, 1, -90)
 	else
-		tabs.setMode(if layout == "narrow" then "narrow" else "row")
-		tabScale.Scale = math.min(1, (w - 90) / tabs.frame.Size.X.Offset)
-		tabs.frame.Position = UDim2.fromOffset(10, (TAB_ROW_H - tabs.frame.Size.Y.Offset * tabScale.Scale) / 2 + 2)
+		tabs.setMode(if portrait then "portrait" elseif layout == "narrow" then "narrow" else "row")
+		tabScale.Scale = if portrait then 1 else math.min(1, (w - 90) / tabs.frame.Size.X.Offset)
+		tabs.frame.Position = UDim2.fromOffset(
+			if portrait then 6 else 10,
+			(TAB_ROW_H - tabs.frame.Size.Y.Offset * tabScale.Scale) / 2 + 2
+		)
 		screen.Position = UDim2.fromOffset(8, TAB_ROW_H + 4)
 		screen.Size = UDim2.new(1, -16, 1, -TAB_ROW_H - 12)
 	end
 	closeButton.Position = UDim2.fromOffset(w - 38, 35)
+	for _, page in pages do
+		page.Position = UDim2.fromOffset(if portrait then 12 else 16, 0)
+		page.Size = UDim2.new(1, if portrait then -24 else -16, 1, 0)
+	end
+	layoutColumns(portrait)
 	if layoutWorkshop then
-		layoutWorkshop(side)
+		layoutWorkshop(layout)
 	end
 	-- шапка и сетка «Коллекции» под выбранную раскладку
 	if collectionLayout then
@@ -808,7 +860,7 @@ local function pageTitle(page, x, text)
 end
 
 -- ---------- Журнал: задачи + игроки ----------
--- Две колонки по половине листа, каждая со своей прокруткой: в низкой раскладке списки листаются
+-- У списка задач и списка игроков своя прокрутка, в портретной раскладке они друг под другом.
 local journalPage = pages.Journal
 -- Небольшой запас под контур карточек и сглаживание при масштабировании.
 local SCROLL_GUTTER = Ui.Stroke.card + 1
@@ -867,7 +919,7 @@ local function journalColumn(xScale, xOffset, title, bottomPad)
 end
 local taskList, taskDoneCount = journalColumn(0, 16, L("Journal.Tasks"))
 local playerList, playerCount = journalColumn(0.55, 10, L("Journal.Players"), LEAVE_H + 16)
-new("Frame", {
+local columnRule = new("Frame", {
 	Position = UDim2.new(0.55, -10, 0, 18),
 	Size = UDim2.new(0, 1, 1, -36),
 	BorderSizePixel = 0,
@@ -875,9 +927,33 @@ new("Frame", {
 	Parent = journalPage,
 })
 
+layoutColumns = function(portrait)
+	local left, right = taskList.Parent, playerList.Parent
+	if portrait then
+		-- Четыре задания и два портрета целиком. Каждый список прокручивается отдельно.
+		left.Position = UDim2.fromOffset(8, 0)
+		left.Size = UDim2.new(1, -16, 0, 326)
+		right.Position = UDim2.fromOffset(8, 326)
+		right.Size = UDim2.new(1, -16, 1, -326)
+		columnRule.Position = UDim2.fromOffset(8, 326)
+		columnRule.Size = UDim2.new(1, -16, 0, 1)
+		leaveButton.Position = UDim2.new(1, -8, 1, -12)
+		leaveButton.Size = UDim2.new(1, -16, 0, LEAVE_H)
+	else
+		left.Position = UDim2.fromOffset(16, 0)
+		left.Size = UDim2.new(0.55, -30, 1, 0)
+		right.Position = UDim2.new(0.55, 10, 0, 0)
+		right.Size = UDim2.new(0.45, -30, 1, 0)
+		columnRule.Position = UDim2.new(0.55, -10, 0, 18)
+		columnRule.Size = UDim2.new(0, 1, 1, -36)
+		leaveButton.Position = UDim2.new(1, -16, 1, -12)
+		leaveButton.Size = UDim2.fromOffset(260, LEAVE_H)
+	end
+end
+
 local taskRows = {}
 local taskArt = {
-	Collect = "MittensArt",
+	Collect = "ToolHandArt",
 	Sell = "MelterArt",
 	BuyShovel = "ToolShovelArt",
 	ClearVeranda = "ChaletArt",
@@ -930,7 +1006,7 @@ for i, t in ipairs(tasks) do
 		Position = UDim2.fromOffset(98, 32),
 		Size = UDim2.new(1, -108, 0, 20),
 		Text = "",
-		TextSize = Ui.TextSize.caption,
+		TextSize = 18,
 		FontFace = Ui.Font.medium,
 		TextColor3 = C.green,
 		Parent = row,
@@ -962,75 +1038,66 @@ local playerSlots = {}
 for i = 1, MAX_PLAYERS do
 	local slot = new("Frame", {
 		LayoutOrder = i,
-		Size = UDim2.new(1, -10, 0, 88),
+		Size = UDim2.new(1, -10, 0, 96),
 		BackgroundTransparency = 1,
 		Parent = playerList,
 	})
 	local avatar = new("ImageLabel", {
-		Position = UDim2.fromOffset(4, 11),
-		Size = UDim2.fromOffset(70, 70),
+		Position = UDim2.fromOffset(4, 10),
+		Size = UDim2.fromOffset(84, 84),
 		BackgroundColor3 = Ui.Color.card,
 		Image = "",
 		Parent = slot,
 	}, { Ui.corner(3), Ui.border(2, Ui.Color.card) })
 	Ui.art("Tape", {
-		Position = UDim2.fromOffset(10, -10),
-		Size = UDim2.fromOffset(50, 18),
+		Position = UDim2.fromOffset(14, -10),
+		Size = UDim2.fromOffset(56, 18),
 		Rotation = if i % 2 == 0 then 7 else -6,
 		Parent = avatar,
 	})
 	local unknown = Ui.icon("Players", {
-		Position = UDim2.fromOffset(19, 19),
-		Size = UDim2.fromOffset(32, 32),
+		Position = UDim2.fromOffset(22, 22),
+		Size = UDim2.fromOffset(40, 40),
 		ImageColor3 = C.inkSoft,
 		Parent = avatar,
 	})
 	local name = label({
-		Position = UDim2.fromOffset(90, 16),
-		Size = UDim2.new(1, -90, 0, 28),
+		Position = UDim2.fromOffset(103, 18),
+		Size = UDim2.new(1, -103, 0, 28),
 		Text = L("Journal.PlayerSlot", { n = i }),
-		TextSize = Ui.TextSize.body,
+		TextSize = 22,
 		TextColor3 = C.gray,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = slot,
 	})
 	local stats = new("Frame", {
-		Position = UDim2.fromOffset(90, 48),
-		Size = UDim2.new(1, -90, 0, 24),
+		Position = UDim2.fromOffset(103, 51),
+		Size = UDim2.new(1, -103, 0, 32),
 		BackgroundTransparency = 1,
 		Parent = slot,
-	}, {
-		new("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 6),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
 	})
-	local function stat(icon, color, order)
+	local function stat(icon, x)
 		Ui.icon(icon, {
-			Size = UDim2.fromOffset(21, 21),
-			ImageColor3 = color,
-			LayoutOrder = order,
+			Position = UDim2.fromScale(x, 0),
+			Size = UDim2.fromOffset(32, 32),
 			Parent = stats,
 		})
 		return label({
-			Size = UDim2.fromOffset(0, 24),
-			AutomaticSize = Enum.AutomaticSize.X,
+			Position = UDim2.new(x, 36, 0, 0),
+			Size = UDim2.new(0.5, -40, 1, 0),
 			Text = "",
-			TextSize = 18,
+			TextScaled = true,
 			FontFace = Ui.Font.numbers,
-			LayoutOrder = order + 1,
 			Parent = stats,
-		}, { new("UIPadding", { PaddingRight = UDim.new(0, 10) }) })
+		}, { new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 20 }) })
 	end
 	playerSlots[i] = {
 		avatar = avatar,
 		unknown = unknown,
 		name = name,
 		frame = slot,
-		cash = stat("CashArt", C.white, 1),
-		snow = stat("SnowArt", C.white, 3),
+		cash = stat("CashArt", 0),
+		snow = stat("SnowArt", 0.5),
 	}
 end
 
@@ -1046,7 +1113,7 @@ local function getThumb(userId)
 			Players,
 			userId,
 			Enum.ThumbnailType.HeadShot,
-			Enum.ThumbnailSize.Size100x100
+			Enum.ThumbnailSize.Size150x150
 		)
 		if ok then
 			thumbCache[userId] = url
@@ -1063,9 +1130,9 @@ getThumb(player.UserId) -- свой портрет запрашиваем зар
 -- Сначала Рука и рюкзак. Для каждого закрытого инструмента одна карточка с ролью и ценой.
 local upgradesPage = pages.Upgrades
 local Crystals = require(ReplicatedStorage.Shared:WaitForChild("Crystals"))
-local EFFECT_ICONS = { hold = "Hand", speed = "Boost", range = "Range", width = "Width" }
+local EFFECT_ICONS = { hold = "GripArt", speed = "SpeedArt", range = "AimArt", width = "WidthArt" }
 local TOOL_ART =
-	{ Hand = "MittensArt", Shovel = "ToolShovelArt", Blower = "ToolSnowPusherArt", Vacuum = "ToolSnowblowerArt" }
+	{ Hand = "ToolHandArt", Shovel = "ToolShovelArt", Blower = "ToolSnowPusherArt", Vacuum = "ToolSnowblowerArt" }
 
 -- Используем тот же расчёт параметров, что и сервер. Скорость дана относительно базового инструмента.
 local function compareTag(key, now, after)
@@ -1143,7 +1210,7 @@ for _, tool in ipairs(config.Tools) do
 			upgrade = u,
 			name = L(key .. ".Name"),
 			desc = L(key .. ".Desc"),
-			icon = EFFECT_ICONS[u.Effect] or "Upgrade",
+			icon = EFFECT_ICONS[u.Effect] or "UpgradeArt",
 		})
 	end
 	table.insert(UPGRADE_ROWS, { category = upperRu(toolName), toolId = tool.Id, tool = tool, items = items })
@@ -1155,14 +1222,13 @@ table.insert(UPGRADE_ROWS, 2, {
 			kind = "backpack",
 			id = "BackpackCapacity",
 			name = L("Upgrade.Backpack.Name"),
-			icon = "Backpack",
+			icon = "BackpackArt",
 			desc = L("Upgrade.Backpack.Desc"),
 		},
 	},
 })
 
--- Страница тянется по листу: слева список строк (инструмент — подпись и три карточки), он листается;
--- справа на всю высоту — блок описания с ценой и кнопкой покупки (Ui.priceButton). Карточки — Ui.card.
+-- Список инструментов прокручивается, выбранная модификация с ценой и кнопкой покупки остаётся на месте.
 local selectedUpgrade = nil
 local descTitle, descTag, descText, descIcon, levelText, levelPips, walletLabel, buyPrice
 local refreshUpgrades
@@ -1181,7 +1247,7 @@ local function toolUpgradeState(item, levels)
 end
 
 local DETAIL_W = 288
-local ROW_LABEL_H = 24
+local ROW_LABEL_H = 26
 local CARD_H = 68
 
 local upgradeList = new("ScrollingFrame", {
@@ -1214,7 +1280,7 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 		Size = UDim2.new(1, -8, 0, ROW_LABEL_H),
 		Text = rowData.category,
 		FontFace = Ui.Font.heavy,
-		TextSize = 17,
+		TextSize = 19,
 		TextColor3 = C.green,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = row,
@@ -1286,38 +1352,39 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 		}, true)
 		item.card = card
 		local isBag = item.kind == "backpack"
-		local textLeft = if isBag then 74 else 46
-		item.iconLabel = Ui.icon(if isBag then "BackpackArt" else item.icon, {
-			ImageColor3 = if isBag then C.white else Ui.Color.blueDark,
+		local textLeft = if isBag then 74 else 50
+		local nameLeft = if isBag then textLeft else 6
+		item.iconLabel = Ui.icon(item.icon, {
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 8, 0.5, 0),
-			Size = if isBag then UDim2.fromOffset(52, 52) else UDim2.fromOffset(32, 32),
+			Position = UDim2.new(0, if isBag then 8 else 6, 0.5, if isBag then 0 else 11),
+			Size = if isBag then UDim2.fromOffset(56, 56) else UDim2.fromOffset(40, 40),
 			Parent = card,
 		})
 		item.nameLabel = label({
-			Position = UDim2.fromOffset(textLeft, 7),
-			Size = UDim2.new(1, -textLeft - 6, 0, 22),
+			Position = UDim2.fromOffset(nameLeft, 4),
+			Size = UDim2.new(1, -nameLeft - 6, 0, 24),
+			TextXAlignment = if isBag then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
 			Text = item.name,
 			FontFace = Ui.Font.heavy,
 			TextScaled = true,
 			Parent = card,
-		}, { new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 12 }) })
+		}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12 }) })
 		-- цена следующего уровня, «МАКС» или «КУПЛЕНО»; у рюкзака ещё уровень
 		item.priceLabel = label({
-			Position = UDim2.fromOffset(textLeft, 31),
-			Size = UDim2.new(1, -textLeft - 6, 0, 20),
+			Position = UDim2.fromOffset(textLeft, if isBag then 34 else 28),
+			Size = UDim2.new(1, -textLeft - 6, 0, 22),
 			Text = "",
 			TextScaled = true,
 			TextColor3 = C.inkSoft,
 			Parent = card,
-		}, { new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 12 }) })
+		}, { new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 12 }) })
 		-- Полоска уровней внизу карточки (у разового «Удержания» — одно деление)
 		item.pips = {}
 		if item.kind == "tool" then
 			local n = item.upgrade.MaxLevel
 			local strip = new("Frame", {
-				Position = UDim2.new(0, 46, 1, -12),
-				Size = UDim2.new(1, -56, 0, 6),
+				Position = UDim2.new(0, textLeft, 1, -14),
+				Size = UDim2.new(1, -textLeft - 6, 0, 7),
 				BackgroundTransparency = 1,
 				Parent = card,
 			}, {
@@ -1330,7 +1397,7 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 			for k = 1, n do
 				item.pips[k] = new("Frame", {
 					LayoutOrder = k,
-					Size = UDim2.new(1 / math.max(n, 3), -4, 1, 0),
+					Size = UDim2.new(1 / n, -4, 1, 0),
 					BackgroundColor3 = Ui.Color.surfaceLine,
 					Parent = strip,
 				}, { Ui.corner(3) })
@@ -1390,8 +1457,7 @@ Ui.art("Tape", {
 	Rotation = -18,
 	Parent = blueprint,
 })
-descIcon = Ui.icon("Upgrade", {
-	ImageColor3 = Ui.Color.blueDark,
+descIcon = Ui.icon("UpgradeArt", {
 	Name = "Icon",
 	Position = UDim2.fromOffset(12, 12),
 	Size = UDim2.fromOffset(64, 64),
@@ -1417,7 +1483,7 @@ descTag = label({
 	Parent = detail,
 }, {
 	Ui.corner(8),
-	new("UITextSizeConstraint", { MaxTextSize = Ui.TextSize.caption, MinTextSize = 12 }),
+	new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 12 }),
 	new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
 })
 descText = label({
@@ -1425,23 +1491,13 @@ descText = label({
 	Position = UDim2.fromOffset(14, 88),
 	Size = UDim2.new(1, -28, 1, -88 - 158),
 	Text = "",
-	TextSize = 18,
-	TextColor3 = C.inkSoft,
+	TextSize = 20,
+	TextColor3 = C.ink,
 	TextWrapped = true,
 	TextYAlignment = Enum.TextYAlignment.Top,
 	Parent = detail,
-}, { new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 14 }) })
+}, { new("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 14 }) })
 descText.TextScaled = true -- в низкой раскладке длинное описание мельчает, а не обрезается
-layoutWorkshop = function(tall)
-	blueprint.Visible = tall
-	local y = if tall then 182 else 12
-	descIcon.Position = UDim2.fromOffset(14, y)
-	descTitle.Position = UDim2.fromOffset(86, y)
-	descTag.Position = UDim2.fromOffset(86, y + 34)
-	descText.Position = UDim2.fromOffset(14, y + 76)
-	descText.Size = UDim2.new(1, -28, 1, -(y + 76 + 158))
-end
-
 -- уровень: подпись и крупные деления
 levelText = label({
 	AnchorPoint = Vector2.new(0, 1),
@@ -1449,9 +1505,9 @@ levelText = label({
 	Size = UDim2.new(1, -28, 0, 22),
 	Text = "",
 	FontFace = Ui.Font.heavy,
-	TextSize = Ui.TextSize.caption,
+	TextScaled = true,
 	Parent = detail,
-})
+}, { new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 12 }) })
 local levelStrip = new("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.new(0, 14, 1, -110),
@@ -1484,12 +1540,12 @@ local function setDetailLevel(text, lv, max)
 		pip.BackgroundColor3 = k <= lv and C.green or Ui.Color.surfaceLine
 	end
 end
-label({
+local walletCaption = label({
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.new(0, 14, 1, -80),
 	Size = UDim2.new(0.5, -14, 0, 24),
 	Text = L("Upgrade.YourCash"),
-	TextSize = Ui.TextSize.caption,
+	TextSize = 18,
 	TextColor3 = C.inkSoft,
 	Parent = detail,
 })
@@ -1498,14 +1554,14 @@ walletLabel = label({
 	Position = UDim2.new(1, -14, 1, -80),
 	Size = UDim2.new(0.5, -14, 0, 24),
 	Text = "",
-	FontFace = Ui.Font.heavy,
-	TextSize = Ui.TextSize.body,
+	FontFace = Ui.Font.numbers,
+	TextScaled = true,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = detail,
-})
-buyPrice = Ui.priceButton("Cash", {
+}, { new("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 12 }) })
+buyPrice = Ui.priceButton("CashArt", {
 	Name = "BuyButton",
-	TextSize = 18,
+	TextSize = 21,
 	IconSize = 30,
 	Radius = Ui.Radius.button,
 	AnchorPoint = Vector2.new(0.5, 1),
@@ -1517,7 +1573,7 @@ buyPrice = Ui.priceButton("Cash", {
 local trackButton = Ui.button({
 	Name = "Track",
 	Kind = "primary",
-	Icon = "Map",
+	Icon = "MapArt",
 	Text = L("Upgrade.Track"),
 	TextSize = 18,
 	IconSize = 30,
@@ -1526,6 +1582,56 @@ local trackButton = Ui.button({
 	Size = buyPrice.button.Size,
 	Parent = detail,
 })
+-- В короткой раскладке уровень и баланс занимают одну строку.
+-- Для описания остаётся 80 точек даже при высоте листа 310.
+layoutWorkshop = function(layout)
+	local tall = layout == "normal"
+	local portrait = layout == "portrait"
+	local short = layout == "narrow" or portrait
+	-- Три ряда над выбранным улучшением. Выбор и покупка доступны одновременно.
+	if portrait then
+		upgradeList.Position = UDim2.fromOffset(4 - SCROLL_GUTTER, 12 - SCROLL_GUTTER)
+		upgradeList.Size = UDim2.new(1, -8 + 2 * SCROLL_GUTTER, 0, 326 + 2 * SCROLL_GUTTER)
+		detail.Position = UDim2.new(1, -4, 0, 350)
+		detail.Size = UDim2.new(1, -8, 1, -362)
+	else
+		upgradeList.Position = UDim2.fromOffset(14 - SCROLL_GUTTER, 12 - SCROLL_GUTTER)
+		upgradeList.Size = UDim2.new(1, -(DETAIL_W + 40) + 2 * SCROLL_GUTTER, 1, -24 + 2 * SCROLL_GUTTER)
+		detail.Position = UDim2.new(1, -14, 0, 12)
+		detail.Size = UDim2.new(0, DETAIL_W, 1, -24)
+	end
+	local cardH = if portrait then 74 else CARD_H
+	for _, row in UPGRADE_ROWS do
+		row.cards.Parent.Size = UDim2.new(1, -12, 0, ROW_LABEL_H + cardH + 4)
+		row.cards.Size = UDim2.new(1, -4, 0, cardH)
+		if row.offer then
+			row.offer.Size = row.cards.Size
+		end
+		for _, item in row.items do
+			if item.kind == "tool" then
+				item.nameLabel.Position = UDim2.fromOffset(6, if portrait then 1 else 4)
+				item.nameLabel.Size = UDim2.new(1, -12, 0, if portrait then 32 else 24)
+				item.iconLabel.Position = UDim2.fromOffset(6, cardH - 23)
+				item.priceLabel.Position = UDim2.fromOffset(50, if portrait then 34 else 28)
+			end
+		end
+	end
+	blueprint.Visible = tall
+	local y = if tall then 182 elseif short then 6 else 12
+	descIcon.Position = UDim2.fromOffset(14, y)
+	descTitle.Position = UDim2.fromOffset(86, y)
+	descTag.Position = UDim2.fromOffset(86, y + 34)
+	local textY = y + (if short then 68 else 76)
+	descText.Position = UDim2.fromOffset(14, textY)
+	descText.Size = UDim2.new(1, -28, 1, -(textY + (if short then 132 else 158)))
+	levelText.Position = UDim2.new(0, 14, 1, if short then -106 else -128)
+	levelText.Size = UDim2.new(if short then 0.59 else 1, if short then -16 else -28, 0, 24)
+	levelStrip.Position = UDim2.new(0, 14, 1, if short then -88 else -110)
+	walletCaption.Visible = not short
+	walletLabel.Position = UDim2.new(1, -14, 1, if short then -106 else -80)
+	walletLabel.Size = UDim2.new(if short then 0.41 else 0.5, -14, 0, 24)
+end
+
 trackButton.Visible = false
 trackButton.Activated:Connect(function()
 	local row = selectedUpgrade
@@ -1581,12 +1687,12 @@ label({
 	-- абзацы текста в шапке идут подряд
 	Text = (string.gsub(L("Collection.Text", { n = finds.SetCrystals }), "\n+", " ")),
 	FontFace = Ui.Font.medium,
-	TextSize = Ui.TextSize.caption,
+	TextScaled = true,
 	TextWrapped = true,
 	TextYAlignment = Enum.TextYAlignment.Top,
 	TextColor3 = C.inkSoft,
 	Parent = collectionHead,
-})
+}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 14 }) })
 
 local foundBox = new("Frame", {
 	BackgroundColor3 = Ui.Color.card,
@@ -1604,6 +1710,7 @@ Ui.art("Seam", {
 	Parent = foundBox,
 })
 label({
+	Name = "Caption",
 	Position = UDim2.fromOffset(14, 6),
 	Size = UDim2.new(0.5, -14, 0.55, 0),
 	Text = L("Collection.Found"),
@@ -1623,7 +1730,7 @@ local collectionCount = label({
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = foundBox,
 })
-local _, setCollectionBar = Ui.bar({
+local collectionBar, setCollectionBar = Ui.bar({
 	Name = "Bar",
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -25),
@@ -1733,19 +1840,50 @@ end
 
 collectionLayout = function(layout)
 	local small = layout ~= "normal"
-	local headH = if small then 88 else 104
+	local short = layout == "narrow"
+	local portrait = layout == "portrait"
+	local headH = if portrait then 174 elseif small then 88 else 104
+	local title = collectionHead:FindFirstChild("Title")
+	local copy = collectionHead:FindFirstChild("Text")
+	local caption = foundBox:FindFirstChild("Caption")
+	title.Size = UDim2.new(1, if portrait then 0 else -236, 0, 34)
+	copy.Size = if portrait then UDim2.new(1, 0, 0, 76) else UDim2.new(1, -236, 1, -36)
+	foundBox.Position = if portrait then UDim2.new(1, 0, 0, 116) else UDim2.fromScale(1, 0)
+	foundBox.Size = if portrait then UDim2.new(1, 0, 0, 58) else UDim2.new(0, 220, 1, 0)
+	collectionCount.Size = if portrait then UDim2.new(0, 84, 1, -12) else UDim2.new(0.5, -14, 0.55, 0)
+	caption.Size = if portrait then UDim2.new(0, 104, 1, -12) else UDim2.new(0.5, -14, 0.55, 0)
+	collectionBar.Position = if portrait then UDim2.new(0.5, 8, 0.5, 5) else UDim2.new(0.5, 0, 1, -25)
+	collectionBar.Size = UDim2.new(1, if portrait then -226 else -28, 0, 9)
 	for _, row in collectionRows do
-		row.photoScale.Scale = if small then 0.83 else 1
-		local left = if small then 102 else 122
-		for _, caption in { row.name, row.status } do
-			caption.Position = UDim2.new(0, left, 0.5, caption.Position.Y.Offset)
-			caption.Size = UDim2.new(1, -left - 5, 0, caption.Size.Y.Offset)
+		local photo = row.frame.Parent
+		if portrait then
+			-- В двух колонках подписи под снимком, чтобы длинное имя не сжималось до мелкого кегля.
+			photo.Position = UDim2.new(0.5, -50, 0, 62)
+			row.photoScale.Scale = 1
+			row.name.Position = UDim2.fromOffset(0, 120)
+			row.status.Position = UDim2.fromOffset(0, 151)
+			row.name.Size = UDim2.new(1, 0, 0, 30)
+			row.status.Size = UDim2.new(1, 0, 0, 24)
+		else
+			photo.Position = UDim2.new(0, 7, 0.5, 0)
+			row.photoScale.Scale = if short then 0.71 elseif small then 0.9 else 1
+			local left = if short then 92 elseif small then 110 else 122
+			row.name.Position = UDim2.new(0, left, 0.5, -38)
+			row.status.Position = UDim2.new(0, left, 0.5, 11)
+			row.name.Size = UDim2.new(1, -left - 5, 0, 46)
+			row.status.Size = UDim2.new(1, -left - 5, 0, 24)
+		end
+		for _, text in { row.name, row.status } do
+			text.TextXAlignment = if portrait then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
 		end
 	end
 	collectionHead.Size = UDim2.new(1, -32, 0, headH)
 	collectionList.Position = UDim2.fromOffset(12, headH + 13)
 	collectionList.Size = UDim2.new(1, -24, 1, -(headH + 21))
-	collectionGrid.CellSize = UDim2.new(1 / 3, -32 / 3, 0, if small then 108 else 129)
+	collectionGrid.FillDirectionMaxCells = if portrait then 2 else 3
+	collectionGrid.CellSize = if portrait
+		then UDim2.new(0.5, -8, 0, 178)
+		else UDim2.new(1 / 3, -32 / 3, 0, if short then 90 elseif small then 116 else 129)
 end
 
 local function refreshCollection()
@@ -1788,7 +1926,7 @@ Ui.art("Postmark", {
 	Parent = tipsPage,
 })
 local TIPS = {
-	{ "Tip.Hand", "Mittens" },
+	{ "Tip.Hand", "ToolHand" },
 	{ "Tip.Shed", "Shop" },
 	{ "Tip.Backpack", "Backpack" },
 	{ "Tip.BackpackUpgrades", "DeepPockets" },
@@ -1839,7 +1977,7 @@ for i, tip in ipairs(TIPS) do
 		Rotation = if i % 2 == 0 then 4 else -4,
 		Parent = row,
 	})
-	label({
+	local tipText = label({
 		Position = UDim2.fromOffset(88, 12),
 		Size = UDim2.new(1, -100, 0, 62),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -1850,6 +1988,13 @@ for i, tip in ipairs(TIPS) do
 		TextYAlignment = Enum.TextYAlignment.Center,
 		Parent = row,
 	})
+	if tip[1] == "Tip.Hand" then
+		local function refreshHandTip()
+			tipText.Text = L(if UserInputService.TouchEnabled then "Tip.HandTouch" else "Tip.Hand")
+		end
+		refreshHandTip()
+		UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refreshHandTip)
+	end
 end
 
 -- ============================================================
@@ -1857,8 +2002,6 @@ end
 -- ============================================================
 onJournalOpen = function()
 	Toasts.get().setCompact(true)
-	-- HUD прячем, чтобы он не просвечивал под журналом
-	hud.Enabled = false
 	-- Окно чата слева по центру налезает на вкладки журнала — пока журнал открыт, прячем его
 	local chatWindow = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
 	if chatWindow then
@@ -1873,7 +2016,6 @@ end
 
 onJournalClose = function()
 	Toasts.get().setCompact(false)
-	hud.Enabled = true
 	local chatWindow = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
 	if chatWindow then
 		chatWindow.Enabled = true
@@ -2314,8 +2456,7 @@ refreshUpgrades = function()
 	end
 
 	descTitle.Text = item.name
-	Ui.setIcon(descIcon, item.icon)
-	descIcon.ImageColor3 = Ui.Color.blueDark
+	Ui.setIcon(descIcon, if item.kind == "backpack" and blueprint.Visible then "UpgradeArt" else item.icon)
 	descText.Text = item.desc
 	local maxLevel = config.BackpackMaxLevel
 	if item.kind == "backpack" then

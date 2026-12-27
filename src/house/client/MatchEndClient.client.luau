@@ -21,8 +21,9 @@ local window = Ui.window({
 	Title = L("MatchEnd.Title"),
 	Icon = "StarArt",
 	Size = Vector2.new(880, 640),
-	Compact = Vector2.new(880, 440),
-	Narrow = Vector2.new(780, 440),
+	Compact = Vector2.new(812, 424),
+	Narrow = Vector2.new(746, 424),
+	Portrait = Vector2.new(432, 748),
 	DisplayOrder = 30,
 	OnLayout = function(layout)
 		applyLayout(layout)
@@ -60,22 +61,21 @@ local timer = Ui.pill({
 	Position = UDim2.new(1, -78, 0.5, 0),
 	BackgroundColor3 = C.nightDeep,
 	BackgroundTransparency = 0,
-	Size = UDim2.fromOffset(96, 36),
+	Size = UDim2.fromOffset(108, 44),
 	Parent = header,
 })
-local timerIcon = Ui.icon("Clock", {
-	ImageColor3 = C.textSoft,
-	Position = UDim2.fromOffset(8, 6),
-	Size = UDim2.fromOffset(24, 24),
+local timerIcon = Ui.icon("ClockArt", {
+	Position = UDim2.fromOffset(8, 4),
+	Size = UDim2.fromOffset(36, 36),
 	Parent = timer,
 })
 local timerText = Ui.label({
 	Name = "Time",
 	FontFace = Ui.Font.numbers,
-	Position = UDim2.fromOffset(36, 0),
-	Size = UDim2.new(1, -42, 1, 0),
+	Position = UDim2.fromOffset(44, 0),
+	Size = UDim2.new(1, -50, 1, 0),
 	Text = "",
-	TextSize = 20,
+	TextSize = 22,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Parent = timer,
 })
@@ -178,7 +178,7 @@ for i, spec in ipairs({
 			Parent = card,
 		})
 	end
-	local art = Ui.icon(if spec.icon == "Snow" then "MittensArt" else spec.icon .. "Art", {
+	local art = Ui.icon(spec.icon .. "Art", {
 		Name = "Art",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(60, 60),
@@ -235,7 +235,7 @@ local teamSnow = Ui.label({
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = body,
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
--- На полной странице две колонки, в низкой раскладке вся команда в один ряд.
+-- В низком окне команда в один ряд, на остальных экранах до двух колонок.
 local teamList = Ui.new("Frame", { Name = "Team", BackgroundTransparency = 1, Parent = body })
 local teamGrid = Ui.new("UIGridLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
@@ -304,7 +304,7 @@ reopen.Modal = true
 local reopenText = reopen:FindFirstChild("Text") :: TextLabel
 
 local roster = {}
-local compact = false
+local compact, portrait = false, false
 -- Та же нашивка, что в карьере. Порог определяет Career, звёзды различимы даже без цвета ободка.
 local finishesColors = { C.woodLight, C.ice, C.gold }
 local function finishPatch(parent)
@@ -321,10 +321,9 @@ local function finishPatch(parent)
 		BackgroundColor3 = C.night,
 		Parent = ring,
 	}, { Ui.corner("full"), Ui.border(1) })
-	Ui.icon("Map", {
-		Position = UDim2.fromScale(0.14, 0.10),
-		Size = UDim2.fromScale(0.72, 0.72),
-		ImageColor3 = C.text,
+	Ui.icon("MapArt", {
+		Position = UDim2.fromScale(0.09, 0.06),
+		Size = UDim2.fromScale(0.82, 0.82),
 		Parent = face,
 	})
 	local stars = {}
@@ -337,7 +336,7 @@ local function finishPatch(parent)
 			Parent = ring,
 		})
 	end
-	return function(p)
+	return function(p, large)
 		local profile = workspace:GetAttribute("MatchState") == "finished" and Career.read(p)
 		local tier = 0
 		if profile then
@@ -352,7 +351,8 @@ local function finishPatch(parent)
 		if not ring.Visible then
 			return 8
 		end
-		local size = if compact then 30 else 38
+		local size = if large then 64 elseif compact then 30 else 38
+		ring.Position = UDim2.new(1, if large then -28 else -10, 0.5, if large then -6 else -3)
 		ring.Size = UDim2.fromOffset(size, size)
 		ring.BackgroundColor3 = finishesColors[tier]
 		for i, star in stars do
@@ -360,7 +360,7 @@ local function finishPatch(parent)
 			star.Visible = i <= tier
 			star.Position = UDim2.fromScale(0.5 + offset * 0.36, 1 - math.abs(offset) * 0.1)
 		end
-		return size + 17
+		return size + (if large then 35 else 17)
 	end
 end
 
@@ -373,16 +373,23 @@ local function layoutPlayers()
 		return a.UserId < b.UserId
 	end)
 	local count = math.max(1, #list)
-	local columns = if compact then count elseif count <= 2 then 1 else 2
+	local horizontal = compact and not portrait
+	local columns = if horizontal then count elseif count <= 2 then 1 else 2
 	teamGrid.FillDirectionMaxCells = columns
-	teamGrid.CellSize = UDim2.new(1 / columns, -10 * (columns - 1) / columns, 0, if compact then 52 else 68)
+	-- В одиночном матче карточка заполняет всю полосу, у четверых две строки.
+	local large = not horizontal and count == 1
+	local portraits = not compact or count <= 2
+	local cardHeight = if large then 132 elseif compact then 60 else 68
+	teamGrid.CellSize = if horizontal and count == 1
+		then UDim2.fromOffset(420, cardHeight)
+		else UDim2.new(1 / columns, -10 * (columns - 1) / columns, 0, cardHeight)
 	teamGrid.HorizontalAlignment = if compact then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Left
 	teamGrid.VerticalAlignment = Enum.VerticalAlignment.Center
 	for i, p in ipairs(list) do
 		local entry = roster[p]
 		if entry then
 			entry.card.LayoutOrder = i
-			if not compact and not entry.requested and workspace:GetAttribute("MatchState") == "finished" then
+			if portraits and not entry.requested and workspace:GetAttribute("MatchState") == "finished" then
 				entry.requested = true
 				task.spawn(function()
 					local ok, url, ready = pcall(
@@ -390,7 +397,7 @@ local function layoutPlayers()
 						Players,
 						p.UserId,
 						Enum.ThumbnailType.HeadShot,
-						Enum.ThumbnailSize.Size100x100
+						Enum.ThumbnailSize.Size150x150
 					)
 					if ok and ready and roster[p] == entry then
 						entry.avatar.Image = url
@@ -398,47 +405,118 @@ local function layoutPlayers()
 					end
 				end)
 			end
-			entry.avatar.Visible = not compact and entry.avatar.Image ~= ""
+			entry.avatar.Visible = portraits and entry.avatar.Image ~= ""
+			local size = if large then 110 elseif compact then 52 else 60
+			local pad = if large then 14 else 5
+			entry.avatar.Position = UDim2.new(0, pad, 0.5, 0)
+			entry.avatar.Size = UDim2.fromOffset(size, size)
+			entry.tape.Visible = large
 			entry.icon.BackgroundTransparency = if entry.avatar.Visible then 0 else 1
-			local right = entry.patch(p)
-			local iconSize = if compact then 28 elseif entry.avatar.Visible then 20 else 32
+			local right = entry.patch(p, large)
+			local iconSize = if large then 36 elseif entry.avatar.Visible then 22 else 28
 			entry.icon.Size = UDim2.fromOffset(iconSize, iconSize)
-			entry.icon.Position = if entry.avatar.Visible then UDim2.new(0, 42, 0.5, 18) else UDim2.new(0, 8, 0.5, 0)
-			local left = if entry.avatar.Visible then 68 else iconSize + 15
-			entry.name.Position = UDim2.fromOffset(left, if compact then 3 else 11)
-			entry.status.Position = UDim2.fromOffset(left, if compact then 26 else 38)
-			entry.name.Size = UDim2.new(1, -left - right, 0, 24)
-			entry.status.Size = UDim2.new(1, -left - right, 0, 22)
+			entry.icon.Position = if entry.avatar.Visible
+				then UDim2.new(0, pad + size - iconSize + 2, 0.5, (size - iconSize) / 2)
+				else UDim2.new(0, 8, 0.5, 0)
+			local left = if entry.avatar.Visible then pad + size + (if large then 20 else 9) else iconSize + 15
+			entry.name.TextSize = if large then 28 else 19
+			entry.name.Position = UDim2.new(0, left, 0.5, if large then -36 else -25)
+			entry.status.Position = UDim2.new(0, left, 0.5, if large then 3 else 1)
+			entry.name.Size = UDim2.new(1, -left - right, 0, if large then 36 else 25)
+			entry.status.Size = UDim2.new(1, -left - right, 0, if large then 30 else 22)
+			entry.statusLimit.MaxTextSize = if large then 23 else 18
 		end
 	end
 end
 
+-- Вертикальная открытка: суммы под рисунками, команды в две строки,
+-- обе кнопки в зоне большого пальца. Все решения доступны без прокрутки.
+local function layoutPortrait()
+	Ui.headerHeight(window.root, 116)
+	header.Valley.Size = UDim2.fromOffset(396, 116)
+	header.Valley.Position = UDim2.fromScale(1, 0)
+	medal.Position = UDim2.new(0, 12, 0.5, 0)
+	medal.Size = UDim2.fromOffset(82, 82)
+	header.Title.Position = UDim2.fromOffset(104, 5)
+	header.Title.Size = UDim2.fromOffset(242, 52)
+	timer.Position = UDim2.new(0.5, 54, 0, 80)
+	resultsHeading.Position = UDim2.fromOffset(16, 7)
+	resultsHeading.Size = UDim2.new(1, -32, 0, 30)
+	totals.Position = UDim2.fromOffset(12, 40)
+	totals.Size = UDim2.new(1, -24, 0, 132)
+	for _, row in results do
+		row.art.Size = UDim2.fromOffset(58, 58)
+		row.art.Position = UDim2.new(0.5, 0, 0, 28)
+		row.amount.Position = UDim2.fromOffset(4, 56)
+		row.amount.Size = UDim2.new(1, -8, 0, 36)
+		row.caption.Position = UDim2.fromOffset(6, 92)
+		row.caption.Size = UDim2.new(1, -12, 0, 36)
+	end
+	for i, stat in { delivered, teamSnow } do
+		stat.Parent = body
+		stat.Position = UDim2.new(1, -16, 0, 178 + (i - 1) * 28)
+		stat.Size = UDim2.new(1, -32, 0, 28)
+		stat.TextXAlignment = Enum.TextXAlignment.Center
+	end
+	teamHeading.Position = UDim2.fromOffset(16, 240)
+	teamHeading.Size = UDim2.new(1, -32, 0, 28)
+	teamList.Position = UDim2.fromOffset(16, 274)
+	teamList.Size = UDim2.new(1, -32, 0, 132)
+	hint.Position = UDim2.fromOffset(16, 410)
+	hint.Size = UDim2.new(1, -32, 0, 46)
+	hint.TextSize = 18
+	countdownBar.Position = UDim2.fromOffset(16, 460)
+	countdownBar.Size = UDim2.new(1, -32, 0, 6)
+	againButton.Position = UDim2.new(0, 16, 1, -154)
+	lobbyButton.Position = UDim2.new(0, 16, 1, -80)
+	againButton.Size = UDim2.new(1, -32, 0, 64)
+	lobbyButton.Size = againButton.Size
+	againText.TextSize = 23
+	lobbyText.TextSize = 23
+end
+
 applyLayout = function(layout)
 	compact = layout ~= "normal"
-	local margin = if compact then 20 else 24
-	Ui.headerHeight(window.root, if compact then 68 else 136)
-	header.Valley.Size = if compact then UDim2.fromOffset(280, 68) else UDim2.fromOffset(460, 136)
-	header.Valley.Position = UDim2.new(1, if compact then -181 else -82, 0, 0)
-	medal.Size = if compact then UDim2.fromOffset(54, 54) else UDim2.fromOffset(108, 108)
-	header.Title.Position = if compact then UDim2.fromOffset(78, 0) else UDim2.fromOffset(134, 30)
-	header.Title.Size = if compact then UDim2.new(0.5, -82, 1, -4) else UDim2.fromOffset(302, 42)
+	portrait = layout == "portrait"
+	local alignment = if portrait then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+	resultsHeading.TextXAlignment = alignment
+	teamHeading.TextXAlignment = alignment
+	for _, row in results do
+		row.amount.TextXAlignment = alignment
+		row.caption.TextXAlignment = alignment
+	end
 	postcard.Visible = not compact
 	resultsHeading.Parent = if compact then body else header
 	resultsHeading.TextColor3 = if compact then C.ink else C.text
-	resultsHeading.Position = if compact then UDim2.fromOffset(margin, 10) else UDim2.fromOffset(134, 76)
+	if portrait then
+		layoutPortrait()
+		layoutPlayers()
+		return
+	end
+	timer.Position = UDim2.new(1, -78, 0.5, 0)
+	local margin = if compact then 16 else 24
+	Ui.headerHeight(window.root, if compact then 68 else 136)
+	-- У телефона системные кнопки слева поверх гор. Название и таймер правее них.
+	header.Valley.Size = if compact then UDim2.fromOffset(236, 68) else UDim2.fromOffset(460, 136)
+	header.Valley.Position = if compact then UDim2.fromOffset(236, 0) else UDim2.new(1, -82, 0, 0)
+	medal.Position = UDim2.new(0, if compact then 188 else 14, 0.5, 0)
+	medal.Size = if compact then UDim2.fromOffset(56, 56) else UDim2.fromOffset(108, 108)
+	header.Title.Position = if compact then UDim2.fromOffset(254, 0) else UDim2.fromOffset(134, 30)
+	header.Title.Size = if compact then UDim2.new(1, -450, 1, -2) else UDim2.fromOffset(302, 42)
+	resultsHeading.Position = if compact then UDim2.fromOffset(margin, 5) else UDim2.fromOffset(134, 76)
 	resultsHeading.Size = if compact then UDim2.new(0.45, -margin - 8, 0, 28) else UDim2.fromOffset(300, 28)
 	for i, stat in { delivered, teamSnow } do
 		stat.Parent = if compact then body else postcard
 		stat.Position = if compact
-			then UDim2.new(1, -margin, 0, if i == 1 then 10 else 152)
+			then UDim2.new(1, -margin, 0, if i == 1 then 5 else 124)
 			else UDim2.new(1, -18, 0, 58 + 34 * i)
 		stat.Size = if compact
 			then UDim2.new(if i == 1 then 0.55 else 0.44, -margin - 8, 0, 28)
 			else UDim2.new(1, -36, 0, 28)
 		stat.TextXAlignment = if compact then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
 	end
-	totals.Position = UDim2.fromOffset(margin, if compact then 42 else 0)
-	totals.Size = UDim2.new(1, -2 * margin, 0, if compact then 96 else 124)
+	totals.Position = UDim2.fromOffset(margin, if compact then 34 else 0)
+	totals.Size = UDim2.new(1, -2 * margin, 0, if compact then 84 else 124)
 	for _, row in results do
 		local left = if compact then 78 else 103
 		row.art.Size = if compact then UDim2.fromOffset(60, 60) else UDim2.fromOffset(88, 88)
@@ -448,16 +526,16 @@ applyLayout = function(layout)
 		row.amount.Position = UDim2.new(0, left, 0.5, -9)
 		row.amount.Size = UDim2.new(1, -left - 8, 0, 48)
 	end
-	teamHeading.Position = UDim2.fromOffset(margin, if compact then 152 else 142)
+	teamHeading.Position = UDim2.fromOffset(margin, if compact then 124 else 142)
 	teamHeading.Size = if compact then UDim2.new(0.56, -margin - 8, 0, 28) else UDim2.fromOffset(456, 28)
-	teamList.Position = UDim2.fromOffset(margin, if compact then 180 else 178)
+	teamList.Position = UDim2.fromOffset(margin, if compact then 156 else 178)
 	teamList.Size = if compact then UDim2.new(1, -2 * margin, 0, 60) else UDim2.fromOffset(458, 146)
-	hint.Position = UDim2.fromOffset(margin, if compact then 246 else 338)
-	hint.Size = UDim2.new(1, -2 * margin, 0, if compact then 24 else 30)
-	hint.TextSize = if compact then 16 else 18
+	hint.Position = UDim2.fromOffset(margin, if compact then 224 else 338)
+	hint.Size = UDim2.new(1, -2 * margin, 0, if compact then 26 else 30)
+	hint.TextSize = if compact then 18 else 20
 	countdownBar.Position = UDim2.new(0, margin, 1, if compact then -98 else -116)
 	countdownBar.Size = UDim2.new(1, -2 * margin, 0, if compact then 4 else 6)
-	local buttonH = if compact then 60 else 72
+	local buttonH = if compact then 66 else 72
 	againButton.Position = UDim2.new(0, margin, 1, -margin - buttonH)
 	lobbyButton.Position = UDim2.new(0.5, 8, 1, -margin - buttonH)
 	againButton.Size = UDim2.new(0.5, -margin - 8, 0, buttonH)
@@ -585,7 +663,8 @@ local function refreshDecisions()
 	hint.TextColor3 = if again and not saving then C.greenDark else C.inkSoft
 	local timed = choosing
 	timerText.Text = if timed then L("MatchEnd.Time", { n = t }) else "…"
-	Ui.setIcon(timerIcon, if timed then "Clock" elseif again then "Play" else "Leave")
+	Ui.setIcon(timerIcon, if timed then "ClockArt" elseif again then "Play" else "Leave")
+	timerIcon.ImageColor3 = if timed then C.white else C.textSoft
 	countdownBar.Visible = timed
 	if timed then
 		countdownMax = math.max(countdownMax, t)
@@ -605,11 +684,16 @@ local function addPlayer(p)
 	)
 	local avatar = Ui.new("ImageLabel", {
 		Name = "Avatar",
-		Position = UDim2.fromOffset(6, 7),
-		Size = UDim2.fromOffset(54, 54),
+		AnchorPoint = Vector2.new(0, 0.5),
 		Image = "",
-		BackgroundTransparency = 1,
+		BackgroundColor3 = C.paper,
 		Parent = card,
+	}, { Ui.corner(3), Ui.border(2, C.card) })
+	local tape = Ui.art("Tape", {
+		Position = UDim2.new(0.5, -34, 0, -10),
+		Size = UDim2.fromOffset(68, 22),
+		Rotation = -5,
+		Parent = avatar,
 	})
 	local icon =
 		Ui.icon("Clock", { Name = "Choice", AnchorPoint = Vector2.new(0, 0.5), ImageColor3 = C.inkSoft, Parent = card })
@@ -623,6 +707,7 @@ local function addPlayer(p)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = card,
 	})
+	local statusLimit = Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 12 })
 	local status = Ui.label({
 		Name = "Decision",
 		Text = "",
@@ -630,8 +715,10 @@ local function addPlayer(p)
 		FontFace = Ui.Font.medium,
 		TextColor3 = C.inkSoft,
 		Parent = card,
-	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 12 }) })
+	}, { statusLimit })
 	roster[p] = {
+		statusLimit = statusLimit,
+		tape = tape,
 		card = card,
 		avatar = avatar,
 		icon = icon,
@@ -667,23 +754,13 @@ for _, p in ipairs(Players:GetPlayers()) do
 	addPlayer(p)
 end
 
-local hiddenHud = {}
-local function hideHud()
-	for _, name in ipairs({ "GameHud", "ToolTouchGui" }) do
-		local gui = playerGui:FindFirstChild(name)
-		if gui and gui:IsA("ScreenGui") and hiddenHud[gui] == nil then
-			hiddenHud[gui] = gui.Enabled
-			gui.Enabled = false
-		end
+-- Задержка перед итогами и само окно используют один флаг.
+-- GameHud учитывает его вместе с открытыми окнами, включая магазин.
+local function setResultsOpen(open)
+	local hud = playerGui:FindFirstChild("GameHud")
+	if hud then
+		hud:SetAttribute("ResultsOpen", open)
 	end
-end
-local function restoreHud()
-	for gui, enabled in pairs(hiddenHud) do
-		if gui.Parent then
-			gui.Enabled = enabled
-		end
-	end
-	table.clear(hiddenHud)
 end
 local function showReopen()
 	reopenGui.Enabled = true
@@ -696,7 +773,7 @@ onOpen = function()
 	layoutPlayers()
 	reopenGui.Enabled = false
 	refreshDelivered()
-	hideHud()
+	setResultsOpen(true)
 	if presented then
 		settleResults()
 	else
@@ -707,7 +784,7 @@ onOpen = function()
 end
 onClose = function()
 	settleResults()
-	restoreHud()
+	setResultsOpen(false)
 	if workspace:GetAttribute("MatchState") == "finished" then
 		showReopen()
 	end
@@ -750,7 +827,7 @@ local function onMatchState()
 			return
 		end
 		ShopGui.close()
-		hideHud()
+		setResultsOpen(true)
 		showReopen()
 		task.delay(remaining, function()
 			-- Игрок мог сам открыть и снова закрыть итоги до конца волны.
@@ -763,7 +840,7 @@ local function onMatchState()
 		presented = false
 		countdownMax = 0
 		window.close()
-		restoreHud()
+		setResultsOpen(false)
 		reopenGui.Enabled = false
 	end
 end

@@ -21,7 +21,7 @@ local FULL_RATIO = 0.9 -- показывать с 90% рюкзака
 local METERS_PER_STUD = 0.28
 local ELLIPSE_X, ELLIPSE_Y = 0.3, 0.26 -- полуоси эллипса стрелки (доля экрана)
 local UPDATE_EVERY = 0.1
-local SELL = { Icon = "Melter", Text = "Hud.SellMarker", Offset = Vector3.new(0, 7, 0), Near = 16 }
+local SELL = { Icon = "MelterArt", Text = "Hud.SellMarker", Offset = Vector3.new(0, 7, 0), Near = 16 }
 local MANHOLE = { Icon = "ToolSnowPusher", Text = "Hud.ManholeMarker", Offset = Vector3.new(0, 4, 0), Near = 0 }
 local MANHOLE_RATE = math.round(config.ManholePayRatio * 100)
 local TOOL_ICONS: { [string]: string } = { Shovel = "ToolShovel", Blower = "ToolSnowPusher", Vacuum = "ToolSnowblower" }
@@ -47,9 +47,8 @@ local marker = Ui.pill({
 	BackgroundColor3 = Ui.Color.night,
 	Parent = screen,
 }, {
-	Ui.icon("Melter", {
+	Ui.icon("MelterArt", {
 		Name = "Icon",
-		ImageColor3 = Ui.Color.gold,
 		Size = UDim2.fromOffset(26, 26),
 		Position = UDim2.fromOffset(8, 6),
 	}),
@@ -90,11 +89,10 @@ local arrow = new("Frame", {
 		BorderSizePixel = 0,
 	}, { Ui.corner("full") }),
 })
-local arrowIcon = Ui.icon("Melter", {
+local arrowIcon = Ui.icon("MelterArt", {
 	Name = "ArrowIcon",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Size = UDim2.fromOffset(28, 28),
-	ImageColor3 = Ui.Color.gold,
 	Parent = screen,
 })
 local scale = new("UIScale", { Parent = arrow })
@@ -241,9 +239,6 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 			style = nextStyle
 			Ui.setIcon(markerIcon, style.Icon)
 			Ui.setIcon(arrowIcon, style.Icon)
-			local tint = if style == SELL then Ui.Color.gold else Ui.Color.white
-			markerIcon.ImageColor3 = tint
-			arrowIcon.ImageColor3 = tint
 		end
 	end
 	if not zone or not zone.Parent then

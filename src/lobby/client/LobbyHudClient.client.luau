@@ -1,6 +1,7 @@
 -- A strip of illustrated stamps, a combined career and crystal panel and a
 -- departure ticket. The ticket hands its space to the party dock on boarding.
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +32,12 @@ local gui = new("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = player:WaitForChild("PlayerGui"),
 })
+-- The active window already carries its own balance and controls. Keep
+-- updates running, but never leave a second wallet underneath its header.
+gui.Enabled = not Ui.hasOpenWindow()
+Ui.windowChanged:Connect(function(open)
+	gui.Enabled = not open
+end)
 
 -- Группа в углу экрана со своим масштабом (макет 1280x720)
 local function group(name, anchor, position, size, maxScale)
@@ -69,8 +76,12 @@ end
 local STAMP, PITCH = 108, 116
 local LENGTH = 3 * PITCH + STAMP
 local cream = Color3.fromRGB(255, 247, 222)
-local nav, navScale =
-	group("Navigation", Vector2.new(0, 0.5), UDim2.new(0, 18, 0.5, 0), Vector2.new(STAMP, LENGTH), 1.04)
+local nav = new("Frame", {
+	Name = "Navigation",
+	BackgroundTransparency = 1,
+	Parent = gui,
+})
+local navScale = new("UIScale", { Parent = nav })
 
 -- A single strip of webbing behind the stamps. Only the ends and the
 -- exposed seams need stitches. No controls or hit targets live on this strip.
@@ -126,7 +137,7 @@ local function navButton(name, angle)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = C.ink,
 		Parent = print,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 13 }) })
+	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 13 }) })
 	table.insert(stamps, button)
 	return button
 end
@@ -146,10 +157,10 @@ dailyBtn.Activated:Connect(DailyGui.toggle)
 upgradesBtn.Activated:Connect(StatsGui.toggle)
 
 local dailyDot = Ui.badge(dailyBtn)
-dailyDot.Size = UDim2.fromOffset(16, 16)
-dailyDot.BackgroundColor3 = C.gold
-dailyDot.Position = UDim2.new(1, -9, 0, 9)
-Ui.spark(dailyDot, UDim2.fromScale(0.5, 0.5), 11, C.ink)
+dailyDot.Size = UDim2.fromOffset(21, 21)
+dailyDot.BackgroundColor3 = C.red
+dailyDot.Position = UDim2.new(1, -10, 0, 10)
+Ui.spark(dailyDot, UDim2.fromScale(0.5, 0.5), 13, C.goldLight)
 local function refreshDailyDot()
 	dailyDot.Visible = player:GetAttribute("DailyReady") == true
 end
@@ -301,7 +312,7 @@ do
 		TextScaled = true,
 		TextColor3 = cream,
 		Parent = careerButton,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 12 }) })
+	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12 }) })
 	local _, setXP = Ui.bar({
 		Position = UDim2.fromOffset(57, 40),
 		Size = UDim2.new(1, -71, 0, 6),
@@ -318,15 +329,28 @@ do
 	end
 	Career.watch(player, updateLevel)
 	updateLevel()
-	local panel = Ui.window({
+	local panel
+	panel = Ui.window({
 		Name = "CareerGui",
 		Title = L("Career.Title"),
 		Icon = "Star",
 		Size = Vector2.new(880, 610),
 		Compact = Vector2.new(880, 446),
 		Narrow = Vector2.new(800, 424),
+		Portrait = Vector2.new(432, 780),
+		OnLayout = function(mode)
+			local full = mode == "normal"
+			Ui.headerHeight(panel.root, if full then 88 else 68)
+			if mode == "portrait" then
+				return
+			end
+			local header = panel.root.Header
+			header.HeaderIcon.Position = UDim2.new(0, if full then 16 else 216, 0.5, 0)
+			header.Title.Position = UDim2.fromOffset(if full then 88 else 282, 0)
+			header.Title.Size = UDim2.new(0.62, if full then -88 else -282, 1, 0)
+			header.Valley.Size = UDim2.fromScale(if full then 0.44 else 0.38, 1)
+		end,
 	})
-	panel.closeButton.Position = UDim2.new(1, -36, 0, 34)
 	local refresh = CareerPanel.mount(panel.body)
 	careerButton.Activated:Connect(function()
 		refresh()
@@ -334,39 +358,82 @@ do
 	end)
 end
 
--- Leave enough room for the Roblox controls and the touch joystick. On
--- short screens use the free space along the top, taking the live balance
--- width into account. All four targets keep their original scale.
+-- Lay out against the device-safe area, including the live width of the
+-- Roblox bar and the wallet. Keep the truck numbers clear on short screens.
 local function fitNavigation()
 	local viewport = gui.AbsoluteSize
-	local scale = navScale.Scale
-	local reserve = if UserInputService.TouchEnabled then 324 else 156
-	local horizontal = viewport.Y < LENGTH * scale + reserve
+	if viewport.X <= 0 or viewport.Y <= 0 then
+		return
+	end
+	local touch = UserInputService.TouchEnabled
+	local portrait = viewport.Y > viewport.X * 1.2
+	local topBar = GuiService.TopbarInset
+	local top = math.max(54, GuiService:GetGuiInset().Y, topBar.Max.Y)
+	local left = math.max(216, topBar.Min.X + 10)
+	local walletTop = if left + right.AbsoluteSize.X + 28 > viewport.X then top + 6 else 12
+	right.AnchorPoint = Vector2.new(if portrait then 0.5 else 1, 0)
+	right.Position = if portrait then UDim2.new(0.5, 0, 0, top + 6) else UDim2.new(1, -16, 0, walletTop)
+	local scale = math.min(Ui.screenScale(0.75, 1.04), math.max(0.5, (viewport.X - 22) / LENGTH))
+	local bottom = if touch then 166 else 36
+	local verticalSpace = viewport.Y - top - bottom
+	local horizontal = portrait or verticalSpace < (LENGTH + 52) * scale or viewport.X < 520
+	local half = LENGTH * scale * 0.5
+	local limit = viewport.X - right.AbsoluteSize.X - 30 - half
+	local fits = limit >= left + half
+	local gridTop = top + 10
+	local gridPitch = STAMP + 12
+	local gridSide = gridPitch + STAMP
+	-- Leave the bottom 104 px to the thumbstick and a few extra pixels
+	-- around the tilted paper. Keep enough room to read the four captions.
+	local gridScale = math.min(math.max(scale, 0.8), (viewport.Y - gridTop - 104) / (gridSide + 8))
+	local grid = horizontal
+		and viewport.X > viewport.Y
+		and not fits
+		and gridScale >= 0.6
+		and (walletTop == 12 or viewport.X - right.AbsoluteSize.X > gridSide * gridScale + 42)
+	navScale.Scale = if grid then gridScale else scale
 	ribbon.Visible = not horizontal
-	if horizontal then
-		local half = LENGTH * scale * 0.5
-		local limit = viewport.X - right.AbsoluteSize.X - 30 - half
-		local fits = limit >= 216 + half
-		local x = if fits then math.clamp(viewport.X / 2, 216 + half, limit) else viewport.X / 2
-		local y = if fits then 10 else right.AbsoluteSize.Y + 22
+	if portrait then
+		-- The depot numbers sit directly beneath the wallet in portrait.
+		-- Keep them visible by grouping the stamps with the ticket instead.
+		local reserve = if touch then 136 else 24
+		local ticketHeight = 109 * Ui.screenScale(0.75, 1.04)
+		nav.Size = UDim2.fromOffset(LENGTH, STAMP)
+		nav.AnchorPoint = Vector2.new(0.5, 1)
+		nav.Position = UDim2.new(0.5, 0, 1, -reserve - ticketHeight - 16)
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, top + right.AbsoluteSize.Y + 18)
+	elseif grid then
+		nav.Size = UDim2.fromOffset(gridSide, gridSide)
+		nav.AnchorPoint = Vector2.zero
+		nav.Position = UDim2.fromOffset(12, gridTop)
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, gridTop + STAMP * scale + 12)
+	elseif horizontal then
+		local x = if fits then math.clamp(viewport.X / 2, left + half, limit) else viewport.X / 2
+		local y = if fits then 12 else math.max(top, walletTop + right.AbsoluteSize.Y) + 8
 		nav.Size = UDim2.fromOffset(LENGTH, STAMP)
 		nav.AnchorPoint = Vector2.new(0.5, 0)
 		nav.Position = UDim2.fromOffset(math.round(x), y)
 		toasts.holder.Position = UDim2.new(0.5, 0, 0, y + STAMP * scale + 12)
 	else
+		local verticalHalf = (LENGTH + 52) * scale * 0.5
+		local center = math.clamp(viewport.Y / 2, top + verticalHalf, viewport.Y - bottom - verticalHalf)
 		nav.Size = UDim2.fromOffset(STAMP, LENGTH)
 		nav.AnchorPoint = Vector2.new(0, 0.5)
-		nav.Position = UDim2.new(0, 18, 0.5, 0)
-		toasts.holder.Position = UDim2.new(0.5, 0, 0, 90)
+		nav.Position = UDim2.fromOffset(18, math.round(center))
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, math.max(90, top + 10))
 	end
 	for index, button in stamps do
 		local shift = if index % 2 == 0 then 3 else -3
 		local center = (index - 1) * PITCH + STAMP / 2
-		button.Position = if horizontal then UDim2.new(0, center, 0.5, shift) else UDim2.new(0.5, shift, 0, center)
+		button.Position = if grid
+			then UDim2.fromOffset((index - 1) % 2 * gridPitch + STAMP / 2, (index - 1) // 2 * gridPitch + STAMP / 2)
+			elseif horizontal then UDim2.new(0, center, 0.5, shift)
+			else UDim2.new(0.5, shift, 0, center)
 	end
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitNavigation)
-navScale:GetPropertyChangedSignal("Scale"):Connect(fitNavigation)
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fitNavigation)
+UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(fitNavigation)
 right:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitNavigation)
 fitNavigation()
 
@@ -402,6 +469,14 @@ end
 
 -- Внизу по центру: «ИГРАТЬ» — сервер ставит на площадку набирающейся группы или сразу запускает свою игру.
 local playGroup = group("Play", Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -24), Vector2.new(310, 109), 1.04)
+local function fitTicket()
+	local viewport = gui.AbsoluteSize
+	local raised = UserInputService.TouchEnabled and (viewport.X < 520 or viewport.Y > viewport.X * 1.2)
+	playGroup.Position = UDim2.new(0.5, 0, 1, if raised then -136 else -24)
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTicket)
+UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(fitTicket)
+fitTicket()
 local playBtn = signButton(playGroup, "Play", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), -1.5)
 local ticket = Ui.art("Ticket", { Name = "Ticket", Size = UDim2.fromScale(1, 1), Parent = playBtn })
 Ui.label({

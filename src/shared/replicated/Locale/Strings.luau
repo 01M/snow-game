@@ -347,6 +347,10 @@ return {
 	["Collection.Found"] = { en = "FOUND:", ru = "НАЙДЕНО:" },
 
 	-- Вкладка «Подсказки»
+	["Tip.HandTouch"] = {
+		en = "Tap the mitten to scoop snow. With the Hold upgrade, keep your finger on the button. Tap the equipped tool in the hotbar again to put it away.",
+		ru = "Нажимай на варежку, чтобы сгребать снег. С улучшением «Удержание» можно просто держать палец на кнопке. Чтобы убрать инструмент, снова коснись его значка внизу.",
+	},
 	["Tip.Hand"] = {
 		en = "Click with empty hands to scoop up snow. The “Hold” upgrade lets you just hold the button. To put a tool away, press its key again.",
 		ru = "Кликай пустой рукой, чтобы сгребать снег. Апгрейд «Удержание» позволяет просто зажать кнопку. Чтобы убрать инструмент, нажми его клавишу ещё раз.",

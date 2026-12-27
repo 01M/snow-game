@@ -29,14 +29,17 @@ notice.OnClientEvent:Connect(function(kind: any, a: any, b: any)
 	if kind == "NotEnough" and type(a) == "number" then
 		toasts.show(L("Notice.NotEnoughCash", { price = Ui.number(a) }), "error", "Cash")
 	elseif kind == "BoughtTool" and type(a) == "string" then
-		toasts.show(L("Notice.BoughtTool", { tool = L("Tool." .. a) }), "reward", TOOL_ICONS[a] or "Check")
-		Ui.Sound.play("purchase")
+		toasts.show(
+			L("Notice.BoughtTool", { tool = L("Tool." .. a) }),
+			"reward",
+			TOOL_ICONS[a] or "Check",
+			false,
+			"purchase"
+		)
 	elseif kind == "BoughtUpgrade" and type(a) == "string" and type(b) == "string" then
 		local name = L("Upgrade." .. a .. "." .. b .. ".Name")
-		toasts.show(L("Notice.BoughtUpgrade", { name = name }), "reward", "Upgrade")
-		Ui.Sound.play("purchase")
+		toasts.show(L("Notice.BoughtUpgrade", { name = name }), "reward", "Upgrade", false, "purchase")
 	elseif kind == "BoughtBackpack" and type(a) == "number" then
-		toasts.show(L("Notice.BoughtBackpack", { n = a }), "reward", "Backpack")
-		Ui.Sound.play("purchase")
+		toasts.show(L("Notice.BoughtBackpack", { n = a }), "reward", "Backpack", false, "purchase")
 	end
 end)

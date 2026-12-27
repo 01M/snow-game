@@ -399,8 +399,13 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		{ Id = "Passes", Text = L("Shop.Section.Passes"), Icon = "VipArt" },
 		{ Id = "Products", Text = L("Shop.Section.Products"), Icon = "ShopArt" },
 	}, function(id)
+		local turn = active ~= id
 		active = id
 		layout()
+		if turn then
+			local sizing = PROFILE[window.layout()]
+			Ui.Motion.turnPage(body, id == "Products", sizing.nav, sizing.footer)
+		end
 		onOpen()
 	end)
 	tabs.setMode("row")

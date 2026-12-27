@@ -16,6 +16,8 @@ type Card = {
 	icon: ImageLabel,
 	scene: ImageLabel,
 	seal: ImageLabel,
+	sealScale: UIScale,
+	shownLevel: number?,
 	foil: UIStroke,
 	iconScale: UIScale,
 	title: TextLabel,
@@ -119,8 +121,25 @@ local function refresh()
 		card.desc.Text = L("Stat." .. stat.Id .. ".Desc")
 		card.level.Text = if isLoaded then L("Stats.Level", { n = level, max = max }) else L("Stats.Loading")
 		card.level.TextColor3 = accent
-		for i, pip in card.pips do
-			pip.BackgroundColor3 = if isLoaded and i <= level then accent else C.paperShade
+		-- Animate the new notch on the replicated level change. Other refreshes
+		-- (balance, focus, price) must not restart or cut off the ink sweep.
+		local previous = card.shownLevel
+		if isLoaded and previous ~= level then
+			for i, pip in card.pips do
+				pip.BackgroundColor3 = accent
+				pip.Visible = i <= level
+				if
+					previous
+					and i == level
+					and level > previous
+					and currentWindow.isOpen()
+					and not Ui.Motion.reduced()
+				then
+					pip.Size = UDim2.fromScale(0, 1)
+					Ui.Motion.tween(pip, 0.27, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Cubic)
+				end
+			end
+			card.shownLevel = level
 		end
 		card.current.Text = if isLoaded then effectText(stat, level) else ""
 		card.next.Text = if not isLoaded
@@ -156,8 +175,15 @@ local function refresh()
 	currentWindow.setDefaultSelection(default)
 end
 local function selectCard(card: Card, scrollToCard: boolean?)
+	local changed = selected ~= card.stat.Id
 	selected = card.stat.Id
 	refresh()
+	if changed and not Ui.Motion.reduced() then
+		card.sealScale.Scale = 1.24
+		card.seal.Rotation = 19
+		Ui.Motion.tween(card.sealScale, 0.13, { Scale = 1 }, Enum.EasingStyle.Back)
+		Ui.Motion.tween(card.seal, 0.15, { Rotation = 9 })
+	end
 	if scrollToCard then
 		reveal(card)
 	end
@@ -192,8 +218,12 @@ local function buy(card: Card)
 		showMessage("Stats.Bought", C.greenDark, { name = L("Stat." .. stat.Id .. ".Name"), n = result.level })
 		local currentWindow = window
 		if currentWindow and currentWindow.isOpen() then
-			Ui.Motion.pop(card.iconScale)
-			Ui.Motion.pop(card.levelScale)
+			if not Ui.Motion.reduced() then
+				card.iconScale.Scale = 0.92
+				card.levelScale.Scale = 1.12
+				Ui.Motion.tween(card.iconScale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+				Ui.Motion.tween(card.levelScale, 0.22, { Scale = 1 })
+			end
 			Ui.Sound.play("purchase")
 		end
 	elseif status == "NotEnough" then
@@ -294,17 +324,21 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 	local pips = {}
 	local steps = Crystals.maxLevel(stat)
 	for i = 1, steps do
-		table.insert(
-			pips,
-			Ui.new("Frame", {
-				Name = "Level" .. i,
-				Size = UDim2.new(1 / steps, -4 * (steps - 1) / steps, 1, 0),
-				LayoutOrder = i,
-				BackgroundColor3 = C.surfaceLine,
-				BorderSizePixel = 0,
-				Parent = pipRow,
-			}, { Ui.corner(2), Ui.border(1, C.woodLight) })
-		)
+		local track = Ui.new("Frame", {
+			Name = "Level" .. i,
+			Size = UDim2.new(1 / steps, -4 * (steps - 1) / steps, 1, 0),
+			LayoutOrder = i,
+			BackgroundColor3 = C.paperShade,
+			BorderSizePixel = 0,
+			Parent = pipRow,
+		}, { Ui.corner(2), Ui.border(1, C.woodLight) })
+		pips[i] = Ui.new("Frame", {
+			Name = "Fill",
+			Size = UDim2.fromScale(1, 1),
+			Visible = false,
+			BorderSizePixel = 0,
+			Parent = track,
+		}, { Ui.corner(2) })
 	end
 	local current = Ui.label({
 		Name = "Current",
@@ -344,6 +378,7 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 		scene = scene,
 		foil = foil,
 		seal = seal,
+		sealScale = Ui.new("UIScale", { Parent = seal }),
 		iconScale = iconScale,
 		title = title,
 		desc = desc,

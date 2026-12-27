@@ -4,7 +4,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local findEvent = snowGame:WaitForChild("Remotes"):WaitForChild("FindEvent") :: RemoteEvent
@@ -65,21 +64,10 @@ for _, part in CollectionService:GetTagged("SharedLostFind") do
 	watch(part)
 end
 
--- Sounds live in SoundService: the text goes to the shared toast stack (SnowGame.Toasts)
-local function makeSound(id: string, volume: number): Sound
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.Volume = volume
-	sound.Parent = SoundService
-	return sound
-end
-local pingSound = makeSound("rbxasset://sounds/electronicpingshort.wav", 0.5)
-local jackpotSound = makeSound("rbxasset://sounds/victory.wav", 0.6)
-
--- A large gold toast with the icon of what was found; the sound plays at once even if the toast waits in the queue
-local function show(text: string, sound: Sound, icon: string)
-	Toasts.get().show(text, "reward", icon, true)
-	sound:Play()
+-- Let the queue sound the notice when it is visible. Zone and match
+-- payouts are already scored by the light chase and the results panel.
+local function show(text: string, cue: string, icon: string)
+	Toasts.get().show(text, "reward", icon, true, cue)
 end
 
 local function iconOf(id: string?): string
@@ -95,20 +83,20 @@ findEvent.OnClientEvent:Connect(function(kind: string, id: string?, value: numbe
 	-- id — вещь коллекции, у ZoneCrystals — имя зоны
 	local name = if id and kind ~= "ZoneCrystals" then L("Find.Item." .. id) else nil
 	if kind == "Ice" then
-		show(L("Find.Ice", { n = value }), pingSound, "Snow")
+		show(L("Find.Ice", { n = value }), "click", "SnowArt")
 	elseif kind == "Gold" then
-		show(L("Find.Gold", { cash = value }), jackpotSound, "Cash")
+		show(L("Find.Gold", { cash = value }), "reward", "CashArt")
 	elseif kind == "New" then
-		show(L("Find.New", { name = name, n = value }), pingSound, iconOf(id))
+		show(L("Find.New", { name = name, n = value }), "reward", iconOf(id))
 	elseif kind == "Duplicate" then
-		show(L("Find.Duplicate", { name = name, cash = value }), pingSound, iconOf(id))
+		show(L("Find.Duplicate", { name = name, cash = value }), "purchase", iconOf(id))
 	elseif kind == "SetDone" then
-		show(L("Find.SetDone", { n = value }), jackpotSound, "Gem")
+		show(L("Find.SetDone", { n = value }), "zone", "GemArt")
 	elseif kind == "ZoneCrystals" then
-		show(L("Find.ZoneCrystals", { zone = L("Zone." .. tostring(id)), n = value }), pingSound, "Gem")
+		show(L("Find.ZoneCrystals", { zone = L("Zone." .. tostring(id)), n = value }), "silent", "GemArt")
 	elseif kind == "MatchCrystals" then
 		-- приходит вместе с наградой за последнюю зону: встаёт в очередь после неё
-		show(L("Find.MatchCrystals", { n = value }), jackpotSound, "Gem")
+		show(L("Find.MatchCrystals", { n = value }), "silent", "GemArt")
 	end
 	if id == "Gnome" then
 		local folder = workspace:WaitForChild("SnowYard"):FindFirstChild("Finds")

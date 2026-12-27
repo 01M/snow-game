@@ -2,7 +2,6 @@
 -- Одна метка над работой, которую ещё можно сделать. Не перехватывает указатель продажи или полки.
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
-local sound = game:GetService("SoundService")
 local shared = storage:WaitForChild("Shared")
 local Ui = require(shared:WaitForChild("Ui"))
 local L = require(shared:WaitForChild("Locale")).t
@@ -66,13 +65,6 @@ Ui.new("Frame", {
 	Parent = marker,
 }, { Ui.corner(2), Ui.border(1) })
 
-local chime = Instance.new("Sound")
-chime.Name = "RouteDone"
-chime.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-chime.Volume = 0.26
-chime.PlaybackSpeed = 1.25
-chime.Parent = sound
-
 local areas: { [string]: Instance } = {}
 for name in Routes.byZone do
 	local zone = yard:WaitForChild(name)
@@ -83,7 +75,6 @@ for name in Routes.byZone do
 			local shortcut = name == "Yard" and workspace:GetAttribute("PorchShortcut")
 			Toasts.get()
 				.show(L(if shortcut then "Route.ShortcutDone" else "Route." .. name .. "Done"), "reward", "Check")
-			chime:Play()
 		end
 	end)
 end
@@ -164,4 +155,3 @@ while workspace:GetAttribute("MatchState") ~= "finished" do
 end
 marker:Destroy()
 point:Destroy()
-chime:Destroy()

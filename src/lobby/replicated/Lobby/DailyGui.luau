@@ -22,6 +22,8 @@ type Card = {
 	state: Frame,
 	stamp: UIStroke,
 	postmark: ImageLabel,
+	stateScale: UIScale,
+	markScale: UIScale,
 	status: TextLabel,
 	ring: UIStroke,
 	glow: Frame,
@@ -42,6 +44,7 @@ local claiming = false
 local notice: { text: string, color: Color3, icon: string, expires: number }? = nil
 local celebratingDay: number? = nil
 local celebrationToken = 0
+local folded = false
 local function today(): number
 	local day = player:GetAttribute("DailyDay")
 	return if typeof(day) == "number" then day else 1
@@ -99,6 +102,11 @@ local function refresh()
 		if GuiService.SelectedObject == card.frame and not card.frame.Selectable then
 			GuiService.SelectedObject = currentWindow.closeButton
 		end
+		-- Replication can precede the response. Keep the printed door in
+		-- place until the claim resolves so it cannot appear to open twice.
+		if claiming and isToday then
+			continue
+		end
 		card.ring.Color = if active then C.gold elseif milestone then C.goldDark else C.wood
 		card.ring.Thickness = if active then 3 else 1
 		card.glow.Visible = active
@@ -117,7 +125,9 @@ local function refresh()
 		card.icon.ImageTransparency = if missed then 0.46 elseif open then 0.14 else 0
 		card.star.Visible = milestone and not open
 		card.star.ImageTransparency = if missed then 0.38 else 0
-		card.postmark.Visible = open
+		local impressing = celebratingDay == day and not folded
+		card.postmark.Visible = open and not impressing
+		card.state.Visible = not impressing
 		card.status.Text = L(
 			if open
 				then "Daily.DayClaimed"
@@ -162,6 +172,7 @@ local function claim()
 		return
 	end
 	claiming = true
+	local token = celebrationToken
 	notice = nil
 	refresh()
 	local ok, result = pcall(function()
@@ -173,13 +184,13 @@ local function claim()
 	if status == "Ok" then
 		showNotice("Daily.Got", C.goldLight, "Check", { n = result.reward })
 		local currentWindow = window
-		if currentWindow and currentWindow.isOpen() then
+		if currentWindow and currentWindow.isOpen() and token == celebrationToken then
 			-- Celebrate only the confirmed response. Balance reads the server's Crystals attribute separately.
 			local card = cards[result.day - Daily.windowStart(today()) + 1]
-			if card then
-				celebrationToken += 1
-				local token = celebrationToken
+			if card and not Ui.Motion.reduced() then
 				celebratingDay = result.day
+				folded = false
+				refresh()
 				card.door.BackgroundColor3 = parchment
 				card.door.Size = UDim2.fromScale(1, 1)
 				Ui.Motion.tween(card.door, 0.3, { Size = UDim2.fromScale(0.055, 1), BackgroundColor3 = C.red })
@@ -187,14 +198,33 @@ local function claim()
 				Ui.Motion.countUp(card.amount, 0, result.reward, nil, function(n)
 					return "+" .. Ui.number(math.floor(n + 0.5))
 				end)
+				-- The ink hits after the cover folds away. Only these two
+				-- printed details move, so the hit target and amount stay put.
+				task.delay(0.21, function()
+					if token ~= celebrationToken or celebratingDay ~= result.day then
+						return
+					end
+					folded = true
+					refresh()
+					if not Ui.Motion.reduced() then
+						card.markScale.Scale = 1.3
+						card.stateScale.Scale = 1.12
+						card.postmark.ImageTransparency = 0
+						Ui.Motion.tween(card.markScale, 0.12, { Scale = 1 }, Enum.EasingStyle.Back)
+						Ui.Motion.tween(card.stateScale, 0.12, { Scale = 1 }, Enum.EasingStyle.Back)
+						Ui.Motion.tween(card.postmark, 0.32, { ImageTransparency = 0.25 })
+					end
+					Ui.Sound.play("stamp")
+				end)
 				task.delay(0.5, function()
 					if token == celebrationToken then
 						celebratingDay = nil
 						refresh()
 					end
 				end)
+			else
+				Ui.Sound.play("stamp")
 			end
-			Ui.Sound.play("reward")
 		end
 	elseif status == "Already" or status == "NotYet" then
 		showNotice("Daily.Already", C.text, "Clock")
@@ -348,6 +378,8 @@ local function makeCard(parent: Instance, index: number): Card
 		frame = frame,
 		door = door,
 		postmark = postmark,
+		markScale = Ui.new("UIScale", { Parent = postmark }),
+		stateScale = Ui.new("UIScale", { Parent = state }),
 		title = title,
 		amount = amount,
 		icon = icon,
@@ -377,6 +409,10 @@ local function build()
 			end
 		end,
 		OnOpen = refresh,
+		OnClose = function()
+			celebrationToken += 1
+			celebratingDay = nil
+		end,
 	})
 	window = currentWindow
 	local body = currentWindow.body

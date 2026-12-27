@@ -4,7 +4,6 @@ local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -253,11 +252,11 @@ function Motion.pop(scale: UIScale, target: number?)
 	Motion.tween(scale, 0.3, { Scale = to }, Enum.EasingStyle.Back)
 end
 
--- Window open: 0.9 → 1 of `target` in 0.18 s
+-- Window open: let the cover settle without an elastic bounce
 function Motion.open(scale: UIScale, target: number?)
 	local to = target or 1
-	scale.Scale = if Motion.reduced() then to else to * 0.9
-	Motion.tween(scale, 0.18, { Scale = to }, Enum.EasingStyle.Back)
+	scale.Scale = if Motion.reduced() then to else to * 0.955
+	Motion.tween(scale, 0.225, { Scale = to }, Enum.EasingStyle.Quart)
 end
 
 -- Window close: down to 0.95 in 0.12 s, then `done` (hide the window there); the scale is put back
@@ -296,48 +295,9 @@ function Motion.countUp(label: TextLabel, from: number, to: number, duration: nu
 end
 
 -- ============================================================
--- Sound: UI sounds, local, in one SoundGroup "UI". An id of 0 means "not chosen yet": nothing plays
--- ============================================================
-local Sound = {}
+-- Local UI and world cues share one output and a bounded set of voices.
+local Sound = require(script:WaitForChild("Soundscape"))
 Ui.Sound = Sound
-
-Sound.Ids = {
-	click = 0,
-	purchase = 0,
-	error = 0,
-	reward = 0,
-} :: { [string]: number }
-Sound.Volume = 0.5
-
-local uiSounds: { [string]: Sound } = {}
-local uiSoundGroup: SoundGroup? = nil
-
-function Sound.play(name: string)
-	local id = Sound.Ids[name]
-	if not id or id == 0 or not RunService:IsClient() then
-		return
-	end
-	local group = uiSoundGroup
-	if not group then
-		local made = Instance.new("SoundGroup")
-		made.Name = "UI"
-		made.Parent = SoundService
-		uiSoundGroup = made
-		group = made
-	end
-	local sound: Sound = uiSounds[name]
-	if not sound then
-		local made = Instance.new("Sound")
-		made.Name = name
-		made.SoundGroup = group
-		made.Parent = group
-		uiSounds[name] = made
-		sound = made
-	end
-	sound.SoundId = "rbxassetid://" .. id
-	sound.Volume = Sound.Volume
-	sound:Play()
-end
 
 -- ============================================================
 -- Базовые помощники
@@ -580,6 +540,68 @@ function Ui.spark(parent: GuiObject, position: UDim2, size: number, color: Color
 	end
 end
 
+-- Fold the back of a sheet into the binding. Its width is relative to the
+-- page, so a live rotation never changes positions of the real controls.
+function Motion.turnPage(parent: Frame, forward: boolean, top: number?, bottom: number?)
+	local previous = parent:FindFirstChild("TurningLeaf")
+	if previous then
+		previous:Destroy()
+	end
+	if Motion.reduced() then
+		return
+	end
+	local side = if forward then 0 else 1
+	local leaf = Ui.new("Frame", {
+		Name = "TurningLeaf",
+		ZIndex = 10,
+		BackgroundColor3 = Ui.Color.paper,
+		AnchorPoint = Vector2.new(side, 0),
+		Position = UDim2.new(side, 0, 0, top or 0),
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Size = UDim2.new(0.36, 0, 1, -(top or 0) - (bottom or 0)),
+		Parent = parent,
+	})
+	Ui.paper(leaf)
+	Ui.new("UIGradient", {
+		Rotation = if forward then 0 else 180,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex("CEBC9C")),
+			ColorSequenceKeypoint.new(0.78, Ui.Color.white),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("D9C7A9")),
+		}),
+		Parent = leaf,
+	})
+	local shadow = Ui.new("Frame", {
+		Name = "Edge",
+		AnchorPoint = Vector2.new(1 - side, 0),
+		Position = UDim2.fromScale(1 - side, 0),
+		Size = UDim2.new(0, 6, 1, 0),
+		BackgroundColor3 = Ui.Color.woodDark,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Parent = leaf,
+	})
+	Motion.tween(shadow, 0.18, { BackgroundTransparency = 1 })
+	local tween = Motion.tween(leaf, 0.205, { Size = UDim2.new(0, 0, 1, leaf.Size.Y.Offset) }, Enum.EasingStyle.Cubic)
+	tween.Completed:Once(function()
+		leaf:Destroy()
+	end)
+end
+
+-- A registered impression, not a scale on the button's hit area.
+function Motion.stamp(image: ImageLabel)
+	if Motion.reduced() then
+		return
+	end
+	local scale = image:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	scale.Parent = image
+	scale.Scale = 1.46
+	image.ImageTransparency = 0.52
+	Motion.tween(image, 0.09, { ImageTransparency = 0 })
+	Motion.tween(scale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
 function Ui.paint(button: GuiObject, color: ButtonColor)
 	local c = BUTTON_COLORS[color]
 	button.BackgroundColor3 = c[1]
@@ -701,7 +723,12 @@ function Ui.button(p: ButtonProps): TextButton
 		end
 	end)
 	button.Activated:Connect(function()
-		Sound.play(if button:GetAttribute("Disabled") then "error" else "click")
+		-- A handler can disable its own button as soon as the RPC starts.
+		-- Only the response can tell us whether the action failed.
+		if not button:GetAttribute("Disabled") and not button:GetAttribute("Quiet") then
+			-- The action itself may open a window or turn a page on this signal.
+			task.defer(Sound.play, "click")
+		end
 	end)
 	return button
 end
@@ -869,7 +896,7 @@ export type ToastKind = "info" | "reward" | "error"
 export type Toasts = {
 	holder: Frame,
 	-- big = a larger toast for a find or a reward
-	show: (text: string, kind: ToastKind?, icon: string?, big: boolean?) -> (),
+	show: (text: string, kind: ToastKind?, icon: string?, big: boolean?, cue: string?) -> (),
 	cash: (amount: number) -> (),
 	setCompact: (active: boolean) -> (),
 	setRestingPosition: (value: UDim2) -> (),
@@ -978,7 +1005,7 @@ function Ui.toasts(parent: ScreenGui, position: UDim2?): Toasts
 		return frame, label, scale
 	end
 
-	type Waiting = { text: string, kind: ToastKind, icon: string?, big: boolean? }
+	type Waiting = { text: string, kind: ToastKind, icon: string?, big: boolean?, cue: string? }
 	local queue: { Waiting } = {}
 	local visible = 0
 	local limit = TOAST_VISIBLE
@@ -991,7 +1018,7 @@ function Ui.toasts(parent: ScreenGui, position: UDim2?): Toasts
 			order += 1
 			local frame = make(item.text, item.kind, item.icon, order, item.big)
 			if item.kind ~= "info" then
-				Sound.play(item.kind)
+				Sound.play(item.cue or item.kind)
 			end
 			task.delay(TOAST_TIME, function()
 				frame:Destroy()
@@ -1001,8 +1028,8 @@ function Ui.toasts(parent: ScreenGui, position: UDim2?): Toasts
 		end
 	end
 
-	local function show(text: string, kind: ToastKind?, icon: string?, big: boolean?)
-		table.insert(queue, { text = text, kind = kind or "info", icon = icon, big = big })
+	local function show(text: string, kind: ToastKind?, icon: string?, big: boolean?, cue: string?)
+		table.insert(queue, { text = text, kind = kind or "info", icon = icon, big = big, cue = cue })
 		while #queue > TOAST_QUEUE_MAX do
 			table.remove(queue, 1)
 		end
@@ -1139,8 +1166,17 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 	end
 
 	local function selectTab(id: string)
+		local moving = selectedId ~= id and selectedId ~= nil
 		selectedId = id
 		apply()
+		if moving then
+			local button = buttons[id]
+			local icon = button and button:FindFirstChild("Icon")
+			if icon and icon:IsA("ImageLabel") and not Motion.reduced() then
+				icon.Rotation = -10
+				Motion.tween(icon, 0.24, { Rotation = 0 }, Enum.EasingStyle.Back)
+			end
+		end
 	end
 
 	for i, item in items do
@@ -1167,7 +1203,11 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 			Parent = button,
 		}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = Ui.TextSize.caption }) })
 		buttons[item.Id] = button
+		button:SetAttribute("Quiet", true)
 		button.Activated:Connect(function()
+			if selectedId ~= item.Id then
+				Sound.play("page")
+			end
 			selectTab(item.Id)
 			if onSelect then
 				onSelect(item.Id)
@@ -1276,6 +1316,7 @@ function Ui.preloadIcons()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	iconCache = gui
+	Sound.start()
 	Ui.icon("Snow", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
 	for _, name in { "Ticket", "GiftArt", "Seal", "SnowArt" } do
 		Ui.art(name, { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
@@ -1340,6 +1381,7 @@ local WINDOW_DIM = 0.4
 local openWindow: Window? = nil
 local windowChanged = Instance.new("BindableEvent")
 Ui.windowChanged = windowChanged.Event
+Ui.windowChanged:Connect(Sound.setModal)
 function Ui.hasOpenWindow(): boolean
 	return openWindow ~= nil
 end
@@ -1641,6 +1683,7 @@ function Ui.window(p: WindowProps): Window
 		task.defer(function()
 			if not openWindow then
 				windowChanged:Fire(false)
+				Sound.play("close")
 			end
 		end)
 		animToken += 1
@@ -1682,6 +1725,13 @@ function Ui.window(p: WindowProps): Window
 		dim.BackgroundTransparency = 1
 		Motion.tween(dim, 0.18, { BackgroundTransparency = WINDOW_DIM })
 		Motion.open(scale, target)
+		Sound.play("open")
+		local header = root:FindFirstChild("Header")
+		local emblem = header and header:FindFirstChild("HeaderIcon")
+		if emblem and emblem:IsA("ImageLabel") and emblem.Visible and not Motion.reduced() then
+			emblem.Rotation = -12
+			Motion.tween(emblem, 0.32, { Rotation = 0 }, Enum.EasingStyle.Back)
+		end
 		if p.OnOpen then
 			p.OnOpen()
 		end

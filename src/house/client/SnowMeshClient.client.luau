@@ -969,6 +969,8 @@ local function snowSurface(p: Vector3): number?
 	return nil
 end
 
+local cutSurface = require(snowGame:WaitForChild("CutSurface"))
+cutSurface.bind(snowSurface)
 local startPreview = require(snowGame:WaitForChild("StripPreview"))
 startPreview(snowSurface)
 local startWeatherTarget = require(snowGame:WaitForChild("WeatherTarget"))

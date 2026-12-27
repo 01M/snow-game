@@ -850,6 +850,7 @@ leave.Activated:Connect(function()
 	end
 end)
 QueueState.OnClientEvent:Connect(function(padIndex, state)
+	local previous = myState
 	local entered = false
 	if table.find(state.players, player.UserId) then
 		entered = myPad ~= padIndex
@@ -876,6 +877,18 @@ QueueState.OnClientEvent:Connect(function(padIndex, state)
 	refresh()
 	if entered then
 		window.open()
+	end
+	-- Slide the perforated stub into place once, when a passenger boards.
+	-- Repeated countdown updates and reshuffling existing players do nothing.
+	if myPad == padIndex and window.isOpen() and main.Visible and not Ui.Motion.reduced() then
+		for i, id in state.players do
+			if entered or not previous or not table.find(previous.players, id) then
+				local stub = slots[i].seat
+				stub.Position = UDim2.fromOffset(-8, 0)
+				stub.Rotation = -5
+				Ui.Motion.tween(stub, 0.24, { Position = UDim2.new(), Rotation = 0 }, Enum.EasingStyle.Back)
+			end
+		end
 	end
 end)
 -- Jump remains the existing leave request, including while the window is dismissed.

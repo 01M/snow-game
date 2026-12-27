@@ -21,6 +21,7 @@ local toolClick = remotes:WaitForChild("ToolClick")
 local toolUse = require(snowGame:WaitForChild("ToolUse"))
 local RunService = game:GetService("RunService")
 
+local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local player = Players.LocalPlayer
 
 -- tool = nil — пустые руки, то есть Рука
@@ -134,7 +135,9 @@ local function shovelSwingPose(now: number): CFrame?
 			return nil
 		end
 	end
-	return poseAt(t)
+	local pose = poseAt(t)
+	-- События входа и броска идут в том же ритме даже при малой амплитуде.
+	return if Ui.Motion.reduced() then pose:Lerp(CFrame.identity, 0.8) else pose
 end
 
 RunService.RenderStepped:Connect(function()
@@ -213,8 +216,15 @@ end
 local hooked: { [Tool]: boolean } = {}
 local lastClick: { [string]: number } = {}
 
+local function blocked(): boolean
+	return Ui.hasOpenWindow() or workspace:GetAttribute("MatchState") == "finished"
+end
+
 -- Нажали инструмент (мышь или кнопка «Убирать»; tool = nil — Рука): клик-режим — один срез не чаще Cooldown, иначе удержание
 local function press(tool: Tool?)
+	if blocked() then
+		return
+	end
 	if isClickMode(tool) then
 		local cfg = toolCfgOf(tool)
 		local now = os.clock()
@@ -302,7 +312,6 @@ local function currentUse(): (boolean, Tool?)
 end
 
 -- Общая цель для рисунка и подписи. Под медальоном остаётся место для прыжка Roblox.
-local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 
 local touchGui = Instance.new("ScreenGui")
@@ -384,10 +393,7 @@ local function refreshTouchButton()
 	local usable, tool = currentUse()
 	local touch = UserInputService.TouchEnabled
 		or (RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true)
-	touchGui.Enabled = touch
-		and usable
-		and not Ui.hasOpenWindow()
-		and workspace:GetAttribute("MatchState") ~= "finished"
+	touchGui.Enabled = touch and usable and not blocked()
 	illustration.Image = if tool and tool.TextureId ~= "" then tool.TextureId else config.BareTool.Icon
 	useLabel.Text = L(isClickMode(tool) and "Hud.Use.Tap" or "Hud.Use.Hold")
 end
@@ -407,10 +413,17 @@ local function releaseHeld()
 	heldTool = nil
 end
 
+local function stopUse()
+	releaseHeld()
+	-- Tool.Activated от мыши не устанавливает heldInput.
+	setBlowing(false)
+	swayHolding = false
+end
+
 local function updateAvailability()
 	refreshTouchButton()
-	if not touchGui.Enabled and heldInput then
-		releaseHeld()
+	if blocked() then
+		stopUse()
 	end
 end
 Ui.windowChanged:Connect(updateAvailability)
@@ -432,7 +445,7 @@ end)
 
 -- Рука на ПК и геймпаде: у инструмента нажатия приходят через Tool.Activated, у пустых рук Tool нет
 UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or heldInput then
+	if processed or heldInput or blocked() then
 		return
 	end
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.KeyCode ~= Enum.KeyCode.ButtonR2 then
@@ -490,13 +503,5 @@ workspace:GetAttributeChangedSignal("DebugTouchButton"):Connect(refreshTouchButt
 player:GetAttributeChangedSignal("ToolUpgrades"):Connect(refreshTouchButton) -- апгрейд «Удержание» меняет подпись
 
 -- Deactivated не приходит, если кнопку отпустили в меню Roblox или в другом окне
-UserInputService.WindowFocusReleased:Connect(function()
-	releaseHeld()
-	setBlowing(false)
-	swayHolding = false
-end)
-GuiService.MenuOpened:Connect(function()
-	releaseHeld()
-	setBlowing(false)
-	swayHolding = false
-end)
+UserInputService.WindowFocusReleased:Connect(stopUse)
+GuiService.MenuOpened:Connect(stopUse)

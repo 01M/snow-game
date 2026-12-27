@@ -7,10 +7,10 @@
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 
 local zoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
-local Motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
+local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local Motion = Ui.Motion
 local yard = workspace:WaitForChild("SnowYard")
 
 local TAG = "RewardLight"
@@ -18,13 +18,6 @@ local CHASE_TIME = 1 -- за сколько секунд волна проход
 local OFF_COLOR = Color3.fromRGB(40, 42, 52)
 local OFF_MIX = 0.7 -- погашенная лампочка: цвет ближе к серому, но ещё видно какой
 local SPARKLES = 3
-
-local zoneDone = Instance.new("Sound")
-zoneDone.Name = "RewardLights"
-zoneDone.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-zoneDone.Volume = 0.35
-zoneDone.PlaybackSpeed = 0.75
-zoneDone.Parent = SoundService
 
 local alreadyOn: { [Instance]: boolean } = {}
 local progress: { [string]: number } = {}
@@ -98,7 +91,7 @@ local function chase(zoneName: string)
 	table.sort(parts, function(a, b)
 		return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
 	end)
-	zoneDone:Play()
+	Ui.Sound.play("zone")
 	for i, part in parts do
 		task.delay(if Motion.reduced() then 0 else (i - 1) / #parts * CHASE_TIME, function()
 			if part.Parent and not alreadyOn[part] then

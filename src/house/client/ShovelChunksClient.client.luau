@@ -25,6 +25,8 @@ local blowParticles = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticl
 -- Цикл копания своей лопатой (ToolClient): комья ждут броска, толчок камеры — удара лезвия
 local shovelSwing = require(snowGame:WaitForChild("ShovelSwing")) :: any
 
+local cutSurface = require(snowGame:WaitForChild("CutSurface"))
+local motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local localPlayer = Players.LocalPlayer
 
 local SHOVEL_ID = "Shovel"
@@ -69,6 +71,9 @@ local function useOldFx(): boolean
 end
 
 local function shakeDegrees(): number
+	if motion.reduced() then
+		return 0
+	end
 	local v = studio("DebugShovelShake")
 	if typeof(v) == "number" and v >= 0 then
 		return v
@@ -197,19 +202,22 @@ fxAttachment.Parent = workspace.Terrain
 local dust = Instance.new("ParticleEmitter")
 dust.Name = "Dust"
 dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
-dust.Color = ColorSequence.new(Color3.fromRGB(240, 245, 255))
+dust.Color = ColorSequence.new(Color3.fromRGB(224, 238, 250), Color3.fromRGB(252, 254, 255))
 dust.Size = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.35),
-	NumberSequenceKeypoint.new(1, 0.9),
+	NumberSequenceKeypoint.new(0, 0.28),
+	NumberSequenceKeypoint.new(0.38, 0.76),
+	NumberSequenceKeypoint.new(1, 1.18),
 })
 dust.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.5),
+	NumberSequenceKeypoint.new(0, 0.60),
+	NumberSequenceKeypoint.new(0.23, 0.43),
 	NumberSequenceKeypoint.new(1, 1),
 })
 dust.Lifetime = NumberRange.new(0.3, 0.45)
 dust.Speed = NumberRange.new(1, 2.5)
 dust.SpreadAngle = Vector2.new(70, 70)
-dust.Drag = 4
+dust.Drag = 3
+dust.Acceleration = Vector3.new(0, -5, 0)
 dust.Rotation = NumberRange.new(0, 360)
 dust.LightInfluence = 0.8
 dust.Enabled = false
@@ -229,7 +237,7 @@ crumbs.Transparency = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 crumbs.Lifetime = NumberRange.new(0.3, 0.5)
-crumbs.Speed = NumberRange.new(2, 4)
+crumbs.Speed = NumberRange.new(3, 5.8)
 crumbs.SpreadAngle = Vector2.new(60, 60)
 crumbs.Acceleration = Vector3.new(0, -GRAVITY, 0)
 crumbs.LightInfluence = 1
@@ -237,6 +245,9 @@ crumbs.Enabled = false
 crumbs.Parent = fxAttachment
 
 local function burst(at: Vector3, dustCount: number, crumbCount: number)
+	if motion.reduced() then
+		return
+	end
 	-- Ось +Y аттачмента вверх: частицы разлетаются конусом над точкой удара
 	fxAttachment.WorldCFrame = CFrame.new(at)
 	if dustCount > 0 then
@@ -484,13 +495,13 @@ local function throw(blower: Player, points: { Vector3 })
 	end
 
 	-- Тяжёлый взмах — в глубоком снегу и сугробах (точек за взмах почти всегда поровну: до 4 за тик)
-	local depthScale = config.SnowVisualDepth or 1
+	local reduced = motion.reduced()
 	local maxH = 0
 	for _, p in points do
 		maxH = math.max(maxH, p.Y - groundAt(p.X, p.Z))
 	end
 	local heavy = maxH > config.SnowBaseDepth * 1.25
-	local count = if heavy then 4 else 2
+	local count = if reduced then 1 elseif heavy then 4 else 2
 	if not own then
 		count = math.ceil(count / 2)
 	end
@@ -502,7 +513,7 @@ local function throw(blower: Player, points: { Vector3 })
 	if away.Magnitude < 0.1 then
 		away = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	end
-	away = away.Unit
+	away = if away.Magnitude > 0.01 then away.Unit else -Vector3.zAxis
 	local side = Vector3.new(-away.Z, 0, away.X)
 
 	for _ = 1, count do
@@ -511,8 +522,7 @@ local function throw(blower: Player, points: { Vector3 })
 			break
 		end
 		local p = points[rng:NextInteger(1, #points)]
-		local ground = groundAt(p.X, p.Z)
-		local cutY = ground + math.max(0, p.Y - ground) * depthScale
+		local cutY = cutSurface.contact(p).Y
 		local s = rng:NextNumber(SIZE.Min, SIZE.Max)
 		if heavy then
 			s = math.min(s + 0.15, SIZE_MAX)
@@ -521,25 +531,29 @@ local function throw(blower: Player, points: { Vector3 })
 		local size = c.shape
 			* s
 			* Vector3.new(rng:NextNumber(0.92, 1.08), rng:NextNumber(0.9, 1.05), rng:NextNumber(0.92, 1.08))
-		local h = rng:NextNumber(ARC_HEIGHT.Min, ARC_HEIGHT.Max)
-		local dir = (away + side * rng:NextNumber(-0.6, 0.6)).Unit
+		local h = if reduced then 0.27 else rng:NextNumber(ARC_HEIGHT.Min, ARC_HEIGHT.Max)
+		-- В позе броска ковш раскрывается вправо. Комья сходят с того же края.
+		local dir = (away + side * rng:NextNumber(0.1, 0.76)).Unit
 		c.busy = true
 		c.owner = blower
 		c.phase = "fly"
 		c.t = 0
 		c.pos = Vector3.new(p.X, cutY + s * 0.5, p.Z)
-		c.vel = dir * rng:NextNumber(SPEED_H.Min, SPEED_H.Max) + Vector3.new(0, math.sqrt(2 * GRAVITY * h), 0)
+		local speed = if reduced then 1.8 else rng:NextNumber(SPEED_H.Min, SPEED_H.Max)
+		c.vel = dir * speed + Vector3.new(0, math.sqrt(2 * GRAVITY * h), 0)
 		c.rot = CFrame.Angles(rng:NextNumber(0, 6.28), rng:NextNumber(0, 6.28), rng:NextNumber(0, 6.28))
 		c.axis = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit
-		c.spin = rng:NextNumber(SPIN.Min, SPIN.Max)
+		c.spin = if reduced then 1 else rng:NextNumber(SPIN.Min, SPIN.Max)
 		c.size = size
-		-- Падают на нетронутый снег рядом со срезом: его высота примерно как у самой высокой точки среза
-		c.landY = ground + maxH * depthScale + s * 0.3
+		-- Один запрос у прогнозируемой точки посадки, без Raycast и опроса сетки на каждом кадре.
+		local landing = c.pos + dir * (speed * 2 * c.vel.Y / GRAVITY)
+		local surface = cutSurface.height(landing) or groundAt(landing.X, landing.Z)
+		c.landY = math.min(cutY + h, surface) + size.Y * 0.3
 		c.part.Size = size
 	end
 
 	-- Пыль у лезвия в момент взмаха, немного
-	burst(points[1] + Vector3.new(0, 0.2, 0), if heavy then 2 else 1, if heavy then 3 else 1)
+	burst(cutSurface.contact(points[1]) + Vector3.new(0, 0.15, 0), if heavy then 2 else 1, if heavy then 3 else 1)
 
 	-- Звук броска: мягкий шорох, хруст чуть позже и только в глубоком снегу. Вход лезвия у своей лопаты
 	-- звучит на ударе (ShovelSwing.Impact), у чужих — здесь же, их цикла копания не видно
@@ -562,9 +576,10 @@ local FRESH_TIME = 0.6 -- точки среза старше этого уже �
 -- Удар лезвия своей лопаты: звук входа в снег и толчок камеры, только если она сейчас режет снег
 shovelSwing.Impact:Connect(function()
 	local swing = swings[localPlayer]
-	if not swing or not swing.at or os.clock() - swing.fresh >= FRESH_TIME or useOldFx() then
+	if not swing or not swing.at or #swing.points == 0 or os.clock() - swing.fresh >= FRESH_TIME or useOldFx() then
 		return
 	end
+	burst(cutSurface.contact(swing.at) + Vector3.yAxis * 0.12, 1, if lite then 1 else 3)
 	playLayer("blade", swing.at, true)
 	shakeAmp = shakeDegrees() * (if lastHeavy then 1 else 0.6)
 	shakeStart = os.clock()
@@ -594,6 +609,10 @@ blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, point
 		swing = { last = -math.huge, points = {}, fresh = -math.huge }
 		swings[blower] = swing
 	end
+	local now = os.clock()
+	if now - swing.fresh >= FRESH_TIME then
+		table.clear(swing.points)
+	end
 	for _, p in points do
 		if typeof(p) == "Vector3" then
 			swing.at = p
@@ -602,7 +621,6 @@ blowParticles.OnClientEvent:Connect(function(blower: any, _nozzlePos: any, point
 			end
 		end
 	end
-	local now = os.clock()
 	swing.fresh = now
 	-- Свою лопату бросает ShovelSwing.Throw в фазе броска, чужие — таймер
 	if blower == localPlayer then
@@ -632,8 +650,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		c.t += dt
 		local cf: CFrame
 		if c.phase == "fly" then
-			c.vel -= Vector3.new(0, GRAVITY * dt, 0)
-			c.pos += c.vel * dt
+			local delta = Vector3.new(0, GRAVITY * dt, 0)
+			c.pos += (c.vel - delta * 0.5) * dt
+			c.vel -= delta
 			c.rot = CFrame.fromAxisAngle(c.axis, c.spin * dt) * c.rot
 			if (c.vel.Y < 0 and c.pos.Y <= c.landY) or c.t > MAX_FLIGHT then
 				c.pos = Vector3.new(c.pos.X, c.landY, c.pos.Z)

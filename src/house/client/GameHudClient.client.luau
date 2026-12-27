@@ -287,11 +287,14 @@ end
 -- Шаг выполнен: карточка на время показывает награду
 local TASK_TOAST_TIME = 2
 local taskToastUntil = 0
-local taskDoneSound = new("Sound", {
-	Name = "TaskDone",
-	SoundId = "rbxasset://sounds/electronicpingshort.wav",
-	Volume = 0.6,
-	Parent = hud,
+local paidSeal = Ui.art("Seal", {
+	Name = "Completed",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -27, 0, 19),
+	Size = UDim2.fromOffset(42, 42),
+	Rotation = 9,
+	Visible = false,
+	Parent = taskCard,
 })
 
 local function showTaskDone(reward: number)
@@ -304,7 +307,9 @@ local function showTaskDone(reward: number)
 	taskCount.Text = ""
 	setTaskReward(nil)
 	taskCard.Size = UDim2.new(1, 0, 0, 72)
-	taskDoneSound:Play()
+	paidSeal.Visible = true
+	Ui.Motion.stamp(paidSeal)
+	Ui.Sound.play("stamp")
 end
 
 local shownStepsDone = player:GetAttribute("OnboardingStep")
@@ -325,8 +330,10 @@ local bag = Ui.pill({
 	BackgroundTransparency = 0.04,
 	Parent = centerGroup,
 })
-Ui.icon("BackpackArt", {
-	Position = UDim2.fromOffset(-13, -1),
+local packArt = Ui.icon("BackpackArt", {
+	Name = "PackArt",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(32, 44),
 	Size = UDim2.fromOffset(90, 90),
 	Rotation = -7,
 	ImageColor3 = C.white,
@@ -352,13 +359,85 @@ local bagCount = Ui.label({
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = bag,
 }, { new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 12 }) })
-local gauge, setBagBar = Ui.bar({
+local gauge = Ui.bar({
 	Name = "Fill",
 	Position = UDim2.fromOffset(80, 35),
 	Size = UDim2.new(1, -94, 0, 15),
 	BackgroundColor3 = Ui.Color.blue,
 	Parent = bag,
 })
+-- Only react to a replicated change. A bigger capacity is not a sale,
+-- and loading an existing backpack must not play a pickup.
+local updatePack
+do
+	local fill = gauge:FindFirstChild("Fill")
+	local previous, previousLimit
+	local lastLift = -math.huge
+	local lift = new("UIScale", { Parent = packArt })
+	local glint = new("Frame", {
+		Name = "LeadingEdge",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, 3, 1, 0),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = fill,
+	})
+	updatePack = function(amount, capacity)
+		if amount == previous and capacity == previousLimit then
+			return
+		end
+		local full = capacity > 0 and amount >= capacity
+		local ratio = if capacity > 0 then math.clamp(amount / capacity, 0, 1) else 0
+		local added = previous ~= nil and amount > previous
+		local animate = previous ~= nil and hud.Enabled and not Ui.Motion.reduced()
+		local hitLimit = added and full and previous < previousLimit
+		previous, previousLimit = amount, capacity
+		if hitLimit then
+			Ui.Sound.play("full")
+		end
+		fill.Visible = true
+		local target = UDim2.fromScale(ratio, 1)
+		local color = if full then Ui.Color.red else Ui.Color.gold
+		Ui.Motion.tween(fill, if animate then 0.16 else 0, { Size = target, BackgroundColor3 = color })
+		if animate and added then
+			if ratio > 0.02 then
+				glint.BackgroundTransparency = 0.12
+				Ui.Motion.tween(glint, 0.24, { BackgroundTransparency = 1 })
+			end
+			local now = os.clock()
+			if hitLimit or now - lastLift > 0.48 then
+				lastLift = now
+				packArt.Rotation = if hitLimit then 5 else -3
+				lift.Scale = if hitLimit then 1.115 else 1.045
+				Ui.Motion.tween(packArt, 0.31, { Rotation = -7 }, Enum.EasingStyle.Back)
+				Ui.Motion.tween(lift, 0.26, { Scale = 1 })
+			end
+		end
+	end
+	local sold = player:GetAttribute("SnowSold") or 0
+	player:GetAttributeChangedSignal("SnowSold"):Connect(function()
+		local value = player:GetAttribute("SnowSold") or 0
+		if value > sold and workspace:GetAttribute("MatchState") == "playing" then
+			Ui.Sound.play("sale")
+			local character = player.Character
+			local pos = if character then character:GetPivot().Position else nil
+			local zone = if pos then Guidance.sellZone(pos) else nil
+			if pos and zone and (zone.Position - pos).Magnitude < 14 then
+				Ui.Sound.play("steam")
+			end
+			if hud.Enabled and not Ui.Motion.reduced() then
+				packArt.Rotation = -19
+				lift.Scale = 0.91
+				Ui.Motion.tween(packArt, 0.36, { Rotation = -7 }, Enum.EasingStyle.Back)
+				Ui.Motion.tween(lift, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end
+		sold = value
+	end)
+end
 -- Сетка поверх заполнения. Каждая пятая риска проходит через всю шкалу.
 for i = 1, 19 do
 	local major = i % 5 == 0
@@ -719,8 +798,11 @@ local TABS = {
 	{ Id = "Tips", Text = L("Journal.Tab.Tips"), Icon = "LanternArt" },
 }
 
-local refreshCareer
+local refreshCareer, refreshCollection
 local function showPage(id)
+	if currentPage and currentPage ~= id and journalWindow.isOpen() then
+		Ui.Motion.turnPage(screen, tabs.buttons[id].LayoutOrder > tabs.buttons[currentPage].LayoutOrder)
+	end
 	currentPage = id
 	for pageId, page in pairs(pages) do
 		page.Visible = pageId == id
@@ -728,6 +810,8 @@ local function showPage(id)
 	tabs.select(id)
 	if id == "Career" then
 		refreshCareer()
+	elseif id == "Collection" then
+		refreshCollection()
 	end
 end
 
@@ -1234,8 +1318,13 @@ local descTitle, descTag, descText, descIcon, levelText, levelPips, walletLabel,
 local refreshUpgrades
 
 local function selectUpgrade(item)
+	local changed = selectedUpgrade and selectedUpgrade ~= item
 	selectedUpgrade = item
 	refreshUpgrades()
+	if changed and journalWindow.isOpen() and not Ui.Motion.reduced() then
+		descIcon.Rotation = -13
+		Ui.Motion.tween(descIcon, 0.26, { Rotation = 0 }, Enum.EasingStyle.Back)
+	end
 end
 
 -- Состояние карточки инструмента: уровень, цена следующего, открыт ли (инструмент куплен)
@@ -1806,7 +1895,8 @@ for i, item in ipairs(finds.Items) do
 		Parent = photo,
 	})
 	local check = Ui.art("Seal", {
-		Position = UDim2.fromOffset(65, 70),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(86, 91),
 		Size = UDim2.fromOffset(42, 42),
 		Parent = photo,
 	})
@@ -1886,7 +1976,8 @@ collectionLayout = function(layout)
 		else UDim2.new(1 / 3, -32 / 3, 0, if short then 90 elseif small then 116 else 129)
 end
 
-local function refreshCollection()
+local lastAlbum = player:GetAttribute("Collection")
+refreshCollection = function()
 	local have = string.split(player:GetAttribute("Collection") or "", ",")
 	local count = 0
 	for i, row in collectionRows do
@@ -1899,7 +1990,14 @@ local function refreshCollection()
 		Ui.setIcon(row.icon, if hidden then "Question" else row.item.Icon)
 		row.icon.ImageColor3 = if found then C.white else C.ink
 		row.icon.ImageTransparency = if found then 0 else 0.6
+		if found and lastAlbum ~= nil and not row.check.Visible then
+			row.unstamped = true
+		end
 		row.check.Visible = found
+		if row.unstamped and found and currentPage == "Collection" and journalWindow.isOpen() then
+			row.unstamped = false
+			Ui.Motion.stamp(row.check)
+		end
 		row.name.Text = if found
 			then L("Find.Item." .. row.item.Id)
 			elseif hidden then L("Collection.Unknown")
@@ -1908,6 +2006,7 @@ local function refreshCollection()
 		row.status.Text = L(if found then "Collection.Have" else "Collection.NotFound")
 		row.status.TextColor3 = if found then C.green else C.inkSoft
 	end
+	lastAlbum = player:GetAttribute("Collection")
 	collectionCount.Text = count .. " / " .. #finds.Items
 	setCollectionBar(count / #finds.Items, Ui.Color.green)
 end
@@ -2009,6 +2108,8 @@ onJournalOpen = function()
 	end
 	if not currentPage then
 		showPage("Journal")
+	elseif currentPage == "Collection" then
+		refreshCollection()
 	elseif currentPage == "Career" then
 		refreshCareer()
 	end
@@ -2212,7 +2313,7 @@ local function refreshHud()
 	bagCount.Text = string.format('%d<font color="#%s"> / %d</font>', snow, Ui.Color.textSoft:ToHex(), capacity)
 	bagTitle.Text = L(title)
 	bagTitle.TextColor3 = if full then Ui.Color.gold else Ui.Color.text
-	setBagBar(capacity > 0 and snow / capacity or 0, if full then Ui.Color.red else Ui.Color.gold)
+	updatePack(snow, capacity)
 
 	-- задачи: nil — данные ещё не загружены
 	local stepsDone = player:GetAttribute("OnboardingStep")
@@ -2246,6 +2347,7 @@ local function refreshHud()
 		end
 	end
 	if os.clock() >= taskToastUntil then
+		paidSeal.Visible = false
 		taskHint.Visible = false
 		local matchState = workspace:GetAttribute("MatchState")
 		local onboardingDone = stepsDone ~= nil and stepsDone >= #tasks

@@ -117,7 +117,16 @@ local function summary(parent: Frame, portrait: PortraitPlacement): (Career.View
 	portrait(heading, UDim2.fromScale(0, 0), UDim2.new(0.54, -6, 0.18, 6))
 	portrait(reward, UDim2.fromScale(0.54, 0), UDim2.new(0.46, 0, 0.18, 6))
 
+	local lastRank: number? = nil
+	local pinScale: UIScale = Ui.new("UIScale", { Parent = pin })
 	return function(v: Career.View)
+		if lastRank and v.level > lastRank and not Ui.Motion.reduced() then
+			pinScale.Scale = 1.16
+			pin.Rotation = -18
+			Ui.Motion.tween(pinScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+			Ui.Motion.tween(pin, 0.32, { Rotation = -6 }, Enum.EasingStyle.Back)
+		end
+		lastRank = v.level
 		level.Text = L("Career.Level", { n = v.level })
 		xp.Text = L("Career.XP", { n = Ui.number(v.into), total = Ui.number(v.needed) })
 		setXP(v.into / v.needed, C.gold)
@@ -235,6 +244,7 @@ local function badge(parent: Frame, index: number, portrait: PortraitPlacement):
 	portrait(title, UDim2.new(0, 68, 0.05, 0), UDim2.new(1, -74, 0.42, 0))
 	portrait(value, UDim2.new(0, 68, 0.49, 0), UDim2.new(1, -74, 0.23, 0))
 	portrait(progress, UDim2.new(0, 68, 0.79, 0), UDim2.new(1, -78, 0, 7))
+	local lastTier: number? = nil
 	return function(item: Career.Badge)
 		local complete = item.tier == #stars
 		local metal = medals[item.tier]
@@ -245,6 +255,16 @@ local function badge(parent: Frame, index: number, portrait: PortraitPlacement):
 			star.ImageTransparency = if i <= item.tier then 0 else 0.55
 			star.ImageColor3 = if i <= item.tier then C.goldLight else C.textSoft
 		end
+		-- Mark newly earned stars once, not on every update to the counter.
+		if lastTier and item.tier > lastTier and not Ui.Motion.reduced() then
+			for tier = lastTier + 1, item.tier do
+				local star = stars[tier]
+				local scale = star:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = star })
+				scale.Scale = 1.48
+				Ui.Motion.tween(scale, 0.24, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end
+		lastTier = item.tier
 		title.Text = L("Career.Badge." .. item.id)
 		value.Text = if complete then L("Career.Max") else Ui.number(item.value) .. " / " .. Ui.number(item.goal)
 		value.TextColor3 = if complete then C.gold else C.textSoft

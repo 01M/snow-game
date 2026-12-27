@@ -73,6 +73,63 @@ local function signButton(parent, name, position, size, angle)
 	return button
 end
 
+local function paperButton(parent, name, position, size, angle, artwork)
+	local button = signButton(parent, name, position, size, angle)
+	-- Lift only the illustrated paper. Moving the hit target here can cause
+	-- mouse enter/leave feedback loops at the perforated edge.
+	local shadow = Ui.art(artwork, {
+		Name = "Shadow",
+		Position = UDim2.fromOffset(0, 3),
+		Size = UDim2.fromScale(1, 1),
+		ImageTransparency = 0.82,
+		Parent = button,
+	})
+	shadow.ImageColor3 = C.nightDeep
+	local paper = Ui.art(artwork, {
+		Name = if name == "Play" then "Ticket" else "Stamp",
+		Size = UDim2.fromScale(1, 1),
+		Parent = button,
+	})
+	local hovering, focused, raised = false, false, false
+	local function lift()
+		local up = (hovering or focused) and gui.Enabled and not Ui.Motion.reduced()
+		if up == raised then
+			return
+		end
+		raised = up
+		Ui.Motion.tween(paper, 0.15, {
+			Position = UDim2.fromOffset(0, if up then -5 else 0),
+			Rotation = if up then -angle else 0,
+		}, Enum.EasingStyle.Cubic)
+		Ui.Motion.tween(shadow, 0.15, { ImageTransparency = if up then 0.63 else 0.82 })
+	end
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement then
+			hovering = true
+			lift()
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		hovering = false
+		lift()
+	end)
+	button.SelectionGained:Connect(function()
+		focused = true
+		lift()
+	end)
+	button.SelectionLost:Connect(function()
+		focused = false
+		lift()
+	end)
+	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if not gui.Enabled then
+			hovering, focused = false, false
+			lift()
+		end
+	end)
+	return button, paper, shadow
+end
+
 local STAMP, PITCH = 108, 116
 local LENGTH = 3 * PITCH + STAMP
 local cream = Color3.fromRGB(255, 247, 222)
@@ -120,12 +177,7 @@ end
 
 local stamps = {}
 local function navButton(name, angle)
-	local button = signButton(nav, name, UDim2.new(), UDim2.fromOffset(STAMP, STAMP), angle)
-	local print = Ui.art("Stamp" .. name, {
-		Name = "Stamp",
-		Size = UDim2.fromScale(1, 1),
-		Parent = button,
-	})
+	local button, paper = paperButton(nav, name, UDim2.new(), UDim2.fromOffset(STAMP, STAMP), angle, "Stamp" .. name)
 	-- The atlas leaves the 224 x 51 strip below the illustration unprinted.
 	Ui.label({
 		Name = "Label",
@@ -136,7 +188,7 @@ local function navButton(name, angle)
 		FontFace = Ui.Font.bold,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = C.ink,
-		Parent = print,
+		Parent = paper,
 	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 13 }) })
 	table.insert(stamps, button)
 	return button
@@ -477,8 +529,8 @@ end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTicket)
 UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(fitTicket)
 fitTicket()
-local playBtn = signButton(playGroup, "Play", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), -1.5)
-local ticket = Ui.art("Ticket", { Name = "Ticket", Size = UDim2.fromScale(1, 1), Parent = playBtn })
+local playBtn, ticket, ticketShadow =
+	paperButton(playGroup, "Play", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), -1.5, "Ticket")
 Ui.label({
 	Name = "Text",
 	Position = UDim2.fromScale(130 / 640, 56 / 224),
@@ -491,12 +543,26 @@ Ui.label({
 	Parent = ticket,
 }, { new("UITextSizeConstraint", { MaxTextSize = 43, MinTextSize = 22 }) })
 
+-- A short feed from the bottom of the dispenser on arrival and after leaving a party.
+local function issueTicket()
+	if Ui.Motion.reduced() then
+		return
+	end
+	ticket.Position = UDim2.fromScale(0, 0.4)
+	ticketShadow.Position = UDim2.new(0, 0, 0.4, 3)
+	ticket.Rotation = 4
+	ticketShadow.Rotation = 4
+	Ui.Motion.tween(ticketShadow, 0.27, { Position = UDim2.fromOffset(0, 3), Rotation = 0 }, Enum.EasingStyle.Quart)
+	Ui.Motion.tween(ticket, 0.27, { Position = UDim2.new(), Rotation = 0 }, Enum.EasingStyle.Quart)
+end
+issueTicket()
 local myPadIndex = nil
 QueueState.OnClientEvent:Connect(function(padIndex, state)
 	if table.find(state.players, player.UserId) then
 		myPadIndex = padIndex
 	elseif myPadIndex == padIndex then
 		myPadIndex = nil
+		issueTicket()
 	end
 	playGroup.Visible = myPadIndex == nil
 end)

@@ -23,7 +23,7 @@ local routes = require(layout:WaitForChild("Routes")) :: any
 if layout ~= shared then
 	layout:Destroy()
 end
-local finds = require(shared:WaitForChild("Finds")) :: any
+local finds = require(shared:WaitForChild("Finds"):Clone()) :: any
 local snowModule = server:WaitForChild("SnowField")
 local SnowField = require(if run:IsRunning() then snowModule else snowModule:Clone()) :: any
 local yard = workspace:WaitForChild("SnowYard")
@@ -469,7 +469,7 @@ for stage = 1, #zones.Stages do
 	elseif stage == #zones.Stages then
 		goal("Ice", Vector3.new(-4, 0, -115), 2)
 		for index, spot in finds.GnomeSpots do
-			goal("Gnome" .. index, spot, 5)
+			goal("Gnome" .. index, spot.Position, 5)
 		end
 	end
 end

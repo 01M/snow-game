@@ -22,7 +22,7 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 
 A failed initial call releases the group. A retryable `TeleportInitFailed` removes the affected player from the pad. Lobby retries with the same reserved destination up to twice, after 15 seconds for `Flooded` or two seconds for `Failure`. Boarding a new truck cancels the previous retry. Each attempt has a distinct ID. TestSave simulates a failed departure before the call. See [outgoing House transfers](progression.md#rejoins-and-exits) for the return and replay policy.
 
-While waiting, players can throw snowballs or use the slide. `SnowballServer` checks throw requests, simulates flight and raycasts hits. `SnowballClient` renders the flight and splash. `SlideRagdollServer` detects the `SlideStart` volumes, sets the character's `Ragdoll` attribute and ends the ride after rest or six seconds. `LobbyRecordsClient` draws the leaderboard from `ReplicatedStorage.Lobby.TopPlayers`. See [records and transfers](progression.md#rejoins-and-exits) for its source.
+While waiting, players can throw snowballs or use the slide. `SnowballServer` checks throw requests, simulates flight and raycasts hits. `SnowballClient` draws the flight, powder and heavier grains. A hit leaves a brief mark to one side of the aim point. Touch, small viewports and reduced motion limit the splash to one mark. Open windows suppress the screen effect. `SlideRagdollServer` detects the `SlideStart` volumes, sets the character's `Ragdoll` attribute and ends the ride after rest or six seconds. `LobbyRecordsClient` draws the leaderboard from `ReplicatedStorage.Lobby.TopPlayers`. See [records and transfers](progression.md#rejoins-and-exits) for its source.
 
 ## House Map and stage gates
 
@@ -122,9 +122,11 @@ The scheduler skips a job if the zone has reached 78% at selection. It samples a
 | Find | Behavior |
 | --- | --- |
 | Ice | Goes straight into cargo, even beyond capacity or when using the Snow Pusher. |
-| Golden snowflake | Spawns in Driveway or SideYard on a successful roll. Cutting nearby exposes its sparkle. The final cut or zone cleanup grants the find. |
+| Golden snowflake | Spawns in Driveway or SideYard on a successful roll. A nearby cut reveals the tilted mesh. A direct final cut briefly lifts a copy for the finder unless reduced motion is enabled. Zone cleanup also grants the find. |
 | Lost item | A direct digger qualifies immediately. Other players qualify at one portion of work in that zone, including later helpers. Automatic cleanup only uses the work threshold. Each eligible user can claim that instance once. |
-| Gnome | Appears above ground at a random configured spot. Its pickup is per player. |
+| Gnome | Rests at one random hiding spot. The client lifts its face above deep snow and settles it back as snow clears. The server checks distance at the original spot. `GnomeFound` keeps the local prompt off across streaming and respawns. |
+
+[FindVisuals](../src/house/replicated/SnowGame/FindVisuals.luau) places the centred meshes, compensates for the raised rink and paving, and excludes the high rim of the pond. Ice and exposed gold use the `SnowCrystal` tag. The client samples `CutSurface` every 0.1 seconds to align them with the active layer. Each lost item stays transparent on the server. An eligible client shows the mesh and a small marker that hides near pickup range.
 
 `FindClient` handles local prompts on `SharedLostFind` objects and displays `FindEvent` feedback. A missing `Eligible_<userId>` attribute means locked and false means claimed. A true flag allows a first-time pickup. Each match draws up to two different regular items without replacement. Before the final stage payout the server collects revealed, eligible new items for players still present. Duplicate Cash and the gnome still require pickup. Owners of the item can collect a duplicate only until `DuplicatePaid` is set for that instance. [Finds](../src/house/replicated/SnowGame/Finds.luau) holds item IDs, rarity weights and spawn parameters. Retain existing item IDs in saved collections.
 

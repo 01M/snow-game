@@ -24,9 +24,9 @@ local Finds = {
 		{ Id = "Mitten", Icon = "Mitten", Color = Color3.fromRGB(200, 60, 60), Rarity = "Common" },
 		{ Id = "Keys", Icon = "Keys", Color = Color3.fromRGB(230, 190, 80), Rarity = "Common" },
 		{ Id = "Teddy", Icon = "Teddy", Color = Color3.fromRGB(170, 120, 80), Rarity = "Uncommon" },
-		{ Id = "Scarf", Icon = "Scarf", Color = Color3.fromRGB(90, 150, 220), Rarity = "Common" },
-		{ Id = "Hat", Icon = "Hat", Color = Color3.fromRGB(50, 50, 60), Rarity = "Common" },
-		{ Id = "Glasses", Icon = "Glasses", Color = Color3.fromRGB(70, 70, 80), Rarity = "Uncommon" },
+		{ Id = "Scarf", Icon = "Scarf", Color = Color3.fromRGB(186, 57, 48), Rarity = "Common" },
+		{ Id = "Hat", Icon = "Hat", Color = Color3.fromRGB(38, 126, 118), Rarity = "Common" },
+		{ Id = "Glasses", Icon = "Glasses", Color = Color3.fromRGB(42, 87, 100), Rarity = "Uncommon" },
 		{ Id = "Clock", Icon = "AlarmClock", Color = Color3.fromRGB(220, 90, 70), Rarity = "Rare" },
 		{ Id = "Trumpet", Icon = "Trumpet", Color = Color3.fromRGB(235, 185, 70), Rarity = "Rare" },
 		{
@@ -37,14 +37,14 @@ local Finds = {
 			Rarity = "Hidden",
 		},
 	},
-	-- Снеговик-гном: одно случайное место на матч. Y — земля
+	-- Снеговик-гном: одно случайное место на матч. Y — земля, поворот в градусах к подходу от дорожки
 	GnomeSpots = {
-		Vector3.new(-29.5, 1, -48), -- за сараем, у забора двора
-		Vector3.new(-28.5, 1, -66), -- в проходе между домом и забором
-		Vector3.new(-29, 1, -14), -- за лавкой
-		Vector3.new(50, 1, -49), -- у гаража, за машиной
-		Vector3.new(-57, 1, -82), -- дальний угол бокового двора
-		Vector3.new(55, 1, -138.7), -- за мусорными баками в дальнем углу заднего двора
+		{ Position = Vector3.new(-29.5, 1, -48), Yaw = 10 }, -- за сараем, у забора двора
+		{ Position = Vector3.new(-28.5, 1, -66), Yaw = 16 }, -- в проходе между домом и забором
+		{ Position = Vector3.new(-29, 1, -14), Yaw = 56 }, -- у калитки рядом с прилавком
+		{ Position = Vector3.new(50, 1, -49), Yaw = -68 }, -- у гаража, за машиной
+		{ Position = Vector3.new(-57, 1, -82), Yaw = 49 }, -- дальний угол бокового двора
+		{ Position = Vector3.new(55, 1, -138.7), Yaw = -18 }, -- за мусорными баками в дальнем углу заднего двора
 	},
 }
 

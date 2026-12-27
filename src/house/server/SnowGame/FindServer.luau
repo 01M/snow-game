@@ -17,19 +17,20 @@ local finds = require(snowGame:WaitForChild("Finds")) :: any
 local findEvent = snowGame:WaitForChild("Remotes"):WaitForChild("FindEvent") :: RemoteEvent
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop")) :: any
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local visuals = require(snowGame:WaitForChild("FindVisuals"))
+local poses = Random.new() -- поворот моделей не меняет розыгрыш находок
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 
 local MIN_SNOW = 0.3 -- находка лежит только там, где снег есть
 local POINT_TRIES = 200
 local PROMPT_DISTANCE = 8
-local SPARKLE_RADIUS = 2 -- снег снят в этих studs от золотой снежинки — она начинает блестеть
+local GOLD_RADIUS = 2 -- снег снят в этих studs от золотой снежинки — она становится видна
 
 local FindServer = {}
 
 local folder: Folder
 local centers: { [any]: { [number]: any } } = {} -- [поле][точка] = находка, снята до земли — показать
 local nearGold: { [any]: { [number]: any } } = {} -- [поле][точка] = золотая снежинка рядом
-local gnomeFound: { [Player]: boolean } = {}
 local revealed: { [any]: { BasePart } } = {}
 
 local function itemById(id: any): any
@@ -41,35 +42,15 @@ local function itemById(id: any): any
 	return nil
 end
 
-local function makePart(name: string, size: Vector3, cf: CFrame, color: Color3): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
-	p.CastShadow = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = folder
-	return p
-end
-
-local function makeSparkle(part: BasePart, rate: number, color: Color3): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Name = "Sparkle"
-	e.Rate = rate
-	e.Lifetime = NumberRange.new(0.4, 0.8)
-	e.Speed = NumberRange.new(0.5, 1.5)
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Size = NumberSequence.new(0.35, 0)
-	e.Color = ColorSequence.new(color)
-	e.LightEmission = 1
-	e.Parent = part
-	return e
+local function marker(part: BasePart, item: any)
+	local icon = Instance.new("BillboardGui")
+	icon.Name = "FindMarker"
+	icon.Enabled = false
+	icon.Size = UDim2.fromOffset(34, 34)
+	icon.StudsOffsetWorldSpace = Vector3.yAxis * (part.Size.Y / 2 + 0.72)
+	icon.MaxDistance = 36
+	Ui.icon(item.Icon, { Size = UDim2.fromScale(1, 1), Parent = icon })
+	icon.Parent = part
 end
 
 local function addCash(player: Player, amount: number)
@@ -198,6 +179,8 @@ local function reveal(find: any, player: Player, dugHere: boolean)
 			findEvent:FireClient(player, "Ice", nil, finds.IcePortions)
 		end
 	elseif find.kind == "Gold" then
+		nearGold[find.field] = nil
+		local origin = find.part.Position
 		find.part:Destroy()
 		local amount = Shop.cashFor(player, finds.GoldCash)
 		addCash(player, amount)
@@ -205,7 +188,7 @@ local function reveal(find: any, player: Player, dugHere: boolean)
 		if crystals > 0 then
 			PlayerData.checkpoint(player)
 		end
-		findEvent:FireClient(player, "Gold", nil, amount, crystals)
+		findEvent:FireClient(player, "Gold", nil, amount, crystals, if dugHere then origin else nil)
 	else
 		local part: BasePart = find.part
 		local zone = find.zone
@@ -221,13 +204,7 @@ local function reveal(find: any, player: Player, dugHere: boolean)
 			unlock(part, player.UserId)
 		end
 		part:SetAttribute("LostItem", find.item.Id)
-		part.Transparency = 0
-		local icon = Instance.new("BillboardGui")
-		icon.Size = UDim2.fromOffset(56, 56)
-		icon.StudsOffset = Vector3.new(0, 1.3, 0)
-		icon.MaxDistance = 40
-		Ui.icon(find.item.Icon, { Size = UDim2.fromScale(1, 1), Parent = icon })
-		icon.Parent = part
+		marker(part, find.item)
 		addPrompt(part, find.item, function(picker: Player)
 			if
 				workspace:GetAttribute("MatchState") == "playing"
@@ -243,11 +220,18 @@ end
 
 -- У стен и оград, под лавкой на веранде и вплотную к другим находкам предмет теряется.
 -- У лавки нет SnowBlock: снег можно срезать сбоку, находки оставляем в проходе.
+local function findFloor(field: any, pos: Vector3): number?
+	return visuals.floor(field.zc.Name, field.zc.GroundTopY, pos.X, pos.Z)
+end
+
 local function openPoint(field: any, i: number): boolean
 	if field.h[i] < MIN_SNOW or field.edgeDist[i] < 2 or centers[field][i] then
 		return false
 	end
 	local pos = field:pointPos(i)
+	if not findFloor(field, pos) then
+		return false
+	end
 	if field.zc.Name == "Veranda" and math.abs(pos.X) > 3 then
 		return false
 	end
@@ -286,14 +270,12 @@ local function spawnIce(zone: any)
 		local field, i = randomPoint(zone)
 		if i then
 			local pos = field:pointPos(i)
-			local ground = field.zc.GroundTopY
-			local height = pos.Y - ground + 0.8 -- наклонённая макушка торчит из снега
-			local cf = CFrame.new(pos.X, ground + height / 2 - 0.1, pos.Z)
-				* CFrame.Angles((math.random() - 0.5) * 1.2, math.random() * 6.28, (math.random() - 0.5) * 1.2)
-			local part = makePart("Ice", Vector3.new(1.1, height, 0.9), cf, Color3.fromRGB(170, 225, 255))
-			part.Material = Enum.Material.Ice
-			part.Transparency = 0.15
-			makeSparkle(part, 0.6, Color3.fromRGB(220, 245, 255))
+			local ground = assert(findFloor(field, pos))
+			local part = visuals.make("Ice", Vector3.new(pos.X, ground, pos.Z), poses:NextNumber(-math.pi, math.pi))
+			part.Transparency = 1
+			part:SetAttribute("FindFloor", ground)
+			part:AddTag("SnowCrystal")
+			part.Parent = folder
 			centers[field][i] = { kind = "Ice", part = part }
 		end
 	end
@@ -305,15 +287,16 @@ local function spawnGold(zone: any)
 		return
 	end
 	local pos = field:pointPos(i)
-	local cf = CFrame.new(pos.X, field.zc.GroundTopY + 0.15, pos.Z)
-	local part = makePart("GoldSnowflake", Vector3.new(0.5, 0.5, 0.5), cf, Color3.fromRGB(255, 205, 70))
-	part.Shape = Enum.PartType.Ball
-	part.Material = Enum.Material.Neon
-	local find = { kind = "Gold", part = part, sparkle = makeSparkle(part, 12, Color3.fromRGB(255, 225, 120)) }
-	find.sparkle.Enabled = false
+	local ground = assert(findFloor(field, pos))
+	local part = visuals.make("Gold", Vector3.new(pos.X, ground, pos.Z), 0)
+	part.Name = "GoldSnowflake"
+	part.Transparency = 1
+	part:SetAttribute("FindFloor", ground)
+	part.Parent = folder
+	local find = { kind = "Gold", part = part, field = field }
 	centers[field][i] = find
-	-- Блеск начинается, когда снег рядом уже сняли
-	field:forEachNear(pos, SPARKLE_RADIUS, function(k)
+	-- Показать снежинку только после первого среза рядом
+	field:forEachNear(pos, GOLD_RADIUS, function(k)
 		nearGold[field][k] = find
 	end)
 end
@@ -324,44 +307,37 @@ local function spawnLost(zone: any, item: any): boolean
 		return false
 	end
 	local pos = field:pointPos(i)
-	local cf = CFrame.new(pos.X, field.zc.GroundTopY + 0.3, pos.Z)
-	local part = makePart("Lost_" .. item.Id, Vector3.new(0.9, 0.6, 0.9), cf, item.Color)
-	part.Transparency = 1 -- появится, когда снег над ней снимут
+	local part =
+		visuals.make(item.Id, Vector3.new(pos.X, assert(findFloor(field, pos)), pos.Z), poses:NextNumber(-0.56, 0.56))
+	part.Name = "Lost_" .. item.Id
+	part.Transparency = 1 -- открывается локально каждому участнику после среза
+	part.Parent = folder
 	centers[field][i] = { kind = "Lost", part = part, item = item, zone = zone }
 	return true
 end
 
--- Снеговик-гном: шар, шар, красный колпак, морковка
+-- Отдельная попытка у каждого подключённого игрока. Состояние переживает стриминг модели.
 local function spawnGnome()
 	local spot = finds.GnomeSpots[math.random(#finds.GnomeSpots)]
 	local item = itemById("Gnome")
-	local white = Color3.fromRGB(240, 244, 250)
-	local body = makePart("Gnome", Vector3.new(1.3, 1.3, 1.3), CFrame.new(spot + Vector3.new(0, 0.6, 0)), white)
-	body.Shape = Enum.PartType.Ball
-	local head = makePart("GnomeHead", Vector3.new(0.9, 0.9, 0.9), CFrame.new(spot + Vector3.new(0, 1.5, 0)), white)
-	head.Shape = Enum.PartType.Ball
-	local hat = Instance.new("CornerWedgePart")
-	hat.Name = "GnomeHat"
-	hat.Size = Vector3.new(0.8, 1, 0.8)
-	hat.CFrame = CFrame.new(spot + Vector3.new(0, 2.25, 0))
-	hat.Color = Color3.fromRGB(200, 50, 50)
-	hat.Anchored = true
-	hat.CanCollide = false
-	hat.CanTouch = false
-	hat.CanQuery = false
-	hat.CastShadow = false
-	hat.Parent = folder
-	makePart(
-		"GnomeNose",
-		Vector3.new(0.14, 0.14, 0.5),
-		CFrame.new(spot + Vector3.new(0, 1.5, 0.55)),
-		Color3.fromRGB(240, 130, 40)
-	)
+	local body = visuals.make("Gnome", spot.Position, math.rad(spot.Yaw))
+	body:SetAttribute("FindFloor", spot.Position.Y)
 	addPrompt(body, item, function(player: Player)
-		if not gnomeFound[player] and closeEnough(player, body) and collect(player, item) then
-			gnomeFound[player] = true
+		if
+			workspace:GetAttribute("MatchState") ~= "playing"
+			or body.Parent ~= folder
+			or player:GetAttribute("GnomeFound")
+			or not closeEnough(player, body)
+		then
+			return
+		end
+		player:SetAttribute("GnomeFound", true)
+		if not collect(player, item) then
+			player:SetAttribute("GnomeFound", nil)
 		end
 	end)
+	body:AddTag("HiddenGnome")
+	body.Parent = folder
 end
 
 function FindServer.start(zones: { any })
@@ -414,7 +390,8 @@ end
 function FindServer.onCut(player: Player, field: any, i: number)
 	local gold = nearGold[field] and nearGold[field][i]
 	if gold then
-		gold.sparkle.Enabled = true
+		gold.part:AddTag("SnowCrystal")
+		nearGold[field] = nil -- одна снежинка на матч
 	end
 	local map = centers[field]
 	local find = map and map[i]
@@ -436,10 +413,6 @@ function FindServer.claimZone(player: Player, zone: any)
 		end
 	end
 end
-
-Players.PlayerRemoving:Connect(function(player)
-	gnomeFound[player] = nil
-end)
 
 -- Studio: атрибут игрока DebugCollect = "<Id вещи>" кладёт её в коллекцию тем же путём, что подбор промптом
 -- (награды и сохранение как в игре); атрибут сам сбрасывается. Для проверки наград за находки без поиска под снегом

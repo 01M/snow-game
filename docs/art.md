@@ -31,6 +31,18 @@ blender -b --factory-startup --python-exit-code 1 -P blender/shovel.py -- "$out/
 
 `--` отделяет аргументы Blender от параметров генератора. Для лопаты второй параметр — `A`, `B` или `AB`. Дополнительный аргумент `render` после варианта лопаты или каталога мастерской включает контрольные ракурсы. Набор параметров зависит от скрипта.
 
+### Находки
+
+[Сборка](../blender/finds/build.py) объединяет [вязаные вещи и мишку](../blender/finds/wool.py), [металлические предметы](../blender/finds/metal.py), [гнома, лёд и снежинку](../blender/finds/winter.py). В качестве образца используйте [рисунки журнала](../assets/ui/keepsakes.cjs).
+
+```powershell
+blender -b --factory-startup -t 2 --python-exit-code 1 -P blender/finds/build.py -- "$out/finds" render
+```
+
+Получатся `Finds.glb` с одним встроенным атласом `ChaletFinds.png`, размеры в studs и число треугольников в `Finds.json`. Аргумент `render` добавляет контрольный кадр `Proof.png`. Проверки сборщика останавливают экспорт при открытом контуре или превышении лимита треугольников.
+
+После повторного импорта сверьте 11 имён, ссылки на меши и текстуру в [FindModels.rbxmx](../src/house/replicated/SnowGame/FindModels.rbxmx). В `InitialSize` перенесите `MeshSize` из Studio, в `size` размеры из JSON. Сверьте ориентацию по раструбу трубы справа и большому пальцу варежки слева. Для проверки есть [сценарий в Edit](../scripts/studio-find-models-check.luau).
+
 ### Дом, долина и депо
 
 Многие модели используют [modellib.py](../blender/modellib.py). Сохраняйте соседство зависимых скриптов. Положения, группы и масштаб для конкретного импорта сверяйте с JSON из того же запуска.

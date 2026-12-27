@@ -355,7 +355,7 @@ return {
 	["Find.Item.Keys"] = { en = "Keys", ru = "ключи" },
 	["Find.Item.Teddy"] = { en = "Teddy bear", ru = "плюшевый мишка" },
 	["Find.Item.Scarf"] = { en = "Scarf", ru = "шарф" },
-	["Find.Item.Hat"] = { en = "Top hat", ru = "цилиндр" },
+	["Find.Item.Hat"] = { en = "Knit hat", ru = "вязаная шапка" },
 	["Find.Item.Glasses"] = { en = "Sunglasses", ru = "тёмные очки" },
 	["Find.Item.Clock"] = { en = "Alarm clock", ru = "будильник" },
 	["Find.Item.Trumpet"] = { en = "Trumpet", ru = "труба" },

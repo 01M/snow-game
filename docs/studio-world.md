@@ -87,6 +87,8 @@ Rojo управляет деревьями скриптов из [house.project.
 
 Все три полки `ToolShop.Shelves.Shelf_<ID>` используют `ShedPricePlaque_ArtPrototype` из пяти мешей. Под `PromptAnchor` находятся `BuyPrompt` с дистанцией 7 и `PriceBillboard`, на якоре — `ShopToolId`. После замены витрины проверь привязку цены и фактическую покупку. Цены определяет [Config](../src/house/replicated/SnowGame/Config.luau).
 
+Находки приходят через Rojo в [ReplicatedStorage.SnowGame.FindModels](../src/house/replicated/SnowGame/FindModels.rbxmx). Модель-источник `116643640593117`, общий атлас `113147526348162`. В папке 11 шаблонов MeshPart с отключёнными столкновениями, касаниями и запросами. В матче [FindServer](../src/house/server/SnowGame/FindServer.luau) создаёт экземпляры в `Workspace.SnowYard.Finds`. Для установки достаточно синхронизации, добавлять импортированный пакет на карту вручную не нужно.
+
 Пять шаблонов комьев лежат в `Workspace.ShovelChunkTemplates` с режимом `Persistent`. Меш кучи синхронизируется через [PileMound.rbxmx](../src/house/replicated/SnowGame/PileMound.rbxmx). Для снегоуборщика важны локальные координаты выходной трубы относительно `Handle` в [SnowParticles](../src/house/client/SnowParticles.client.luau).
 
 ## Lobby
@@ -202,4 +204,4 @@ Rojo управляет деревьями скриптов из [house.project.
 2. Проверить пути и классы по файлам проектов, включая `Shared` в каждом месте. Сравнить `Source` с текстом Luau после нормализации CRLF в LF.
 3. Сверить `TextureId`, `PackageLink.PackageId`, материалы и координаты с объектами в Edit. Для видимости учитывать `Transparency` у самих деталей.
 4. Изменения, которые вносит сервер во время матча, проверять по [коду систем](systems.md) и при необходимости отдельным [прогоном TestSave](../CLAUDE.md#saves-and-testsave).
-5. Проверить пути и классы `RemoteEvent` и `RemoteFunction`, ID мешей `PileMound` и `LateDropModel`. После правок участка проверить маски снега, люки, калитки и обе точки сдачи по [таблице сценариев](../CLAUDE.md#focused-checks).
+5. Проверить пути и классы `RemoteEvent` и `RemoteFunction`, ID мешей `PileMound`, `FindModels` и `LateDropModel`. После правок участка проверить маски снега, люки, калитки и обе точки сдачи по [таблице сценариев](../CLAUDE.md#focused-checks).

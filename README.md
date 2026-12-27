@@ -1,5 +1,7 @@
 # Snow Cleaning Simulator
 
+[![Check game](https://github.com/01M/snow-game/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/01M/snow-game/actions/workflows/check.yml)
+
 A cooperative Roblox game for up to four players. Team up in the lobby, head to a snowy house, clear its grounds, earn Cash, and upgrade your tools during the match. Permanent Crystals unlock lasting stat upgrades between matches.
 
 ## The game
@@ -19,6 +21,8 @@ The project contains two Roblox places:
 src/lobby/   Lobby gameplay and interface
 src/house/   Match gameplay, snow, tools, and interface
 src/shared/  Saves, shop, localization, analytics, and shared UI
+scripts/     Local checks and Studio playtest scenarios
+assets/ui/   Artwork sources and generators
 docs/        System notes, Studio world, plans, and audits
 blender/     Source models and exports
 ```
@@ -36,6 +40,22 @@ rojo serve house.project.json
 ```
 
 In Studio, connect the Rojo plugin to `localhost` using the port shown by the server. Open the matching place from Roblox so Rojo can verify the place ID.
+
+## Verification
+
+After `rokit install`, run the same checks as GitHub Actions from the repository root with PowerShell 7.
+
+```powershell
+pwsh -File scripts/check.ps1
+```
+
+The script checks formatting with StyLua, runs Selene with warnings treated as failures, analyzes shared code against both Rojo sourcemaps and builds both places into `.luau-lsp/build/`. The first run downloads the matching Roblox definitions. Use `stylua src` to apply formatting locally.
+
+[Check game](https://github.com/01M/snow-game/actions/workflows/check.yml) runs on pushes to `main`, pull requests targeting `main` and manual dispatch. Gameplay changes also require Studio Play and Output review. See [the development guide](CLAUDE.md#before-committing) for testing with isolated saves.
+
+## Git and Roblox releases
+
+Each verified package is committed and pushed to GitHub. The owner publishes both places manually from Studio. Rojo builds include the synced sources only. Keep separate backups of the Studio world, including Workspace, terrain and lighting.
 
 ## Project notes
 

@@ -1,6 +1,12 @@
 # Roblox places (код в src/, карта в Studio/облаке)
 *.rbxl
 *.rbxl.lock
+*.rbxlx
+*.rbxlx.lock
+/backups/
+
+# Machine-specific editor settings
+/.codex/
 
 # luau-lsp: sourcemap и типы Roblox (создаёт scripts/analyze.ps1)
 .luau-lsp/

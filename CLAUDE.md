@@ -4,7 +4,7 @@
 - Serve: `rojo serve lobby.project.json` (port 34872), `rojo serve house.project.json` (port 34873).
 - Manage and check the Rojo server processes automatically; Oleg clicks Connect in Studio himself. Do not take computer control to connect Rojo.
 - Studio MCP is still fine for: map/models/terrain, running Play, reading Output.
-- After a change works in Studio: commit. Never publish places — the user publishes both, together.
+- After each verified package, commit and push to GitHub without asking Oleg again. Oleg alone publishes both Roblox places. Follow the Git workflow below.
 - Run StyLua before committing. Selene must report 0 warnings before commit; don't fix real warnings without asking (false positives: inline `-- selene: allow(rule)` with a reason).
 - Before committing run `scripts/analyze.ps1` (fresh sourcemaps + `luau-lsp analyze` for both places): analyze must report 0 errors before commit.
 - New .luau files start with `--!strict`. Don't convert existing files.
@@ -69,12 +69,19 @@ Oleg creates a new product in the Creator Dashboard and sends the id; `Id = 0` m
 - Rojo deletes everything in its folders that is not in the files. A new object there (RemoteEvent etc.) is a file `Name.model.json` with `className`.
 - Rojo does not manage Workspace, Lighting, Terrain, SoundService, TextChatService, ServerStorage or the properties of StarterPlayer. They live in the place and are saved by publishing.
 - The Output warning about `rbxassetid://203785492` comes from the notification sound of the Rojo plugin itself (`RojoManagedPlugin.rbxm`), not from the game: it can be ignored.
-- git push is done by Oleg; threads only commit locally.
 - Code only reaches the open place; it reaches the game after Oleg publishes. `*.rbxl` and `backups/` (copies of the places) are not in git.
 - **Publishing when `SaveSchema.CURRENT` changes:** House Map first, then Lobby, and when publishing choose to restart outdated servers, so that old servers do not run next to new ones. Otherwise the new lobby bumps the save version and an old match will kick the player (`Kick.SaveTooNew`).
 - **Publishing the B1 change (per-match Cash, 2026-11-09):** Lobby first, then House Map; an old Lobby would sell Cash packs that the new House Map treats as match-only. No schema step was involved.
 - `[unverified]` `rojo serve` 7.7.1 sometimes crashes when files and folders in `src/` are deleted (`change_processor.rs:179`). Fixed by restarting and reconnecting; better delete folders while the server is stopped.
 - `[unverified]` If `syncback` is run again, it adds StarterPlayer properties and empty `SerializedOverrides` to the projects; these must be removed.
+
+## Git workflow
+
+- Oleg authorized routine commits and pushes after every verified package on 2026-12-27. Respect narrower requests such as read-only reviews. The repository is public.
+- Before committing, follow the checklist below. Review the diff and stage the package by path. Keep unrelated changes, machine settings, private data, Studio backups and generated builds out of Git.
+- Fetch the current upstream and check for divergence. On `main`, use a normal `git push origin main`. When working on a requested branch, push that branch. Preserve other people's commits and stop for a genuine conflict. Never force-push.
+- Confirm the remote branch points to the intended commit and check GitHub Actions for the pushed SHA. Report any outstanding failure. GitHub Actions checks the source and builds both projects. It has no Roblox publishing step.
+- Leave Studio in Edit after tests and remove test-only flags. Oleg publishes Lobby and House Map from Studio.
 
 ## Saves and TestSave
 
@@ -116,15 +123,18 @@ Oleg creates a new product in the Creator Dashboard and sends the id; `Id = 0` m
 
 ## Dev tools
 
-Versions are pinned in `rokit.toml`: Rojo 7.7.1, StyLua 2.6.0, Selene 0.32.0, luau-lsp 1.70.1. Install: `rokit install`.
+The versions pinned in `rokit.toml` are Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0 and luau-lsp 1.71.0. Install them with `rokit install`.
 
 - `stylua src` (tabs, width 120), then `stylua --check src`. `[unverified]` Formatting may not stabilise in one pass.
 - `selene src` (`std = "roblox"`, `roblox_manual_fromscale_or_fromoffset` allowed). 0 warnings are required before commit, like in analyze. A false positive: `-- selene: allow(<rule>)` with the reason. Do not fix real warnings without asking.
 - `DebugWindowLayout` (a workspace attribute, both places, Studio only): `"compact"` or `"narrow"` makes every `Ui.window` use that phone layout on a big screen; without it the layout follows the viewport. It is read when a window opens, so it can be set during Play from the Client context. Remove the attribute after the test.
 - `DebugShopState` (workspace, Client context, Studio with `TestSave` only): `"unowned"`, `"loading"`, `"error"`, `"pending"`, `"unavailable"` or `"delayed"` previews Shop UI states without changing ownership or saves. A visible preview label appears and all purchase prompts are blocked. Remove it after the test.
-- `scripts/analyze.ps1` checks each place together with `src/shared` against a fresh sourcemap. Exit code 0 only with 0 errors. Generated files are in `.luau-lsp/` (not in git). Roblox types are pinned: `$typesVersion` in the script changes together with the luau-lsp version. Files without `--!strict` are checked in non-strict mode.
+- `scripts/analyze.ps1` checks each place together with `src/shared` against a fresh sourcemap. Exit code 0 only with 0 errors. Generated files are in `.luau-lsp/` (not in git). Update `$typesVersion` and `$typesHash` alongside the pinned luau-lsp release. Files without `--!strict` are checked in non-strict mode.
 
-**Before committing:**
+### Before committing
+
+Run `stylua src` followed by `pwsh -File scripts/check.ps1` for the source checks and both Rojo builds. The same check script runs in GitHub Actions on pushes to main and pull requests targeting main.
+
 1. The change is tested in play mode. Exception: a commit that changes only `.md` files does not need a play-mode test; every other commit does.
 2. `stylua src`, then `stylua --check src`; if the check fails, repeat.
 3. `selene src` shows 0 warnings.
@@ -141,7 +151,7 @@ This policy (updated 2026-11-14) takes precedence over older testing instruction
 - Reuse completed checks, findings and representative screenshots for unchanged UI. Continue the current implementation without restarting or discarding work when the workflow changes; a workflow correction alone is not a reason to repeat completed tests.
 - When an independent review adds value, use one or two focused, read-only reviewers sharing the same captures and findings. Reviewers should not start duplicate Play sessions. Numerical review scores are advisory, not a target for repeated iterations.
 - Add another visual check only for a concrete defect, a relevant subsequent change or a specific unresolved risk. Use the smallest meaningful check; do not repeat the entire flow for a small fix or merely to increase coverage. Stop when the relevant behavior and visuals are adequately verified, and report remaining limitations candidly.
-- All mandatory code and safety gates remain unchanged: the Before committing checklist, StyLua and its check, Selene 0 warnings, fresh both-place analyze 0 errors, Play plus Output for code changes, debug cleanup, TestSave isolation, purchase restrictions, PlayerData_v1 protection and no-push/no-publish rules. The existing documentation-only Play exception still applies.
+- All mandatory code and safety gates remain unchanged: the Before committing checklist, StyLua and its check, Selene 0 warnings, fresh both-place analyze 0 errors, Play plus Output for code changes, debug cleanup, TestSave isolation, purchase restrictions, PlayerData_v1 protection and the Git workflow with manual publishing by Oleg. The existing documentation-only Play exception still applies.
 
 ### Critical UI quality review
 

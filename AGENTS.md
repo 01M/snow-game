@@ -1,8 +1,7 @@
 # Codex project guidance
 
-Read [CLAUDE.md](CLAUDE.md) first. It contains the project rules, Studio workflow, save safeguards and mandatory checks. Use it as the single reference for both Roblox places.
+Read [CLAUDE.md](CLAUDE.md) first. It is the authoritative guide for work in both places. Use the [project guide](README.md#project-guide) to locate the current system and art references.
 
-- Edit game scripts in `src/` through Rojo. Oleg clicks Connect in Studio.
-- Follow the sections on proportionate UI validation and critical UI quality review. Reuse valid Play evidence for unchanged behavior. Use TestSave for data tests, review Output and remove temporary flags.
-- After each verified package, commit the intended files and push the current branch to GitHub as described under **Git workflow**. Oleg has authorized this routine. Check the remote SHA and the corresponding Actions run.
-- Oleg alone publishes the Roblox places. Never publish from Studio, an API or CI.
+- Edit scripts through Rojo. Oleg connects Studio.
+- Follow [Saves and TestSave](CLAUDE.md#saves-and-testsave), [Before committing](CLAUDE.md#before-committing) and [Proportionate UI validation](CLAUDE.md#proportionate-ui-validation).
+- After each verified package, [commit, push and check the run](CLAUDE.md#git-workflow). Oleg alone [publishes the places](CLAUDE.md#roblox-release).

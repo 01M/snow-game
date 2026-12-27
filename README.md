@@ -2,66 +2,55 @@
 
 [![Check game](https://github.com/01M/snow-game/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/01M/snow-game/actions/workflows/check.yml)
 
-A cooperative Roblox game for up to four players. Team up in the lobby, head to a snowy house, clear its grounds, earn Cash, and upgrade your tools during the match. Permanent Crystals unlock lasting stat upgrades between matches.
+A cooperative Roblox game for one to four players. Form a crew in the depot, clear snow from a mountain property and decide whether to play another round together. Cash, tools and backpack upgrades last for the match. Crystals, career progress and collections carry over.
 
-## The game
+## Project guide
 
-Clear snow with shovels and machines, collect it in your backpack or push it into piles, then sell it for Cash. Work through the house's zones together; when the lot is clear, choose to play another round as a group or return to the lobby.
+| I want to… | Start here |
+| --- | --- |
+| Understand the match, including gates, routes, events and replay | [Game systems](docs/systems.md) |
+| Trace a payout, purchase, save or rejoin | [Progression and persistence](docs/progression.md) |
+| Locate an object in Studio or check a tool icon, material or package | [Studio world · RU](docs/studio-world.md) |
+| Rebuild artwork or identify a model and its earlier versions | [Art sources and exports · RU](docs/art.md) |
+| Run a safe test, review a change or prepare a release | [Development guide](CLAUDE.md) |
+| Work with Codex | [Agent instructions](AGENTS.md) |
+| Look up historical design decisions, audits and measurements | [Archive](docs/archive/README.md) |
 
-The project contains two Roblox places:
+## Places
 
-| Place | Purpose | Rojo project |
-| --- | --- | --- |
-| Lobby | Queues, shops, daily rewards, permanent upgrades | `lobby.project.json` |
-| House Map | Cooperative snow-clearing matches | `house.project.json` |
+Both places belong to experience `10769386775`. Open them from Roblox Studio. The complete map, terrain, lighting, storage templates and place settings live in Studio. Keep separate place backups. A clean Git checkout can build the Rojo trees but cannot restore the world on its own.
 
-## Project layout
+| Place | Place ID | Local port | Project | Source |
+| --- | ---: | ---: | --- | --- |
+| Lobby · entry point | `91608833946402` | 34872 | [lobby.project.json](lobby.project.json) | [src/lobby](src/lobby/) |
+| House Map · match | `77433112786408` | 34873 | [house.project.json](house.project.json) | [src/house](src/house/) |
 
-```text
-src/lobby/   Lobby gameplay and interface
-src/house/   Match gameplay, snow, tools, and interface
-src/shared/  Saves, shop, localization, analytics, and shared UI
-scripts/     Local checks and Studio playtest scenarios
-assets/ui/   Artwork sources and generators
-docs/        System notes, Studio world, plans, and audits
-blender/     Source models and exports
-```
-
-Snow is simulated as server-owned height fields and rendered on clients with EditableMesh, with a block-based fallback.
+Both projects include [src/shared](src/shared/). [Lobby.Maps](src/lobby/replicated/Lobby/Maps.luau) lists the playable destinations. The lobby currently offers House Map.
 
 ## Run locally
 
-You need Roblox Studio, [Rokit](https://github.com/rojo-rbx/rokit), and the Rojo Studio plugin. Install the pinned project tools, then start each place in its own terminal:
+Install [Rokit](https://github.com/rojo-rbx/rokit) and Roblox Studio. From the repository root, run `rokit install` to install the [pinned versions](rokit.toml). If the Rojo plugin is missing, run `rojo plugin install`.
+
+Start one server per place, each in its own terminal. Reuse a running server when it already serves the matching project.
 
 ```powershell
-rokit install
 rojo serve lobby.project.json
+```
+
+```powershell
 rojo serve house.project.json
 ```
 
-In Studio, connect the Rojo plugin to `localhost` using the port shown by the server. Open the matching place from Roblox so Rojo can verify the place ID.
+In each open place choose **Rojo → Connect** on `localhost` with the port above. Before pressing Play for a data test, follow [Saves and TestSave](CLAUDE.md#saves-and-testsave). Both places share the same test key per user.
 
 ## Verification
 
-After `rokit install`, run the same checks as GitHub Actions from the repository root with PowerShell 7.
+Run the local checks with PowerShell 7.
 
 ```powershell
 pwsh -File scripts/check.ps1
 ```
 
-The script checks formatting with StyLua, runs Selene with warnings treated as failures, analyzes shared code against both Rojo sourcemaps and builds both places into `.luau-lsp/build/`. The first run downloads the matching Roblox definitions. Use `stylua src` to apply formatting locally.
+[Check game](.github/workflows/check.yml) runs the [same checks](scripts/check.ps1) on pushes to `main`, pull requests targeting `main` and manual dispatch. StyLua checks formatting, Selene checks lint, Luau analyzes both places with fresh sourcemaps and Rojo builds both source trees into `.luau-lsp/build/`. The first run fetches the matching Roblox definitions.
 
-[Check game](https://github.com/01M/snow-game/actions/workflows/check.yml) runs on pushes to `main`, pull requests targeting `main` and manual dispatch. Gameplay changes also require Studio Play and Output review. See [the development guide](CLAUDE.md#before-committing) for testing with isolated saves.
-
-## Git and Roblox releases
-
-Each verified package is committed and pushed to GitHub. The owner publishes both places manually from Studio. Rojo builds include the synced sources only. Keep separate backups of the Studio world, including Workspace, terrain and lighting.
-
-## Project notes
-
-- [Development guide](CLAUDE.md) — repository conventions, save testing, and release checks.
-- [Game systems](docs/systems.md) — how the main systems fit together.
-- [Studio world](docs/studio-world.md) — map and assets stored in the Roblox place.
-- [Plans and audit](docs/) — design plans and technical review notes.
-
-Code synced by Rojo lives in `src/`. The map, lighting, and other Studio-managed content are stored in the Roblox place and are not represented by the Rojo projects.
+Gameplay changes also need [Studio verification](CLAUDE.md#before-committing). Verified packages are committed and pushed to GitHub. **Only the owner publishes the Roblox places**, following the [release checklist](CLAUDE.md#roblox-release).

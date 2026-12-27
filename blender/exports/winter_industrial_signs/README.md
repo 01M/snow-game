@@ -1,16 +1,15 @@
-# Winter Industrial — Snow Melter и ×2 Cash
+# House Map · Шильд плавилки и первый стенд ×2 Cash
 
-Шильд плавилки изготовлен из тёмно-синей эмали, стальной рамки и двух гнутых кронштейнов с крепежом. Ширина лицевой части 3,27 studs. Шильд стоит по касательной к баку, в красной полосе над медной трубой и левее манометра. Локализованный текст наносится через SurfaceGui.
+[Исходники и сборка](../../../docs/art.md) · [Размещение в Studio](../../../docs/studio-world.md)
 
-Исходные монеты ×2 подняты на стальной постамент шириной 2,95 studs. Маленький держатель поддерживает нижний край большой монеты. Слева в фасадной рамке напечатаны имя товара и владение или текущая цена. Справа отдельное окно показывает область действия «Весь снег» и состояние пропуска. Для обоих полей используется один источник владения, `Pass_X2Cash`. Нажатия обрабатывает существующий PassPrompt у монеты. Индикатор не интерактивен.
+[Исходник](../../winter_industrial_signs_v1.blend), [генератор](../../winter_industrial_signs.py), [FBX](winter_industrial_signs_v1.fbx) и [состав](winter_industrial_signs_v1.json) описывают девять мешей и 3 980 треугольников. [Снимок RBXM](WinterIndustrialSigns_Playable.rbxm) объединяет две разные модели. Они устанавливаются раздельно.
 
-- `../../winter_industrial_signs_v1.blend` и `../../winter_industrial_signs.py` содержат редактируемые модели и их генератор.
-- FBX и JSON рядом содержат девять экспортных мешей, 3980 треугольников, размеры и материалы.
-- `WinterIndustrialSigns_Playable.rbxm` хранит две размещённые модели с Roblox MeshId. Обратная загрузка сохранила все девять мешей и их физические параметры.
-- `studio-placement.json` содержит финальные трансформации, параметры теста и ракурсы. Три исходных JPEG из Play лежат в `../../renders/winter_industrial_signs/`.
+## Шильд передней плавилки
 
-При восстановлении из RBXM перенести `IndustrialNameplate` в `Workspace.SnowYard.Snowmelter.SellZone`, а `IndustrialCashDisplay` в `Workspace.PassShowcase.Pass_X2Cash.PassAnchor`. Обе модели используют сохранённые мировые трансформации. Для исходной витрины сместить существующие BigCoin, три Coin и PassAnchor на (0,65; 1,39; 0) studs ровно один раз. После привязки убрать Base, Trim, X2Sign и SignPost в резерв. Существующий Billboard у монеты и MelterBillboard остаются запасными при отсутствии новой геометрии. Серверная копия старой витрины и снятые детали лежат в `ServerStorage._WinterIndustrialRollback`.
+`Workspace.SnowYard.Snowmelter.SellZone.IndustrialNameplate` содержит `Melter_Enamel`, `Melter_Brass`, `Melter_Iron` и `Melter_Steel`. [WorldSignsClient](../../../src/house/client/WorldSignsClient.client.luau) крепит текст к эмали и переключается на соседний `MelterBillboard`, когда поверхность недоступна. При переносе сохранить этот узел. [SellPointerClient](../../../src/house/client/SellPointerClient.client.luau) управляет навигацией отдельно.
 
-В одном House Map Play с TestSave проверены продажа трёх порций за 7 Cash при суммарном ×2,2, английская печать и длина русских строк. Owned / Active отображались при реальном владении, цена 199 Robux и Inactive — в клиентском тесте без владения, при включённом тестовом бусте. Нативный промпт включался только без владения. Play остановлен, тестовые атрибуты сняты. StyLua, Selene и свежий анализ обеих карт прошли.
+## Архив стенда
 
-Шильд и витрина рассчитаны на подход игрока. Мелкий текст вторичен, а общий ракурс нужен для оценки расположения и видимости соседней AutoSell. Полное место не сохранялось в облако.
+`IndustrialCashDisplay` поднимал монеты на стальной постамент. Для воспроизведения старой установки в копии взять исходные объекты из `ServerStorage._WinterIndustrialRollback` и сверить `coinAndPromptTranslation` с [замерами](studio-placement.json). Смещение (0,65, 1,39, 0) относилось к первому стенду. У [установленной модели ×2 Cash](../x2_cash_stand_integrated/README.md) собственные трансформации.
+
+[Кадры Play](../../renders/winter_industrial_signs/) документируют раннюю версию стенда и положение шильда относительно трубы и манометра.

@@ -1,9 +1,9 @@
-# Прототип табло грузовика · Queue3
+# Архив · Врезное табло Queue3
 
-Штатный оранжевый корпус, стойки, снег, маячки и гирлянда остались на месте. Оранжевая фасция использует цвет и материал кабины. Тёмная панель стоит за её передней кромкой на 0,139 stud. В отображении используются существующие `LobbyPrint` и `LobbySignFace`.
+[Исходники и сборка](../../../docs/art.md) · [Размещение в Studio](../../../docs/studio-world.md)
 
-- `../../truck_display_inset.blend` хранит редактируемые фасцию, уплотнение и экран. Генератор, FBX и размеры пригодны для повторного импорта.
-- `Truck3Inset_Playable.rbxm` сохраняет установленную модель. Поместить `LobbySignArt` внутрь `Workspace.Blockout.QueuePads.Queue3.Sign`, сохранив мировую позицию и тег экрана.
-- В открытой копии Studio кассета третьего грузовика лежит в `ServerStorage._LobbySignsRollback.Truck3_NavyCassette_3d1a1b4`. Исходное табло и подписи остаются в штатной иерархии `Sign.BoardGui` и `Pad.PadGui`.
+В этом опыте экран утопили на 0,139 stud за оранжевую фасцию. [Сцена](../../truck_display_inset.blend) и [генератор](../../truck_display_inset.py) дают [FBX](truck_display_inset.fbx) из трёх мешей. [Ведомость](truck_display_inset.json) содержит 2 316 треугольников.
 
-Три кадра в `../../renders/truck_display_inset/` сделаны одной камерой в одной сессии Lobby Play с TestSave. На всех центральный грузовик показывает `House · 1/4 · Setting up…`. Для кадров скрыто окно настроек хозяина. Отдельно проверены обновление `1/2` после смены лимита и возврат `0/4` при выходе. Соседние грузовики сохранили кассеты, а TestSave снят. StyLua, Selene и анализ обоих Place прошли.
+[Снимок RBXM](Truck3Inset_Playable.rbxm) относится только к прежнему `Queue3.Sign.LobbySignArt`. [Замеры и камера](studio-placement.json) нужны для сравнения со [штатным табло](../../renders/truck_display_inset/01-original.jpg), [синей кассетой](../../renders/truck_display_inset/02-navy-cassette.jpg) и [врезным экраном](../../renders/truck_display_inset/03-inset-prototype.jpg). На всех трёх кадрах показана одна очередь со скрытым окном хозяина.
+
+Снятый экземпляр в Studio хранится в `ServerStorage._LobbySignsRollback.RetiredTruckDisplays.Queue3_InsetPrototype`. Предыдущая кассета сохранилась в `_LobbySignsRollback.Truck3_NavyCassette_3d1a1b4`. Действующее подключение описано в [паспорте вывесок Lobby](../lobby_signage/README.md).

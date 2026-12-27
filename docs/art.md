@@ -1,0 +1,120 @@
+# Графика и сборка ассетов
+
+[Карта объектов и ID в Studio](studio-world.md) · [Механики и интерфейс](systems.md) · [Правила разработки](../CLAUDE.md)
+
+Здесь собраны исходники и способы их пересборки. На 27 декабря 2026 года имена моделей и точки привязки сверены с обеими картами в Edit. У старых FBX, RBXM и кадров своя дата. Внутри них могут оставаться прежние цвета, цены и варианты геометрии.
+
+## Что менять
+
+| Задача | Источник | Где проверить результат |
+| --- | --- | --- |
+| Изменить рисунок кнопки, билета или марки | [assets/ui](../assets/ui/) | [Ui](../src/shared/replicated/Ui/init.luau) в обоих местах |
+| Заменить иконку инструмента | [tools.cjs](../assets/ui/tools.cjs) | `Ui.Images` и `ServerStorage.SnowTools` в House Map |
+| Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
+| Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
+| Найти старый макет и его ракурс | [Экспорты](../blender/exports/) и [альбомы](../blender/renders/) | Датированный JSON или README рядом с файлами |
+
+Rojo переносит игровой код. Графика попадает в карту через отдельный импорт и настройку экземпляров. GitHub Actions проверяет исходники игры и собирает Rojo-проекты. Повторная генерация графики, публикация ассетов и публикация мест в эту проверку не входят.
+
+## Модели
+
+Команды PowerShell выполняются из корня репозитория. Нужен Blender 5.3 с доступной командой `blender`. В примерах отдельный процесс открывает чистую сцену и пишет в новую папку. Сцену с несохранёнными изменениями в Blender оставьте открытой отдельно. Некоторые скрипты вызывают `read_factory_settings` или при отсутствии пути пишут рядом с исходниками.
+
+```powershell
+$out = Join-Path $env:TEMP ("snow-art-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $out | Out-Null
+blender -b --factory-startup --python-exit-code 1 -P blender/day_workshop.py -- "$out/workshop"
+blender -b --factory-startup --python-exit-code 1 -P blender/day_fleet.py -- "$out/fleet"
+blender -b --factory-startup --python-exit-code 1 -P blender/shovel.py -- "$out/shovel" A
+```
+
+`--` отделяет аргументы Blender от параметров генератора. Для лопаты второй параметр — `A`, `B` или `AB`. Дополнительный аргумент `render` после варианта лопаты или каталога мастерской включает контрольные ракурсы. Набор параметров зависит от скрипта.
+
+### Дом, долина и депо
+
+Многие модели используют [modellib.py](../blender/modellib.py). Сохраняйте соседство зависимых скриптов. Положения, группы и масштаб для конкретного импорта сверяйте с JSON из того же запуска.
+
+| Генератор | Результат и особенности |
+| --- | --- |
+| [house.py](../blender/house.py), [lobby.py](../blender/lobby.py), [town.py](../blender/town.py), [world_kit.py](../blender/world_kit.py) | Базовые наборы геометрии. Ранние FBX хранятся рядом со скриптами. [lobby.json](../blender/lobby.json) и [world_kit.json](../blender/world_kit.json) относятся к этим экспортам. |
+| [chalet_detail.py](../blender/chalet_detail.py) | В `chalet_detail.glb` уже учтено смещение дома. Повторное смещение при установке сдвинет отделку. |
+| [valley_nature.py](../blender/valley_nature.py), [valley_fences.py](../blender/valley_fences.py) | Для растений JSON даёт опорные точки в осях Roblox. Сегмент ограды содержит левую стойку, начало координат посередине между стойками. |
+| [alpine_town.py](../blender/alpine_town.py) | Дальний план. Варианты `compact` и `lite` после каталога вывода уменьшают координаты вершин в восемь раз. Учитывайте масштаб по метаданным. |
+| [day_workshop.py](../blender/day_workshop.py) | Дневная мастерская, `day.glb` и `day.json`. Скрипт извлекает части [festival_workshop.py](../blender/festival_workshop.py) по текстовым границам. При изменении исходной версии проверьте обе сборки. В House Map прежние меши AlpineWorkshop скрыты. |
+| [day_fleet.py](../blender/day_fleet.py) | Детали машин `truck.glb` и `manifest.json`. Используется часть исходника [lobby.py](../blender/lobby.py). Точка привязки — `Pad.CFrame * CFrame.new(0, -2.47, 0)`. В сцене под `Truck` сосуществуют `ThawFleet` и детали [festival_depot.py](../blender/festival_depot.py). |
+| [festival_tree.py](../blender/festival_tree.py), [festival_snowman.py](../blender/festival_snowman.py) | Праздничное оформление. У ели сохраняйте основание, коллизию и свет. У снеговика голова и нос имеют свои центры. Меши снеговиков в дневных сценах скрыты. |
+
+### Техника и снег
+
+- [Лопата](../blender/shovel.py) имеет две [сборки](../blender/exports/shovel/). В игре используется A. Начало координат — середина D-рукоятки. При замене сверяйте положение ковша в первом лице.
+- [Движок](../blender/snow_pusher.py) и [снегоуборщик](../blender/snowblower.py) создают `snow_pusher.glb` и `snowblower.glb` с метаданными. Сохраните `Handle`, `Grip` и `Nozzle`. После правок трубы сверьте её край с `outlet` и `tangent` в [SnowParticles](../src/house/client/SnowParticles.client.luau).
+- [snow_pile.py](../blender/snow_pile.py) создаёт [кучу с картами цвета, нормалей и шероховатости](../blender/exports/snow_pile/). Пять [форм комьев](../blender/exports/snow_chunks/) используются отдельно для броска лопатой. [Снимки вариантов](../blender/renders/shovel-fx/) помогают сравнить силуэты.
+- [backpack_shop.py](../blender/backpack_shop.py) строит [основу лавки](../blender/backpack_shop.blend), [snowmelter.py](../blender/snowmelter.py) — [переднюю плавилку](../blender/snowmelter.blend). Для боковой точки сдачи сохранён отдельный [late_drop.blend](../blender/late_drop.blend).
+
+## Небо и материалы
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/winter_day.py -- "$out/sky" 1536
+blender -b --factory-startup --python-exit-code 1 -P blender/winter_materials/build.py -- "$out/surfaces"
+```
+
+[winter_day.py](../blender/winter_day.py) строит два комплекта по шесть граней, `clear` и `slate`. [alpine_sky.py](../blender/alpine_sky.py) рассчитывает горы, использует [skybox.py](../blender/skybox.py) и проверяет 12 пар рёбер. Для дневного варианта боковые грани в Studio меняются местами. Файл `alpine_rt.png` идёт в `SkyboxLf`, а `alpine_lf.png` — в `SkyboxRt`. Отдельный запуск старых генераторов неба даёт прежнее освещение.
+
+[build.py](../blender/winter_materials/build.py) также работает с обычным Python и NumPy. Для такого запуска оставьте разделитель `--` перед каталогом вывода.
+
+| Папка | Что получается |
+| --- | --- |
+| [timber](../blender/winter_materials/timber.py) | Цвет, нормали и шероховатость дерева. Для штукатурки — цвет и нормали. |
+| [enamel](../blender/winter_materials/enamel.py), [powder](../blender/winter_materials/powder.py) | Наборы `color`, `normal`, `rough` для эмали и снега. |
+| [apron](../blender/winter_materials/apron.py) | `apron.glb` и карты `road_color`, `road_normal`, `road_rough`, `road_orm`. Для этого GLB используется 0,28 м на stud. |
+| `wet` | Повторный запуск `apron.py` с `--wet` даёт альтернативные цвет и шероховатость на той же развёртке. |
+
+## Иллюстрации интерфейса
+
+Нужны Node.js и пакет `sharp`. В репозитории нет отдельного манифеста npm для генераторов. Если `sharp` не установлен, его можно поставить в выделенную папку из примера выше. Команды используют PowerShell и переменную `$out` из раздела «Модели».
+
+```powershell
+New-Item -ItemType Directory -Path "$out/deps" -Force | Out-Null
+npm install --prefix "$out/deps" --no-save --no-package-lock sharp
+$previousNodePath = $env:NODE_PATH
+try {
+    $env:NODE_PATH = "$out/deps/node_modules"
+    node assets/ui/dispatch.cjs "$out/ui/dispatch.png"
+    node assets/ui/postcard.cjs "$out/ui/postcard.png"
+    node assets/ui/interiors.cjs "$out/ui"
+    node assets/ui/keepsakes.cjs "$out/ui"
+    node assets/ui/tools.cjs "$out/ui"
+} finally {
+    $env:NODE_PATH = $previousNodePath
+}
+```
+
+| Вход | Выход и привязка в [Ui](../src/shared/replicated/Ui/init.luau) |
+| --- | --- |
+| [dispatch.cjs](../assets/ui/dispatch.cjs) и [dispatch.svg](../assets/ui/dispatch.svg) | Одноцветные значки `Ui.ATLAS`, 1024 × 1024 с шагом 128 px. Порядок соответствует `Ui.Icons`. |
+| [postcard.cjs](../assets/ui/postcard.cjs), [stamp-art.cjs](../assets/ui/stamp-art.cjs), [yard-art.cjs](../assets/ui/yard-art.cjs) | `POSTCARD` — марки, билет, рисунки рюкзака и журнала, панорама. |
+| [interiors.cjs](../assets/ui/interiors.cjs), [souvenirs.cjs](../assets/ui/souvenirs.cjs), [chalet-mail.cjs](../assets/ui/chalet-mail.cjs) | `souvenirs.png` соответствует `SOUVENIRS`, `winter-press.png` — `STATIONERY`. |
+| [keepsakes.cjs](../assets/ui/keepsakes.cjs) | `Keepsakes.png`, четыре колонки, 816 × 1020 px. `proof.png` служит для просмотра. |
+| [tools.cjs](../assets/ui/tools.cjs) | Четыре отдельных PNG по игровым ID. `Hand` → `ToolHand`, `Shovel` → `ToolShovel`, `Blower` → `ToolSnowPusher`, `Vacuum` → `ToolSnowblower`. `tools-preview.png` — лист сравнения. |
+
+Сверяйте координаты вырезов и отступы между ячейками с `Ui.setIcon` и `setPrint`. При смене текстуры инструмента поменяйте также `TextureId` у соответствующего Tool в House Map. Проверяйте и штатный рюкзак Roblox, и пиктограмму на кнопке уборки. Цена определяется конфигурацией игры или ответом Marketplace. Строки интерфейса берутся из локализации.
+
+### Предыдущие наборы
+
+[art/icons](../art/icons/) хранит 52 исходных SVG и соответствующие размеры 256 и 512 px. Отдельные изображения, в том числе Robux, по-прежнему выбираются через `Ui.Images`. Для проверки экспорта конкретных старых SVG используйте [render.js](../art/icons/gen/render.js) с `@resvg/resvg-js` и списком имён без расширений. Например, при доступном пакете выполните `node art/icons/gen/render.js art/icons/svg "$out/legacy" sample.png cash,backpack`.
+
+[build.sh](../art/icons/gen/build.sh) объединяет `gen.js` и фрагменты `icons_*.js` в порядке имён. Запускайте из копии `art/icons/gen` с созданным каталогом `out`. Скрипт записывает `all.js` и результаты рядом с собой. [Старый лист](../assets/ui/icons.svg) и [его PNG](../assets/ui/icons.png) предшествуют `dispatch.svg`.
+
+## Паспорта экспортов и архив
+
+Генераторы вывесок пишут в фиксированные каталоги. Скрипты для ценника сарая, лавки рюкзаков, плавилки и стендов ×2 содержат машинозависимые пути в `ROOT`. Проверяйте их до запуска. Для повторной сборки используйте отдельную рабочую копию, сохраните исходный FBX и JSON из одного запуска. RBXM хранит размещённую геометрию и ссылки на меши. Перед восстановлением сравните модель с одноимённым экземпляром в Studio, сохраните действующие якоря, теги и промпты. Проверьте, что после загрузки есть ровно одна рабочая лицевая поверхность для каждой подписи.
+
+| Объект | Где искать |
+| --- | --- |
+| Три полки инструментов | [Монтаж и резервные версии](../blender/exports/shed_price_plaque/README.md) · [Первая примерка](../blender/renders/shed_price_plaque/ui-refinement/README.md) · [Сетка](../blender/renders/shed_price_plaque/fixed-grid/README.md) · [Все полки](../blender/renders/shed_price_plaque/all-shelves/README.md) |
+| Лавка рюкзаков | [Фасад и ярлык](../blender/exports/upgrade_stall_signage/README.md) · [Кадры](../blender/renders/upgrade_stall_signage/README.md) |
+| Плавилка и подставки пропусков | [Шильд и первый стенд ×2](../blender/exports/winter_industrial_signs/README.md) · [Auto Sell и VIP](../blender/exports/house_pass_displays/README.md) |
+| Стенд ×2 Cash | [Установленный вариант](../blender/exports/x2_cash_stand_integrated/README.md) · [Предыдущая конструкция](../blender/exports/x2_cash_stand_v2/README.md) |
+| Депо | [Вывески, рекорды и архив кассет](../blender/exports/lobby_signage/README.md) · [Пробное табло Queue3](../blender/exports/truck_display_inset/README.md) |
+
+Для повторной сборки альбомов ценников с `compose-preview.ps1` потребуются Windows, System.Drawing и Segoe UI. Скопируйте в пустой каталог скрипт с исходными JPEG. Скрипты читают файлы из своей папки и сохраняют готовые листы только под свободными именами.

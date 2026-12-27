@@ -293,7 +293,6 @@ local function buildField(fieldIndex: number)
 		frost = frost,
 		tracks = tracks,
 		wind = wind,
-		cut = {}, -- точки, где в этом матче видели снятие последнего слоя
 		refresh = {}, -- изменившиеся вершины и их соседи, без дублей
 		shade = contactShade(zc, nx, nz, res),
 		srv = table.create(count, 0), -- высоты с сервера
@@ -338,6 +337,9 @@ local function fillMesh(z, mesh)
 	-- Вершины поверхности + автонормали + UV
 	local uvs = {}
 	local normals = {}
+	if mesh.first then
+		mesh.uvs, mesh.normals = uvs, normals
+	end
 	local textured = z.stage.texture ~= ""
 	local road = z.driveway and Routes.byZone.Driveway
 	local function surfaceUV(x: number, zz: number): Vector2
@@ -374,6 +376,7 @@ local function fillMesh(z, mesh)
 		em:SetFaceNormals(f, { normals[a], normals[b], normals[c] })
 		em:SetFaceUVs(f, { uvs[a], uvs[b], uvs[c] })
 		em:SetFaceColors(f, { colors[a], colors[b], colors[c] })
+		return f
 	end
 
 	-- Клетка рисуется, если хотя бы один её угол в форме: точки вне формы уходят под землю и дают скат у стены
@@ -389,8 +392,10 @@ local function fillMesh(z, mesh)
 				addVertex(b)
 				addVertex(c)
 				addVertex(d)
-				tri(a, c, b)
-				tri(b, c, d)
+				local t1, t2 = tri(a, c, b), tri(b, c, d)
+				if mesh.first and inShape[a] and inShape[b] and inShape[c] and inShape[d] then
+					mesh.first[a], mesh.second[a] = t1, t2
+				end
 			end
 		end
 		if kx % BUILD_CHUNK == 0 then
@@ -485,9 +490,12 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
 	end
 	-- В редкой сетке у закрытых зон промежуточные точки ещё не заполнены.
-	local nearby = if z.mesh.stride == 1 then SnowRelief.nearby(z.shown, i, z.nz) else shown
+	local nearby, coverage = shown, 1
+	if z.mesh.stride == 1 then
+		nearby, coverage = SnowRelief.nearby(z.shown, i, z.nz)
+	end
 	local wind = z.wind[i]
-	y = SnowRelief.shape(y, shown, nearby, wind)
+	y = SnowRelief.shape(y, shown, nearby, wind, coverage)
 	if shown > 0 then
 		y = math.max(minimum, y)
 	end
@@ -533,8 +541,8 @@ local function applyVertices(z, ids: { number })
 	end
 	mesh.em:BatchSetValues(vIds, positions)
 	mesh.em:BatchSetValues(cIds, colors)
-	if mesh.edge and next(z.cut) then
-		mesh.edge(ids, z.cut, mesh.height)
+	if mesh.edge then
+		mesh.edge(ids, mesh.height)
 	end
 end
 
@@ -645,7 +653,7 @@ local function updateBlocks(z)
 				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
 			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
 			if sum > 0 then
-				vh = math.max(MIN_VISIBLE_HEIGHT, SnowRelief.shape(vh, h, h, z.wind[mid]))
+				vh = math.max(MIN_VISIBLE_HEIGHT, SnowRelief.shape(vh, h, h, z.wind[mid], 1))
 			end
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
@@ -703,6 +711,9 @@ local function showMesh(stage, stride: number)
 	for _, z in stage.fields do
 		local mesh =
 			{ em = em, stride = z.count >= ALWAYS_FINE_BELOW and stride or 1, verts = {}, colors = {}, height = {} }
+		if stride == 1 and z.zc == stage.config.Fields[1] then
+			mesh.first, mesh.second = {}, {}
+		end
 		local filled, err = pcall(fillMesh, z, mesh)
 		if not filled then
 			warn(
@@ -724,9 +735,9 @@ local function showMesh(stage, stride: number)
 			if main.zc ~= stage.config.Fields[1] then
 				continue
 			end
-			local okEdge, edge = pcall(SnowEdge.new, em, main.nx, main.nz, main.res, Y_LIFT)
+			local okEdge, edge, split = pcall(SnowEdge.new, mesh, main.nx, main.nz, Y_LIFT)
 			if okEdge then
-				mesh.edge = edge
+				mesh.edge, mesh.split = edge, split
 			elseif RunService:IsStudio() then
 				warn("[SnowEdge]", name, edge)
 			end
@@ -769,13 +780,24 @@ local function showMesh(stage, stride: number)
 	part.CanQuery = false
 	part.Material = Enum.Material.Snow
 	part.Color = Color3.fromRGB(255, 255, 255) -- цвет задают вершины
-	if stage.texture ~= "" then
-		part.TextureID = stage.texture
-	end
+	part.MaterialVariant = "SCS Fresh Powder"
 	-- Вершины рисуются относительно начала координат меша (а не центра габаритов):
 	-- y = 0 в меше — это поверхность земли (проверено в play mode 2026-10-14)
 	local ground = stage.config.Fields[1]
 	part.Position = Vector3.new(ground.Center.X, ground.GroundTopY + Y_LIFT, ground.Center.Z)
+	-- TextureID заменяет фактуру материала на всей поверхности, даже вне троп.
+	-- Рисунок делит EditableMesh со снегом и обновляется при каждом срезе без второй сетки.
+	if stage.texture ~= "" and stride == 1 then
+		local imprint = part:Clone()
+		imprint.Name = "Imprints"
+		imprint.MaterialVariant = ""
+		imprint.Material = Enum.Material.SmoothPlastic
+		imprint.TextureID = stage.texture
+		imprint.Transparency = if name == "Driveway" then 0.51 else 0.6
+		imprint.CastShadow = false
+		imprint.Position += Vector3.yAxis * 0.009
+		imprint.Parent = part
+	end
 	part.Parent = snowFolder
 
 	local oldPart, oldEm = stage.part, stage.em
@@ -869,11 +891,6 @@ local function setDepth(z, i: number, height: number)
 	local old = z.srv[i]
 	if old == height and z.hasFull then
 		return
-	end
-	if height > 0 then
-		z.cut[i] = nil
-	elseif old > 0 then
-		z.cut[i] = true
 	end
 	z.foot[i] = SnowRelief.remainingPrint(z.foot[i], old, height)
 	z.srv[i] = height
@@ -1093,7 +1110,7 @@ local function snowSurface(p: Vector3): number?
 		if not (a and b and c and d) then
 			return field.GroundTopY
 		end
-		local h = SnowRelief.sample(a, b, c, d, (x - ix) / dx, (y - iz) / dz)
+		local h = SnowRelief.sample(a, b, c, d, (x - ix) / dx, (y - iz) / dz, mesh.split and mesh.split[i])
 		return field.GroundTopY + math.max(0, Y_LIFT + h)
 	end
 	return nil

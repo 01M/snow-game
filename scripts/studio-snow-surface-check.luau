@@ -20,56 +20,142 @@ near(relief.sole(0, 1), 0)
 near(relief.sample(1, 0, 0, 1, 0.5, 0.5), 0)
 near(relief.sample(1, 0, 0, 0, 0.2, 0.3), 0.5)
 near(relief.sample(0, 0, 0, 1, 0.8, 0.7), 0.5)
+-- На разделённой клетке четыре ската сходятся в среднем по углам.
+near(relief.sample(1, 0, 0, 1, 0.5, 0.5, true), 0.5)
+for _, point in { { 0.5, 0.25, 1 }, { 0.25, 0.5, 3 }, { 0.75, 0.5, 7 }, { 0.5, 0.75, 9 } } do
+	-- Полпути от середины стороны до центра, углы 0, 1, 3, 6.
+	near(relief.sample(0, 1, 3, 6, point[1], point[2], true), (point[3] + 5) / 4)
+end
 local h = table.create(9, 0.8)
 for i = 1, 9 do
-	near(relief.nearby(h, i, 3), 0.8)
+	local avg, coverage = relief.nearby(h, i, 3)
+	near(avg, 0.8)
+	near(coverage, 1)
 end
 h[4] = 4
 near(relief.nearby(h, 3, 3), 0.8) -- не переходить через край ряда
+local bare = table.create(9, -0.25)
+local _, empty = relief.nearby(bare, 5, 3)
+near(empty, 0)
+bare[2] = 0.8
+local _, mixed = relief.nearby(bare, 5, 3)
+assert(mixed > 0 and mixed < 1)
 for _, wind in { -1, 0, 1 } do
-	assert(relief.shape(-0.25, -0.16, 1, wind) < 0, "Empty node resurfaced")
-	assert(relief.shape(1, 0.8, 0.2, wind) < relief.shape(1, 0.8, 0.8, wind), "Steep bank")
+	assert(relief.shape(-0.25, -0.16, 1, wind, mixed) < 0, "Empty node resurfaced")
+	assert(relief.shape(1, 0.8, 0.2, wind, mixed) < relief.shape(1, 0.8, 0.8, wind, 1), "Steep bank")
 end
 
 local function check(em: EditableMesh)
-	local n = 24
-	local update = assert(edge.new(em, n, n, 1, 0.02))
-	local vertices = em:GetVertices()
-	local triangles = #em:GetFaces()
-	local ids, cut, height = {}, {}, {}
-	for i = 1, n * n do
-		ids[i] = i
-		height[i] = 1
+	local n, lift, limit = 4, 0.02, 4
+	local mesh = { em = em, verts = {}, normals = {}, colors = {}, uvs = {}, first = {}, second = {} }
+	local ids: { number } = {}
+	local height: { number } = {}
+	local function position(i: number): Vector3
+		return Vector3.new((i - 1) // n - 1.5, height[i], (i - 1) % n - 1.5)
 	end
-	local function visible(): number
+	local function uv(p: Vector3): Vector2
+		return Vector2.new((p.X + 1.5) / 3, (p.Z + 1.5) / 3)
+	end
+	for i = 1, n * n do
+		ids[i], height[i] = i, 1
+		mesh.verts[i] = em:AddVertex(position(i))
+		mesh.normals[i] = em:AddNormal()
+		mesh.colors[i] = em:AddColor(Color3.new(1, 1, 1), 1)
+		mesh.uvs[i] = em:AddUV(uv(position(i)))
+	end
+	local function tri(a: number, b: number, c: number): number
+		local f = em:AddTriangle(mesh.verts[a], mesh.verts[b], mesh.verts[c])
+		em:SetFaceNormals(f, { mesh.normals[a], mesh.normals[b], mesh.normals[c] })
+		em:SetFaceColors(f, { mesh.colors[a], mesh.colors[b], mesh.colors[c] })
+		em:SetFaceUVs(f, { mesh.uvs[a], mesh.uvs[b], mesh.uvs[c] })
+		return f
+	end
+	for x = 0, n - 2 do
+		for z = 0, n - 2 do
+			local i = x * n + z + 1
+			mesh.first[i] = tri(i, i + 1, i + n)
+			mesh.second[i] = tri(i + n, i + 1, i + n + 1)
+		end
+	end
+
+	local baseFaces = #em:GetFaces()
+	local update, split = edge.new(mesh, n, n, lift, limit)
+	assert(update and split)
+	-- Две общие вершины удерживают неиспользуемые грани под землёй.
+	local vertices = #em:GetVertices()
+	assert(vertices <= n * n + limit + 2)
+	local function verify(changed: { number }, expected: number)
+		for _, i in changed do
+			em:SetPosition(mesh.verts[i], position(i))
+		end
+		update(changed, height)
+		assert(#em:GetVertices() == vertices and #em:GetFaces() == baseFaces + 2 * limit, "Pool overflow")
+		for i, v in mesh.verts do
+			near((em:GetPosition(v) - position(i)).Magnitude, 0)
+		end
 		local count = 0
-		for _, pos in em:BatchGetValues(vertices) do
-			assert(pos == pos and pos.Y < 0.1, "Invalid or oversized edge")
-			if pos.Y > -0.02 then
-				count += 1
+		local function restored(f: number, corners: { number })
+			local vs, tex = em:GetFaceVertices(f), em:GetFaceUVs(f)
+			for k, i in corners do
+				assert(vs[k] == mesh.verts[i] and tex[k] == mesh.uvs[i], "Stale face after reuse")
+				near((assert(em:GetUV(tex[k])) - uv(position(i))).Magnitude, 0)
 			end
 		end
-		return count
-	end
-	update(ids, cut, height)
-	assert(visible() == 0)
-	-- Много поперечных полос тратят больше слотов, чем есть в пуле.
-	for step = 0, 3 do
-		for i = 1, n * n do
-			cut[i] = (i + step) % 3 == 0
-			height[i] = if cut[i] then -0.25 else 1
+		for i, f in mesh.first do
+			local a, b, c, d = height[i], height[i + n], height[i + 1], height[i + n + 1]
+			if split[i] then
+				assert(math.min(a, b, c, d) <= -lift and math.max(a, b, c, d) > -lift)
+				count += 1
+			else
+				restored(f, { i, i + 1, i + n })
+				restored(mesh.second[i], { i + n, i + 1, i + n + 1 })
+			end
 		end
-		update(ids, cut, height)
-		assert(visible() > 0 and #em:GetVertices() == #vertices and #em:GetFaces() == triangles)
+		assert(count == expected, "Unexpected split count")
+		-- Сверяем поверхность каждой грани с высотой для частиц, включая резерв на границе пула.
+		local live = 0
+		for _, f in em:GetFaces() do
+			local vs = em:GetFaceVertices(f)
+			local a, b, c = em:GetPosition(vs[1]), em:GetPosition(vs[2]), em:GetPosition(vs[3])
+			local cross = (b - a):Cross(c - a)
+			if cross.Magnitude < 0.00001 or math.max(a.Y, b.Y, c.Y) <= -lift then
+				continue
+			end
+			assert(cross.Y > 0, "Backwards or vertical face")
+			for k, tex in em:GetFaceUVs(f) do
+				near((assert(em:GetUV(tex)) - uv(em:GetPosition(vs[k]))).Magnitude, 0)
+			end
+			local p = (a + b + c) / 3
+			local x, z = p.X + 1.5, p.Z + 1.5
+			local i = math.floor(x) * n + math.floor(z) + 1
+			near(p.Y, relief.sample(height[i], height[i + n], height[i + 1], height[i + n + 1], x % 1, z % 1, split[i]))
+			live += 1
+		end
+		local allBare = expected == 0 and height[1] <= -lift
+		assert(live == (if allBare then 0 else baseFaces + 2 * expected), "Missing or orphaned faces")
 	end
-	for i = 1, n * n do
+
+	verify(ids, 0)
+	for _, i in { 6, 11, 7, 10, 6 } do
+		height[i] = -lift
+		verify({ i }, limit)
+		height[i] = -0.5
+		verify({ i }, limit)
+		height[i] = 1
+		verify({ i }, 0)
+	end
+	-- Все девять клеток пересекают грунт, но центров только четыре.
+	for _, i in ids do
+		height[i] = if ((i - 1) // n + (i - 1) % n) % 2 == 0 then -0.25 else 1
+	end
+	verify(ids, limit)
+	for _, i in ids do
 		height[i] = -0.25
 	end
-	update(ids, cut, height)
-	assert(visible() == 0, "Orphaned flakes")
-	return ("PASS | prints, contact, slopes, reuse and cleanup | %d vertices, %d triangles"):format(
-		#vertices,
-		triangles
+	verify(ids, 0)
+	return ("PASS | prints, contact, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
+		#em:GetVertices(),
+		#em:GetFaces()
 	)
 end
 local mesh = assert(game:GetService("AssetService"):CreateEditableMesh())

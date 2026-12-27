@@ -5,11 +5,10 @@
 -- Свою кучу (держу Движок, куча перед игроком) ставим по своему персонажу той же формулой, что PileServer.push:
 -- сервер видит персонажа на пинг позже, без предсказания куча отстаёт от скребка и догоняет рывками.
 -- Исчезновение: слияние — куча съезжает в соседнюю, люк — тонет в крышке, иначе быстро тает; новая куча вырастает.
--- Вид — сугроб, а не шар, вытянутый по направлению толкания: шаблон SnowGame.PileMound (MeshPart из
+-- Сугроб под нажимом скребка оседает и расходится в стороны. Шаблон SnowGame.PileMound (MeshPart из
 -- blender/snow_pile.py + SurfaceAppearance с картами по UV: растяжение и поворот без швов; встроенный материал
 -- Snow на меше проецируется по осям Part и даёт швы). Без шаблона — один warn, и кучи остаются серверными шарами.
--- Пока куча едет, по краю основания вылетают облачка снега: один ParticleEmitter на кучу, Enabled = false,
--- облачка выпускаются через Emit из случайных точек края (вложение переставляется перед каждым Emit).
+-- Из-под переднего края вылетает снег. Один ParticleEmitter на кучу, вложение смещаем перед каждым Emit.
 -- След на ширину кучи примерно равен радиусу сервера, чтобы Рука/Лопата (PileServer.take)
 -- и слияние куч совпадали с тем, что видно.
 local Players = game:GetService("Players")
@@ -20,6 +19,8 @@ local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config")) :: any
 local toolUse = require(snowGame:WaitForChild("ToolUse")) :: any
 local path = require(snowGame:WaitForChild("PilePath")).watch()
+local cutSurface = require(snowGame:WaitForChild("CutSurface"))
+local motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 
 local localPlayer = Players.LocalPlayer
 local yard = workspace:WaitForChild("SnowYard")
@@ -38,15 +39,15 @@ local MANHOLE_SINK = 0.6 -- насколько тонет в люке (доля 
 
 -- Меш из шаблона (дно плоское): в долях радиуса сервера r; низ чуть в земле, высота не меньше MESH_MIN_HEIGHT,
 -- чтобы маленькая куча не тонула в снегу (видимый снег ≈ SnowBaseDepth × SnowVisualDepth над землёй)
-local MESH_HALF_WIDTH = 1.05
-local MESH_HALF_LENGTH = 1.25
+local MESH_HALF_WIDTH = 1.03
+local MESH_HALF_LENGTH = 1.11
 local MESH_HEIGHT = 1.2
 local MESH_MIN_HEIGHT = 1.7
 local MESH_BURY = 0.15
 -- Облачка снега у краёв, пока куча едет
 local PUFF_MIN_SPEED = 1.2 -- studs/с: медленнее — не пылит
-local PUFF_PER_STUD = 2.2 -- облачков на stud пути
-local PUFF_MAX_RATE = 24 -- облачков в секунду на кучу
+local PUFF_PER_STUD = 1.65 -- облачков на stud пути
+local PUFF_MAX_RATE = 20 -- облачков в секунду на кучу
 local PUFF_COLOR = Color3.fromRGB(214, 226, 246) -- голубовато-белый, виден на ярком снегу
 local YAW_K = 6 -- скорость поворота сугроба к направлению толкания
 local YAW_MIN_SPEED = 0.6 -- studs/с: медленнее — направление не меняем
@@ -59,10 +60,11 @@ type Vis = {
 	puffAt: Attachment,
 	puff: ParticleEmitter,
 	puffCarry: number, -- дробный остаток облачков
+	puffSide: number,
 	pos: Vector3, -- плоская (Y = 0)
-	lastPos: Vector3,
-	yaw: number, -- поворот сугроба вокруг Y (длинная ось — вдоль толкания)
+	yaw: number, -- продольная ось вдоль толкания
 	radius: number,
+	pressure: number,
 	blend: number, -- 0 — сервер, 1 — предсказание
 	dying: boolean,
 	diedAt: number,
@@ -100,6 +102,7 @@ end
 local rng = Random.new()
 local lite: boolean = toolUse.isLite()
 local puffRate = if lite then 0.5 else 1
+local puffDistance = if lite then 28 else config.ParticleRenderDistance
 
 local function newPuff(parent: BasePart): (Attachment, ParticleEmitter)
 	local at = Instance.new("Attachment")
@@ -108,21 +111,22 @@ local function newPuff(parent: BasePart): (Attachment, ParticleEmitter)
 	e.Name = "Puff"
 	e.Enabled = false
 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.EmissionDirection = Enum.NormalId.Front
 	e.Color = ColorSequence.new(PUFF_COLOR)
 	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(1, 1.5),
+		NumberSequenceKeypoint.new(0, 0.32),
+		NumberSequenceKeypoint.new(1, 1.08),
 	})
 	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(0.3, 0.35),
+		NumberSequenceKeypoint.new(0, 0.52),
+		NumberSequenceKeypoint.new(0.25, 0.4),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	e.Lifetime = NumberRange.new(0.5, 0.9)
-	e.Speed = NumberRange.new(1.5, 3)
-	e.SpreadAngle = Vector2.new(35, 35)
-	e.Acceleration = Vector3.new(0, -3, 0)
-	e.Drag = 3
+	e.Lifetime = NumberRange.new(0.25, 0.46)
+	e.Speed = NumberRange.new(2.5, 4.5)
+	e.SpreadAngle = Vector2.new(14, 19)
+	e.Acceleration = Vector3.new(0, -11, 0)
+	e.Drag = 2
 	e.Rotation = NumberRange.new(0, 360)
 	e.RotSpeed = NumberRange.new(-40, 40)
 	e.LightInfluence = 1
@@ -131,21 +135,36 @@ local function newPuff(parent: BasePart): (Attachment, ParticleEmitter)
 	return at, e
 end
 
--- speed — studs/с по сглаженной позиции; облачка из случайных точек края основания, вверх и наружу
-local function emitPuffs(vis: Vis, speed: number, dt: number)
-	if speed < PUFF_MIN_SPEED then
+-- Пыль выталкивается попеременно с двух боков на стыке кучи и видимого снега.
+local function emitPuffs(vis: Vis, move: Vector3, speed: number, dt: number)
+	local camera = workspace.CurrentCamera
+	if
+		speed < PUFF_MIN_SPEED
+		or not camera
+		or (camera.CFrame.Position - vis.part.Position).Magnitude > puffDistance
+	then
 		vis.puffCarry = 0
 		return
 	end
-	vis.puffCarry += math.min(speed * PUFF_PER_STUD, PUFF_MAX_RATE) * puffRate * dt
+	-- После просадки FPS нельзя выпускать накопившуюся за паузу пыль одним залпом.
+	vis.puffCarry += math.min(speed * PUFF_PER_STUD, PUFF_MAX_RATE) * puffRate * math.min(dt, 0.1)
+	if vis.puffCarry < 1 then
+		return
+	end
+	local forward = move.Unit
+	local right = forward:Cross(Vector3.yAxis)
 	local size = vis.part.Size
 	while vis.puffCarry >= 1 do
 		vis.puffCarry -= 1
-		local a = rng:NextNumber(0, 2 * math.pi)
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		local edge = Vector3.new(out.X * size.X * 0.47, -size.Y / 2 + MESH_BURY + 0.3, out.Z * size.Z * 0.47)
-		-- «Верх» вложения смотрит вверх и наружу: облачко отлетает от кучи
-		vis.puffAt.CFrame = CFrame.lookAt(edge, edge + out) * CFrame.Angles(math.rad(-50), 0, 0)
+		vis.puffSide = -vis.puffSide
+		local out = (right * vis.puffSide + forward * rng:NextNumber(0.25, 0.95)).Unit
+		local edge = vis.pos + out * (size.X * 0.47)
+		local y = math.max(groundY, cutSurface.height(edge) or groundY)
+		if y > groundY + size.Y - MESH_BURY then
+			continue -- сугроб впереди пока выше самой кучи
+		end
+		edge += Vector3.yAxis * (y + 0.1)
+		vis.puffAt.WorldCFrame = CFrame.lookAt(edge, edge + out + Vector3.yAxis * 0.78)
 		vis.puff:Emit(1)
 	end
 end
@@ -153,8 +172,11 @@ end
 local function render(vis: Vis, sink: number)
 	local r = math.max(vis.radius, 0.01)
 	-- Минимальную высоту растим вместе с кучей, чтобы новая куча не появлялась сразу высокой
-	local h = math.max(r * MESH_HEIGHT, math.min(MESH_MIN_HEIGHT, r * 2))
-	vis.part.Size = Vector3.new(MESH_HALF_WIDTH * 2 * r, h, MESH_HALF_LENGTH * 2 * r)
+	local press = vis.pressure
+	local h = math.max(r * MESH_HEIGHT, math.min(MESH_MIN_HEIGHT, r * 2)) * (1 - 0.07 * press)
+	local width = MESH_HALF_WIDTH * (1 + 0.12 * press)
+	local length = MESH_HALF_LENGTH * (1 - 0.09 * press)
+	vis.part.Size = Vector3.new(width * 2 * r, h, length * 2 * r)
 	vis.part.CFrame = CFrame.new(vis.pos.X, groundY - MESH_BURY + h / 2 - sink, vis.pos.Z)
 		* CFrame.Angles(0, vis.yaw, 0)
 end
@@ -174,10 +196,11 @@ local function addPile(server: Instance)
 		puffAt = puffAt,
 		puff = puff,
 		puffCarry = 0,
+		puffSide = 1,
 		pos = pos,
-		lastPos = pos,
 		yaw = rng:NextNumber(0, math.pi),
 		radius = 0, -- вырастает из нуля
+		pressure = 0,
 		blend = 0,
 		dying = false,
 		diedAt = 0,
@@ -253,7 +276,8 @@ local function myPileAndFront(): (BasePart?, Vector3?, Vector3?)
 	rootLook = rootLook.Unit
 	-- Сервер: взгляд, если он не дальше 90° от корпуса, иначе корпус
 	local look = rootLook
-	local aim = flat(workspace.CurrentCamera.CFrame.LookVector)
+	local camera = workspace.CurrentCamera
+	local aim = if camera then flat(camera.CFrame.LookVector) else rootLook
 	if aim.Magnitude > 0.05 and aim:Dot(rootLook) >= 0 then
 		look = aim.Unit
 	end
@@ -267,7 +291,11 @@ local function myPileAndFront(): (BasePart?, Vector3?, Vector3?)
 end
 
 RunService.Heartbeat:Connect(function(dt: number)
+	if dt <= 0 or (not next(visuals) and #dyingList == 0) then
+		return
+	end
 	local mine, rootPos, look = myPileAndFront()
+	local reduced = motion.reduced()
 
 	for server, vis in visuals do
 		local serverPos = flat(server.Position)
@@ -282,27 +310,38 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		vis.blend += ((if predicted then 1 else 0) - vis.blend) * ease(BLEND_K, dt)
 		local target = if predicted then serverPos:Lerp(predicted, vis.blend) else serverPos
+		-- Отпущенные кучи могут лежать всю игру. Не переписываем Size и CFrame после оседания.
+		if vis.pressure < 0.001 and math.abs(r - vis.radius) < 0.001 and (target - vis.pos).Magnitude < 0.001 then
+			continue
+		end
 		local k = POS_K + (PREDICT_POS_K - POS_K) * vis.blend
+		local before = vis.pos
 		-- При пропуске сетевого кадра хорда между снимками может срезать угол.
 		-- Коррекция по серверу не даёт застрять на другой стороне перегородки.
 		if (target - vis.pos).Magnitude > 0.01 and not path.clear(vis.pos, target) then
 			vis.pos = serverPos
-			vis.lastPos = serverPos
+			before = serverPos
 		else
 			vis.pos += (target - vis.pos) * ease(k, dt)
 		end
+		local growth = math.max(r - vis.radius, 0) / r
 		vis.radius += (r - vis.radius) * ease(SIZE_K, dt)
-		-- Длинная ось — по движению; сугроб симметричен, поэтому угол по модулю π (без разворота при отъезде)
-		local move = vis.pos - vis.lastPos
-		vis.lastPos = vis.pos
-		local speed = if dt > 0 then move.Magnitude / dt else 0
-		emitPuffs(vis, speed, dt)
-		if speed > YAW_MIN_SPEED then
+		local move = vis.pos - before
+		local speed = move.Magnitude / dt
+		-- Вес прибывающего снега и ход скребка расплющивают кучу быстрее, чем она оседает после остановки.
+		-- Только форма: основание не отрывается от земли, позиция не выходит за пределы предсказания.
+		local load = math.min(1, speed / 18 + growth * 1.7)
+		local response = if load > vis.pressure then 13 else 5
+		vis.pressure = if reduced then 0 else vis.pressure + (load - vis.pressure) * ease(response, dt)
+		if not reduced and speed > YAW_MIN_SPEED then
 			local want = math.atan2(-move.X, -move.Z)
 			local diff = (want - vis.yaw + math.pi / 2) % math.pi - math.pi / 2
 			vis.yaw += diff * ease(YAW_K, dt)
 		end
 		render(vis, 0)
+		if not reduced then
+			emitPuffs(vis, move, speed, dt)
+		end
 	end
 
 	local now = os.clock()

@@ -84,6 +84,7 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | [Progression](scripts/studio-progression-check.luau) | Capacity steps, total cost, scoop rates and simulated trips |
 | [Stage gates](scripts/studio-stage-check.luau) | Opening and completion with synthetic zones |
 | [House lot](scripts/studio-lot-check.luau) | House Edit or the server at the start of TestSave. Read-only walk grid, snow reach, routes, gates and shortcuts, shops, four lids, rink and Gnome spots. Check the returned report for unreachable cells. |
+| [Snow surface](scripts/studio-snow-surface-check.luau) | House Edit or TestSave server. Exercises footprints, contact heights and reuse of the edge geometry on an isolated EditableMesh. |
 | [Pile movement](scripts/studio-pile-path-check.luau) | House server. Isolated parts exercise thin and rotated barriers, open gates, cylinders, growth at walls and moving away without pulling. |
 | [Crew arrival](scripts/studio-crew-check.luau) | Same-server overlap, partial returns, full groups, rejoining and invalid metadata |
 | [Receipts](scripts/studio-receipt-check.luau) | Both catalogues, migration, per-product confirmation counters, lock expiry and replayed IDs. Either place. |

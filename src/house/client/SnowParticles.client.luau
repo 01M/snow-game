@@ -41,25 +41,25 @@ end
 local puff = emitter(
 	"Puff",
 	NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(0.48, 1.02),
-		NumberSequenceKeypoint.new(1, 1.06),
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.48, 0.68),
+		NumberSequenceKeypoint.new(1, 0.91),
 	}),
-	48,
-	7
+	35,
+	12
 )
 puff.Transparency = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.65),
-	NumberSequenceKeypoint.new(0.24, 0.32),
+	NumberSequenceKeypoint.new(0.24, 0.44),
 	NumberSequenceKeypoint.new(1, 1),
 })
-puff.Speed = NumberRange.new(1.4, 2.8)
-puff.Lifetime = NumberRange.new(0.32, 0.46)
-puff.Drag = 2.5
+puff.Speed = NumberRange.new(2.1, 3.2)
+puff.Lifetime = NumberRange.new(0.22, 0.35)
+puff.Drag = 1.8
 
 local gravity = 40
-local grain = emitter("Bits", NumberSequence.new(0.32, 0.14), 28, gravity)
-local stream = emitter("Intake", NumberSequence.new(0.37, 0.12), 5, 0)
+local grain = emitter("Bits", NumberSequence.new(0.27, 0.11), 22, gravity)
+local stream = emitter("Intake", NumberSequence.new(0.3, 0.1), 5, 0)
 stream.Orientation = Enum.ParticleOrientation.VelocityParallel
 stream.Rotation = NumberRange.new(0)
 stream.RotSpeed = NumberRange.new(0)
@@ -81,40 +81,33 @@ port.CFrame = CFrame.lookAlong(outlet, tangent)
 local powder = emitter(
 	"Discharge",
 	NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.52),
-		NumberSequenceKeypoint.new(0.46, 1.04),
-		NumberSequenceKeypoint.new(1, 1.54),
+		NumberSequenceKeypoint.new(0, 0.40),
+		NumberSequenceKeypoint.new(0.46, 0.82),
+		NumberSequenceKeypoint.new(1, 1.26),
 	}),
-	8,
-	24
+	9,
+	32
 )
 powder.Parent = port
-powder.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(116, 153, 190)),
-	ColorSequenceKeypoint.new(0.48, Color3.fromRGB(233, 245, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-})
+powder.Color = ColorSequence.new(Color3.fromRGB(176, 202, 223), Color3.fromRGB(246, 251, 255))
 powder.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0),
-	NumberSequenceKeypoint.new(0.56, 0.23),
+	NumberSequenceKeypoint.new(0, 0.16),
+	NumberSequenceKeypoint.new(0.56, 0.34),
 	NumberSequenceKeypoint.new(1, 1),
 })
-powder.Rate = 66
-powder.LightInfluence = 0.22
+powder.LightInfluence = 0.58
 powder.VelocityInheritance = 0.72
-powder.Lifetime = NumberRange.new(0.30, 0.46)
+powder.Lifetime = NumberRange.new(0.39, 0.53)
 powder.Drag = 1.65
 powder.Speed = NumberRange.new(12, 15.2)
-local spray = emitter("Spray", NumberSequence.new(0.24, 0.1), 16, 30)
+-- Тяжёлая крупка сохраняет скорость дольше пыли и падает чуть дальше.
+local spray = emitter("Spray", NumberSequence.new(0.23, 0.12), 14, gravity)
 spray.Parent = port
-spray.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-spray.Color = ColorSequence.new(Color3.fromRGB(148, 182, 207), Color3.fromRGB(252, 254, 255))
-spray.Rate = 47
 spray.VelocityInheritance = 0.72
-spray.Lifetime = NumberRange.new(0.32, 0.54)
-spray.Speed = NumberRange.new(10, 14.5)
+spray.Lifetime = NumberRange.new(0.34, 0.48)
+spray.Speed = NumberRange.new(13.5, 16)
 
-local function discharge(tool: Tool, dense: boolean)
+local function discharge(tool: Tool, dense: boolean, samples: number)
 	local handle = tool:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then
 		return
@@ -127,10 +120,13 @@ local function discharge(tool: Tool, dense: boolean)
 	local mist = jet:FindFirstChild("Discharge") :: ParticleEmitter
 	local bits = jet:FindFirstChild("Spray") :: ParticleEmitter
 	if not dense then
-		mist:Emit(2)
+		mist:Emit(if samples > 1 then 2 else 1)
 		bits:Emit(1)
 		return
 	end
+	-- Сервер даёт до четырёх затронутых точек. При дочистке одной-двух струя редеет.
+	mist.Rate = 14 + 10 * samples
+	bits.Rate = 5 + 6 * samples
 	-- Перекрываем зазор между серверными срезами. Одна короткая задача на всю струю.
 	jet:SetAttribute("Until", os.clock() + 0.115)
 	if mist.Enabled then
@@ -151,15 +147,18 @@ local function discharge(tool: Tool, dense: boolean)
 	end)
 end
 
-local function lift(start: Vector3)
-	attachment.WorldCFrame = CFrame.new(start) * CFrame.Angles(math.pi / 2, 0, 0)
+local function lift(start: Vector3, goal: Vector3, hand: boolean)
+	-- У отвала пыль катится вперёд. У всасывающего сопла её затягивает обратно.
+	local offset = (goal - start) * Vector3.new(1, 0, 1)
+	local direction = offset / math.max(offset.Magnitude, 0.2)
+	aim(start, direction + Vector3.yAxis * (if hand then 1.3 else 0.62))
 	puff:Emit(1)
 end
 
 local function toss(start: Vector3, goal: Vector3, hand: boolean, count: number)
 	local toward = (goal - start) * Vector3.new(1, 0, 1)
 	local distance = toward.Magnitude
-	local time = if hand then 0.39 else 0.26
+	local time = if hand then 0.32 else 0.21
 	-- Короткий подхват ладонью. У отвала больше горизонтальная скорость и ниже дуга.
 	local reach = math.min(distance, if hand then 1.04 else 1.65)
 	local v = toward * (reach / math.max(distance, 0.01) / time) + Vector3.yAxis * (gravity * time / 2)
@@ -175,7 +174,7 @@ local function suction(start: Vector3, intake: Vector3)
 	if distance < 0.32 then
 		return
 	end
-	local time = math.clamp(distance / 21, 0.11, 0.38)
+	local time = math.clamp(distance / 25, 0.08, 0.29)
 	aim(start, offset)
 	stream.Speed = NumberRange.new(distance / time * 0.94, distance / time)
 	stream.Lifetime = NumberRange.new(time)
@@ -229,26 +228,27 @@ blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
 	-- Для движка nozzlePos на самом деле координаты кучи. Подмена на локальное сопло тянула снег назад.
 	local nozzle = tool and tool:FindFirstChild("Nozzle")
 	local intake = if nozzle and nozzle:IsA("BasePart") then nozzle.Position else nozzlePos
+	local hand = id == "Hand"
+	local goal = if hand then root.Position elseif id == "Blower" then nozzlePos else intake
 	local limit = if reduced or not own then 1 elseif lite then 2 else 4
 	for index = 1, math.min(#points, limit) do
 		local point = points[index]
 		if typeof(point) ~= "Vector3" then
 			continue
 		end
-		local start = cutSurface.contact(point) + Vector3.yAxis * rng:NextNumber(0.09, 0.16)
+		local start = cutSurface.contact(point) + Vector3.yAxis * rng:NextNumber(0.05, 0.11)
 		if index == 1 and tool and id == "Vacuum" and not reduced then
-			discharge(tool, own and not lite)
+			discharge(tool, own and not lite, math.min(4, #points))
 		end
-		if index == 1 or (index == 3 and id == "Hand") then
-			lift(start)
+		if index == 1 or (index == 3 and hand) then
+			lift(start, goal, hand)
 		end
 		if reduced then
 			break
 		elseif id == "Vacuum" or old then
-			suction(start, intake)
+			suction(start, goal)
 		else
-			local hand = id == "Hand"
-			toss(start, if hand then root.Position else nozzlePos, hand, if own and hand then 2 else 1)
+			toss(start, goal, hand, if own and hand then 2 else 1)
 		end
 	end
 end)

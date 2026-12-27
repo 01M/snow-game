@@ -15,6 +15,8 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
+local SnowEdge = require(snowGame:WaitForChild("SnowEdge"))
+local SnowRelief = require(snowGame:WaitForChild("SnowRelief"))
 local LateDrop = require(snowGame:WaitForChild("LateDrop"))
 local Routes = require(snowGame:WaitForChild("Routes"))
 local Weather = require(snowGame:WaitForChild("Weather"))
@@ -49,10 +51,10 @@ local ALWAYS_FINE_BELOW = 400 -- поле с меньшим числом точ�
 local BUILD_CHUNK = 24 -- рядов сетки за кадр при сборке меша, чтобы открытие зоны не давало рывка
 
 -- Следы: каждый шаг приминает снег, повторные проходы топчут тропу глубже
-local STEP_LENGTH = 1.0
+local STEP_LENGTH = 1.72
 local FOOT_RADIUS = 1.3
-local FOOT_PRESS = 0.5 -- сколько приминает один шаг в центре
-local FOOT_MAX_RATIO = 0.75 -- не глубже этой доли слоя, чтобы след не протирал снег до земли
+local FOOT_PRESS = 0.35 -- сколько приминает один шаг в центре
+local FOOT_MAX_RATIO = 0.56 -- не глубже этой доли слоя, чтобы след не протирал снег до земли
 local FOOT_SIDE = 0.5
 local COLOR_TRAMPLED = Color3.fromRGB(150, 166, 198) -- примятый снег темнее, чтобы тропу было видно
 
@@ -60,7 +62,7 @@ local BLOCK_SIZE = 4 -- размер блока запасного снега, s
 
 -- Срез снега показывается плавно: вершина догоняет высоту с сервера по экспоненте с постоянной времени EASE_TAU, с
 -- (сервер шлёт срез 15 раз в секунду, клик Руки — разом). Ближе EASE_EPS к цели — встаёт точно и больше не обновляется
-local EASE_TAU = 0.1
+local EASE_TAU = 0.055
 local EASE_EPS = 0.002
 
 -- Визуальная толщина (Config.SnowVisualDepth). В Studio варианты сравниваются на ходу атрибутом workspace DebugSnowDepth (число > 0)
@@ -237,12 +239,16 @@ local function buildField(fieldIndex: number)
 	local stage = stages[zc.Stage]
 	local driveway = zc.Name == "Driveway"
 	local tracks = {}
+	local wind = table.create(count, 0)
 	local frostEdge = 1 + res / math.max(LateDrop.WarmRadius.X, LateDrop.WarmRadius.Y)
 	for ix = 0, nx - 1 do
 		for iz = 0, nz - 1 do
 			local wx, wz = zc.Center.X - halfX + ix * res, zc.Center.Z - halfZ + iz * res
 			local depth = zc:depthAt(wx, wz)
 			inShape[ix * nz + iz + 1] = depth > 0
+			if depth > 0 and zc.GroundTopY == 1 then
+				wind[ix * nz + iz + 1] = SnowRelief.wind(wx, wz)
+			end
 			if route and depth > 0 then
 				local weight = Routes.imprint(route, wx, wz)
 				if weight > 0 then
@@ -286,6 +292,9 @@ local function buildField(fieldIndex: number)
 		keep = keep,
 		frost = frost,
 		tracks = tracks,
+		wind = wind,
+		cut = {}, -- точки, где в этом матче видели снятие последнего слоя
+		refresh = {}, -- изменившиеся вершины и их соседи, без дублей
 		shade = contactShade(zc, nx, nz, res),
 		srv = table.create(count, 0), -- высоты с сервера
 		shown = table.create(count, 0), -- показанные высоты: плавно догоняют easeTarget (EASE_TAU)
@@ -475,7 +484,16 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	if z.frost[i] and y < FROST_HEIGHT then
 		return z.offset + Vector3.new(x, FROST_HEIGHT, zz), COLOR_FRESH
 	end
+	-- В редкой сетке у закрытых зон промежуточные точки ещё не заполнены.
+	local nearby = if z.mesh.stride == 1 then SnowRelief.nearby(z.shown, i, z.nz) else shown
+	local wind = z.wind[i]
+	y = SnowRelief.shape(y, shown, nearby, wind)
+	if shown > 0 then
+		y = math.max(minimum, y)
+	end
 	local color = shadedSnow(snowColor(h, z.cap[i]), z.shade[i], h)
+	local hollow = math.clamp((nearby - shown) * 0.52 - wind * 0.4, 0, 0.55)
+	color = color:Lerp(COLOR_TRAMPLED, hollow)
 	-- Колеи и примятая дорожка меняют только поверхность. После среза полоса исчезает со снегом.
 	local track = z.tracks[i]
 	if track and shown > 0 then
@@ -503,6 +521,7 @@ local function applyVertices(z, ids: { number })
 		local v = mesh.verts[i]
 		if v then
 			local p, c = vertexValues(z, i)
+			mesh.height[i] = p.Y - z.offset.Y
 			table.insert(vIds, v)
 			table.insert(positions, p)
 			table.insert(cIds, mesh.colors[i])
@@ -514,6 +533,9 @@ local function applyVertices(z, ids: { number })
 	end
 	mesh.em:BatchSetValues(vIds, positions)
 	mesh.em:BatchSetValues(cIds, colors)
+	if mesh.edge and next(z.cut) then
+		mesh.edge(ids, z.cut, mesh.height)
+	end
 end
 
 -- ============================================================
@@ -621,9 +643,12 @@ local function updateBlocks(z)
 			local vh = if sum <= 0
 				then FROST_HEIGHT + Y_LIFT
 				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
+			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
+			if sum > 0 then
+				vh = math.max(MIN_VISIBLE_HEIGHT, SnowRelief.shape(vh, h, h, z.wind[mid]))
+			end
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
-			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
 			p.Color = if sum <= 0 then COLOR_FRESH else shadedSnow(snowColor(h, cap), z.shade[mid], h)
 			if event and z.highlight and sum > 0 and Weather.distanceSquared(event, wx, wz) <= event.radius ^ 2 then
 				p.Color = p.Color:Lerp(Weather.colors[event.kind], 0.48)
@@ -676,7 +701,8 @@ local function showMesh(stage, stride: number)
 	end
 	local meshes = {}
 	for _, z in stage.fields do
-		local mesh = { em = em, stride = z.count >= ALWAYS_FINE_BELOW and stride or 1, verts = {}, colors = {} }
+		local mesh =
+			{ em = em, stride = z.count >= ALWAYS_FINE_BELOW and stride or 1, verts = {}, colors = {}, height = {} }
 		local filled, err = pcall(fillMesh, z, mesh)
 		if not filled then
 			warn(
@@ -689,6 +715,22 @@ local function showMesh(stage, stride: number)
 			return
 		end
 		meshes[z] = mesh
+	end
+
+	-- Пул общей кромки только на большом поле активного этапа. Без него
+	-- сохраняем обычный снег даже на устройствах с малым бюджетом EditableMesh.
+	if stride == 1 then
+		for main, mesh in meshes do
+			if main.zc ~= stage.config.Fields[1] then
+				continue
+			end
+			local okEdge, edge = pcall(SnowEdge.new, em, main.nx, main.nz, main.res, Y_LIFT)
+			if okEdge then
+				mesh.edge = edge
+			elseif RunService:IsStudio() then
+				warn("[SnowEdge]", name, edge)
+			end
+		end
 	end
 
 	-- Новый меш сразу в нынешней высоте, без догона
@@ -823,6 +865,21 @@ if RunService:IsStudio() then
 	end)
 end
 
+local function setDepth(z, i: number, height: number)
+	local old = z.srv[i]
+	if old == height and z.hasFull then
+		return
+	end
+	if height > 0 then
+		z.cut[i] = nil
+	elseif old > 0 then
+		z.cut[i] = true
+	end
+	z.foot[i] = SnowRelief.remainingPrint(z.foot[i], old, height)
+	z.srv[i] = height
+	z.dirty[i] = true
+end
+
 snowSync.OnClientEvent:Connect(function(kind: string, fieldIndex: number, data: buffer)
 	if typeof(data) ~= "buffer" then
 		return
@@ -835,8 +892,7 @@ snowSync.OnClientEvent:Connect(function(kind: string, fieldIndex: number, data: 
 		end
 		local count = math.min(buffer.len(data), z.count)
 		for i = 1, count do
-			z.srv[i] = buffer.readu8(data, i - 1) * QUANT
-			z.dirty[i] = true
+			setDepth(z, i, buffer.readu8(data, i - 1) * QUANT)
 		end
 		z.hasFull = true
 		refreshStage(z.stage)
@@ -849,8 +905,7 @@ snowSync.OnClientEvent:Connect(function(kind: string, fieldIndex: number, data: 
 		for off = 0, buffer.len(data) - 3, 3 do
 			local i = buffer.readu16(data, off) + 1
 			if i <= total then
-				z.srv[i] = buffer.readu8(data, off + 2) * QUANT
-				z.dirty[i] = true
+				setDepth(z, i, buffer.readu8(data, off + 2) * QUANT)
 			end
 		end
 	end
@@ -878,7 +933,7 @@ end)
 -- ============================================================
 local walkers = {} -- [Model] = { last = Vector3, side = 1 }
 
-local function stamp(pos: Vector3)
+local function stamp(pos: Vector3, dir: Vector3)
 	for _, z in fields do
 		-- Следы только на подробной сетке: в закрытую зону не зайти
 		if not z.mesh or z.useBlocks or z.mesh.stride ~= 1 then
@@ -898,10 +953,9 @@ local function stamp(pos: Vector3)
 			for iz = izMin, izMax do
 				local dx = ix * res - z.halfX - lx
 				local dz = iz * res - z.halfZ - lz
-				local d = math.sqrt(dx * dx + dz * dz)
-				if d < FOOT_RADIUS then
+				local f = SnowRelief.sole(dx * dir.X + dz * dir.Z, dz * dir.X - dx * dir.Z)
+				if f > 0 then
 					local i = ix * nz + iz + 1
-					local f = 1 - d / FOOT_RADIUS
 					local depth = math.min(z.foot[i] + FOOT_PRESS * f, z.srv[i] * FOOT_MAX_RATIO)
 					if depth > z.foot[i] then
 						z.foot[i] = depth
@@ -934,12 +988,18 @@ RunService.Heartbeat:Connect(function(dt)
 				end)
 				continue
 			end
-			if (flat - w.last).Magnitude >= STEP_LENGTH then
-				local dir = (flat - w.last).Unit
+			local travel = flat - w.last
+			local distance = travel.Magnitude
+			if distance > STEP_LENGTH * 4 then
+				w.last = flat -- перенос или долгая пауза между кадрами
+			elseif distance >= STEP_LENGTH then
+				local dir = travel.Unit
 				local right = Vector3.new(-dir.Z, 0, dir.X)
-				w.side = -w.side
-				w.last = flat
-				stamp(flat + right * FOOT_SIDE * w.side)
+				for _ = 1, math.floor(distance / STEP_LENGTH) do
+					w.side = -w.side
+					w.last += dir * STEP_LENGTH
+					stamp(w.last + right * FOOT_SIDE * w.side, dir)
+				end
 			end
 		end
 	end
@@ -962,13 +1022,13 @@ RunService.Heartbeat:Connect(function(dt)
 		if next(z.dirty) == nil and next(z.moving) == nil then
 			continue
 		end
-		local ids = {}
+		local refresh = z.refresh
 		local moving, shown = z.moving, z.shown
 		for i in z.dirty do
 			if shown[i] ~= easeTarget(z, i) then
 				moving[i] = true
 			else
-				table.insert(ids, i)
+				refresh[i] = true
 			end
 		end
 		table.clear(z.dirty)
@@ -980,8 +1040,24 @@ RunService.Heartbeat:Connect(function(dt)
 				moving[i] = nil
 			end
 			shown[i] = s
+			if z.mesh.stride == 1 then
+				-- Форма зависит от одного кольца. Собираем его до отрисовки, когда уже известны
+				-- новые высоты всех соседей. На неподвижном снегу прохода по карте нет.
+				local ix, iz = (i - 1) // z.nz, (i - 1) % z.nz
+				for x = math.max(0, ix - 1), math.min(z.nx - 1, ix + 1) do
+					for j = math.max(0, iz - 1), math.min(z.nz - 1, iz + 1) do
+						refresh[x * z.nz + j + 1] = true
+					end
+				end
+			else
+				refresh[i] = true
+			end
+		end
+		local ids = {}
+		for i in refresh do
 			table.insert(ids, i)
 		end
+		table.clear(refresh)
 		applyVertices(z, ids)
 	end
 end)
@@ -1002,12 +1078,23 @@ local function snowSurface(p: Vector3): number?
 			end
 			return field.GroundTopY
 		end
-		-- Интерполяция соседних вершин сглаживает движение линий при повороте камеры.
-		local ix, iz = math.clamp(math.floor(x), 0, z.nx - 2), math.clamp(math.floor(y), 0, z.nz - 2)
+		-- Высоты именно нарисованных вершин, включая отпечатки, а не повторный расчёт рельефа.
+		local mesh = z.mesh
+		if not mesh then
+			return field.GroundTopY
+		end
+		local step, height = mesh.stride, mesh.height
+		local ix = math.clamp(math.floor(x / step) * step, 0, ((z.nx - 2) // step) * step)
+		local iz = math.clamp(math.floor(y / step) * step, 0, ((z.nz - 2) // step) * step)
+		local dx, dz = math.min(step, z.nx - 1 - ix), math.min(step, z.nz - 1 - iz)
 		local i = ix * z.nz + iz + 1
-		local a = vertexValues(z, i):Lerp(vertexValues(z, i + 1), y - iz)
-		local b = vertexValues(z, i + z.nz):Lerp(vertexValues(z, i + z.nz + 1), y - iz)
-		return field.GroundTopY + Y_LIFT + math.max(0, a:Lerp(b, x - ix).Y - z.offset.Y)
+		local a, b = height[i], height[i + dx * z.nz]
+		local c, d = height[i + dz], height[i + dx * z.nz + dz]
+		if not (a and b and c and d) then
+			return field.GroundTopY
+		end
+		local h = SnowRelief.sample(a, b, c, d, (x - ix) / dx, (y - iz) / dz)
+		return field.GroundTopY + math.max(0, Y_LIFT + h)
 	end
 	return nil
 end

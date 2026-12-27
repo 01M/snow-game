@@ -48,9 +48,10 @@ local SQUASH_XZ = 0.15 -- и насколько шире
 local SINK_TIME = 0.45
 local SETTLE_Y = 0.85 -- после удара ком остаётся чуть приплюснутым
 local SINK_SHRINK = 0.6 -- и, оседая, рассыпается до этой доли размера
-local LAND_CRUMBS = 5
+local LAND_CRUMBS = 3
 local LAND_CRUMBS_LITE = 2
 local OTHER_DISTANCE = 40 -- комья чужих лопат дальше от камеры не показываем
+local MAX_SAMPLES = 8 -- последние две полные выборки среза, чтобы бросок не отставал от игрока
 
 local SHAKE_DEGREES = 0.25 -- минимальная сила для первой оценки, меняется атрибутом в Studio
 local SHAKE_TIME = 0.15
@@ -115,6 +116,7 @@ type Chunk = {
 	spin: number,
 	size: Vector3,
 	landY: number,
+	checkLanding: boolean,
 	landRot: CFrame,
 	crumbled: boolean,
 }
@@ -140,6 +142,7 @@ local function addToPool(p: BasePart)
 		spin = 0,
 		size = shape,
 		landY = 0,
+		checkLanding = false,
 		landRot = CFrame.identity,
 		crumbled = false,
 	})
@@ -205,19 +208,19 @@ dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
 dust.Color = ColorSequence.new(Color3.fromRGB(224, 238, 250), Color3.fromRGB(252, 254, 255))
 dust.Size = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.28),
-	NumberSequenceKeypoint.new(0.38, 0.76),
-	NumberSequenceKeypoint.new(1, 1.18),
+	NumberSequenceKeypoint.new(0.38, 0.64),
+	NumberSequenceKeypoint.new(1, 0.94),
 })
 dust.Transparency = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 0.60),
 	NumberSequenceKeypoint.new(0.23, 0.43),
 	NumberSequenceKeypoint.new(1, 1),
 })
-dust.Lifetime = NumberRange.new(0.3, 0.45)
-dust.Speed = NumberRange.new(1, 2.5)
+dust.Lifetime = NumberRange.new(0.23, 0.34)
+dust.Speed = NumberRange.new(1.3, 2.4)
 dust.SpreadAngle = Vector2.new(70, 70)
 dust.Drag = 3
-dust.Acceleration = Vector3.new(0, -5, 0)
+dust.Acceleration = Vector3.new(0, -12, 0)
 dust.Rotation = NumberRange.new(0, 360)
 dust.LightInfluence = 0.8
 dust.Enabled = false
@@ -236,7 +239,7 @@ crumbs.Transparency = NumberSequence.new({
 	NumberSequenceKeypoint.new(0.7, 0),
 	NumberSequenceKeypoint.new(1, 1),
 })
-crumbs.Lifetime = NumberRange.new(0.3, 0.5)
+crumbs.Lifetime = NumberRange.new(0.16, 0.24)
 crumbs.Speed = NumberRange.new(3, 5.8)
 crumbs.SpreadAngle = Vector2.new(60, 60)
 crumbs.Acceleration = Vector3.new(0, -GRAVITY, 0)
@@ -450,13 +453,14 @@ end
 -- Бросок: раз за взмах из накопленных точек среза
 -- ============================================================
 local function groundAt(x: number, z: number): number
+	-- Границы двора охватывают веранду и сарай. Учитываем их вырезы и высоту ступеней.
+	local height = config.GroundTopY
 	for _, f in zoneConfig.Fields do
-		local c = f.Center
-		if math.abs(x - c.X) <= f.SizeX / 2 and math.abs(z - c.Z) <= f.SizeZ / 2 then
-			return f.GroundTopY
+		if f.GroundTopY > height and f:depthAt(x, z) > 0 then
+			height = f.GroundTopY
 		end
 	end
-	return config.GroundTopY
+	return height
 end
 
 local function isShovel(player: Player): boolean
@@ -489,7 +493,7 @@ local function throw(blower: Player, points: { Vector3 })
 	end
 	if not own then
 		local camera = workspace.CurrentCamera
-		if (camera.CFrame.Position - root.Position).Magnitude > OTHER_DISTANCE then
+		if (camera.CFrame.Position - root.Position).Magnitude > (if lite then 24 else OTHER_DISTANCE) then
 			return
 		end
 	end
@@ -508,20 +512,23 @@ local function throw(blower: Player, points: { Vector3 })
 	if lite then
 		count = math.min(count, 2)
 	end
+	count = math.min(count, #points)
 
-	local away = Vector3.new(points[1].X - root.Position.X, 0, points[1].Z - root.Position.Z)
+	local bladeAt = points[#points]
+	local away = Vector3.new(bladeAt.X - root.Position.X, 0, bladeAt.Z - root.Position.Z)
 	if away.Magnitude < 0.1 then
 		away = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	end
 	away = if away.Magnitude > 0.01 then away.Unit else -Vector3.zAxis
 	local side = Vector3.new(-away.Z, 0, away.X)
 
-	for _ = 1, count do
+	for index = 1, count do
 		local c = takeChunk()
 		if not c then
 			break
 		end
-		local p = points[rng:NextInteger(1, #points)]
+		-- Разные участки среза без повторного выбора одного образца.
+		local p = points[math.ceil(index * #points / count)]
 		local cutY = cutSurface.contact(p).Y
 		local s = rng:NextNumber(SIZE.Min, SIZE.Max)
 		if heavy then
@@ -545,19 +552,23 @@ local function throw(blower: Player, points: { Vector3 })
 		c.axis = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit
 		c.spin = if reduced then 1 else rng:NextNumber(SPIN.Min, SPIN.Max)
 		c.size = size
-		-- Один запрос у прогнозируемой точки посадки, без Raycast и опроса сетки на каждом кадре.
+		-- На слабом устройстве достаточно одного прогноза по дуге.
 		local landing = c.pos + dir * (speed * 2 * c.vel.Y / GRAVITY)
 		local surface = cutSurface.height(landing) or groundAt(landing.X, landing.Z)
 		c.landY = math.min(cutY + h, surface) + size.Y * 0.3
+		c.checkLanding = own and not lite and not reduced
 		c.part.Size = size
 	end
 
 	-- Пыль у лезвия в момент взмаха, немного
-	burst(cutSurface.contact(points[1]) + Vector3.new(0, 0.15, 0), if heavy then 2 else 1, if heavy then 3 else 1)
+	burst(
+		cutSurface.contact(bladeAt) + Vector3.yAxis * 0.1,
+		if heavy and not lite then 2 else 1,
+		if heavy and not lite then 3 else 1
+	)
 
 	-- Звук броска: мягкий шорох, хруст чуть позже и только в глубоком снегу. Вход лезвия у своей лопаты
 	-- звучит на ударе (ShovelSwing.Impact), у чужих — здесь же, их цикла копания не видно
-	local bladeAt = points[1]
 	if not own then
 		playLayer("blade", bladeAt, own)
 	end
@@ -617,9 +628,10 @@ blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknow
 	for _, p in points do
 		if typeof(p) == "Vector3" then
 			swing.at = p
-			if #swing.points < 16 then
-				table.insert(swing.points, p)
+			if #swing.points == MAX_SAMPLES then
+				table.remove(swing.points, 1)
 			end
+			table.insert(swing.points, p)
 		end
 	end
 	swing.fresh = now
@@ -655,6 +667,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 			c.pos += (c.vel - delta * 0.5) * dt
 			c.vel -= delta
 			c.rot = CFrame.fromAxisAngle(c.axis, c.spin * dt) * c.rot
+			-- За время полёта лопата может убрать снег под комом. Уточняем поверхность
+			-- один раз перед ударом, чтобы пыль и звук не остались висеть над срезом.
+			if c.checkLanding and c.vel.Y < 0 and c.pos.Y <= c.landY + 0.2 then
+				c.checkLanding = false
+				local surface = cutSurface.height(c.pos) or groundAt(c.pos.X, c.pos.Z)
+				c.landY = math.min(c.landY, surface + c.size.Y * 0.3)
+			end
 			if (c.vel.Y < 0 and c.pos.Y <= c.landY) or c.t > MAX_FLIGHT then
 				c.pos = Vector3.new(c.pos.X, c.landY, c.pos.Z)
 				c.phase = "squash"

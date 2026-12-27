@@ -369,7 +369,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		end
 	end
 	for i, item in Shop.Products do
-		if item.Id ~= 0 and (isMatch or not item.MatchOnly) then
+		if Shop.isOffered(item, isMatch) then
 			table.insert(entries, makeEntry(products, item, false, i, onBuy))
 		end
 	end

@@ -8,16 +8,27 @@ return {
 	["Hud.JournalKey"] = { en = "Tab", ru = "Tab" },
 	["Hud.ShopKey"] = { en = "B", ru = "B" },
 	["Hud.CurrentTask"] = { en = "TASK", ru = "ЗАДАЧА" },
-	["Hud.HandOrShovel"] = {
-		en = "Upgrade your Hand or save for a Shovel",
-		ru = "Улучшай Руку или копи на Лопату",
-	},
-	["Hud.HandUpgradePath"] = { en = "Journal → Upgrades", ru = "Журнал → Апгрейды" },
+	["Hud.ShovelGoal"] = { en = "Save for a shovel", ru = "Накопи на лопату" },
+	["Hud.ShovelShelf"] = { en = "Left shelf in the tool shed", ru = "В сарае на левой полке" },
 	["Hud.HoldOffer"] = {
-		en = "Hold · {price} Cash in Upgrades",
-		ru = "Удержание · {price} Cash в апгрейдах",
+		en = "Upgrades · Hold counts toward it",
+		ru = "Апгрейды · Удержание идёт в зачёт",
 	},
+	["Hud.HoldCredit"] = {
+		en = "Hold · {price} Cash credited",
+		ru = "За удержание зачтено {price} Cash",
+	},
+	["Hud.FreshSnow"] = {
+		en = "Step onto fresh snow and tap",
+		ru = "Встань на свежий снег и нажми",
+	},
+	["Hud.LastSnow"] = { en = "Last patch", ru = "Остаток снега" },
+	["Hud.LastPile"] = { en = "Last piles", ru = "Остаток в кучах" },
 	["Hud.ManholeMarker"] = { en = "Manhole · {pct}%", ru = "Люк · {pct}%" },
+	["Hud.Pile.Equip"] = {
+		en = "Equip the shovel to scoop faster",
+		ru = "Лопатой соберёшь кучу быстрее",
+	},
 	["Hud.Pile.Team"] = {
 		en = "A teammate can scoop this pile",
 		ru = "Напарник может собрать кучу",
@@ -214,8 +225,8 @@ return {
 	-- Апгрейды инструментов: Upgrade.<ToolId>.<UpgradeId>.Name / .Desc
 	["Upgrade.Hand.Hold.Name"] = { en = "Hold", ru = "Удержание" },
 	["Upgrade.Hand.Hold.Desc"] = {
-		en = "Hold the button to gather snow without clicking",
-		ru = "Зажми кнопку, чтобы собирать снег без кликов",
+		en = "Hold to gather continuously. Buy this first and its price goes toward the shovel.",
+		ru = "Зажми кнопку для сбора. Купи до лопаты, и её цена снизится на стоимость удержания.",
 	},
 	["Upgrade.Hand.Dexterity.Name"] = { en = "Dexterity", ru = "Ловкость" },
 	["Upgrade.Hand.Dexterity.Desc"] = {
@@ -411,6 +422,12 @@ return {
 	["MatchEnd.ChoicePending"] = { en = "Choosing…", ru = "Выбирает…" },
 	["MatchEnd.ChoiceAgain"] = { en = "Playing again", ru = "Играет ещё" },
 	["MatchEnd.ChoiceLobby"] = { en = "To lobby", ru = "В лобби" },
+	["MatchEnd.Cut"] = { en = "{vote} · {n} cut", ru = "{vote} · срез {n}" },
+	["MatchEnd.Help"] = { en = "{vote} · {n} assisted", ru = "{vote} · помощь {n}" },
+	["MatchEnd.ShortcutHint"] = {
+		en = "Next run · Clear the porch path to open the driveway early.",
+		ru = "В следующий раз расчисти путь к крыльцу, чтобы раньше открыть выезд.",
+	},
 	["MatchEnd.DecisionHint"] = {
 		en = "Your choice. Only Play again joins the next match.",
 		ru = "Выбор за тобой. «Играть ещё» — новый матч.",
@@ -616,6 +633,10 @@ return {
 	["World.Closed"] = { en = "Closed", ru = "Закрыто" },
 
 	-- Сообщения сервера
+	["Kick.SessionBusy"] = {
+		en = "Your previous match is still saving. Wait a moment and rejoin.",
+		ru = "Предыдущий матч ещё сохраняется. Подожди немного и зайди снова.",
+	},
 	["Kick.LoadFailed"] = {
 		en = "Couldn't load your save. Please rejoin.",
 		ru = "Не удалось загрузить сохранение. Перезайди, пожалуйста.",
@@ -646,6 +667,7 @@ return {
 	["Lobby.Board.Map"] = { en = "MAP", ru = "КАРТА" },
 
 	-- Меню хозяина площадки (LobbyMenuClient)
+	["Lobby.Menu.Truck"] = { en = "Truck {n}", ru = "Грузовик {n}" },
 	["Lobby.Menu.Title"] = { en = "Ready your crew", ru = "Собери команду" },
 	["Lobby.Menu.Player"] = { en = "Player", ru = "Игрок" },
 	["Lobby.Menu.OpenSlot"] = { en = "Open spot", ru = "Свободно" },

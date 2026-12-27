@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 local CollectionService = game:GetService("CollectionService")
 
+local SaveStore = require(script.Parent:WaitForChild("Shared"):WaitForChild("SaveStore"))
 local Analytics = require(script.Parent:WaitForChild("Shared"):WaitForChild("Analytics"))
 
 local LobbyFolder = ReplicatedStorage:WaitForChild("Lobby")
@@ -21,6 +22,8 @@ local PAD_HEIGHT = 8 -- насколько выше площадки игрок 
 
 -- pads[i] = { index, pad, sign, phase, owner, players = {Player}, maxPlayers, mapId, deadline }
 local pads = {}
+local trips = {} -- [player] = текущая попытка отправки, включая ожидание повтора
+local pendingQuick = {} -- запрос отменяется при любой успешной посадке
 
 local function resetPad(q)
 	q.phase = "empty"
@@ -32,24 +35,23 @@ local function resetPad(q)
 	q.friendsOnly = false
 end
 
--- Друзья хозяина: IsFriendsWith ждёт ответа, поэтому считаем в фоне и кэшируем.
+-- Друзья хозяина: IsFriendsWithAsync ждёт ответа, поэтому считаем в фоне и кэшируем.
 -- Возвращает true/false, или nil пока ответа нет.
 local friendCache = {}
 local function isFriendOf(owner, player)
-	local key = owner.UserId .. ":" .. player.UserId
-	local v = friendCache[key]
-	if v == nil then
-		friendCache[key] = "pending"
+	local cache = friendCache[player] or {}
+	friendCache[player] = cache
+	local entry = cache[owner]
+	if not entry or entry.expires < os.clock() then
+		entry = { expires = os.clock() + 10 }
+		cache[owner] = entry
 		task.spawn(function()
-			local ok, res = pcall(player.IsFriendsWith, player, owner.UserId)
-			friendCache[key] = ok and res == true
+			local ok, res = pcall(player.IsFriendsWithAsync, player, owner.UserId)
+			entry.value = ok and res == true
+			entry.expires = os.clock() + (if ok then 60 else 3)
 		end)
-		return nil
 	end
-	if v == "pending" then
-		return nil
-	end
-	return v
+	return entry.value
 end
 
 for _, folder in ipairs(PadsFolder:GetChildren()) do
@@ -165,6 +167,10 @@ local function removePlayer(q, player)
 end
 
 local function addPlayer(q, player)
+	local trip = trips[player]
+	if findPadOf(player) or (trip and not trip.waiting) then
+		return
+	end
 	if q.phase == "teleporting" or #q.players >= q.maxPlayers then
 		pushOff(player, q)
 		return
@@ -178,6 +184,8 @@ local function addPlayer(q, player)
 			return
 		end
 	end
+	trips[player] = nil -- игрок сел на другой рейс, даже если успеет выйти до повтора
+	pendingQuick[player] = nil
 	table.insert(q.players, player)
 	Analytics.onboarding(player, "Joined a pad")
 	if q.phase == "empty" then
@@ -200,68 +208,88 @@ local function startCountdown(q)
 	broadcast(q)
 end
 
-local function teleport(q)
-	q.phase = "teleporting"
-	q.deadline = 0
-	broadcast(q)
+-- Ошибка одной попытки не должна снимать с другой площадки или отзывать новый рейс.
+local function releaseSeat(player)
+	local q = findPadOf(player)
+	if q and q.phase == "teleporting" then
+		removePlayer(q, player)
+		pushOff(player, q)
+	end
+end
 
-	local map = Maps.ById[q.mapId]
-	local group = table.clone(q.players)
-	for _, p in group do
-		Analytics.onboarding(p, "Teleport to match")
+local function failed(player, trip, reason)
+	trips[player] = nil
+	releaseSeat(player)
+	Analytics.custom(player, "TripFailed", 1, { "ToMatch", reason, tostring(trip.size) })
+end
+
+-- Весь рейс и все его повторы идут в один reserved-сервер. Метка попытки нужна отдельно:
+-- TeleportInitFailed может принести копию TeleportOptions уже после новой посадки.
+local function sendGroup(map, group, reservation, size, retries)
+	local id = HttpService:GenerateGUID(false)
+	for _, player in group do
+		pendingQuick[player] = nil
+		trips[player] = { id = id, reservation = reservation, map = map, size = size, retries = retries }
+	end
+	-- В новом месте Studio не наследует TestSave исходного Workspace.
+	if SaveStore.TEST_SAVE then
+		print("[LobbyServer] TestSave: simulated failed departure, no teleport")
+		for _, player in group do
+			failed(player, trips[player], "TestSave")
+		end
+		return
 	end
 	local ok, err = pcall(function()
-		local code = TeleportService:ReserveServer(map.PlaceId)
 		local options = Instance.new("TeleportOptions")
-		options.ReservedServerAccessCode = code
-		options:SetTeleportData({ map = map.Id })
+		options.ReservedServerId = reservation
+		options:SetTeleportData({ map = map.Id, tripId = id })
 		TeleportService:TeleportAsync(map.PlaceId, group, options)
 	end)
 	if not ok then
 		warn(
 			"[LobbyServer] Телепорт не удался (в Studio это нормально): " .. tostring(err)
 		)
-		for _, p in ipairs(group) do
-			pushOff(p, q)
+		for _, player in group do
+			local trip = trips[player]
+			if trip and trip.id == id and not trip.waiting then
+				failed(player, trip, "Call")
+			end
 		end
-		resetPad(q)
-		broadcast(q)
 	end
 end
 
--- Телепорт сорвался уже после TeleportAsync: игрок остался в лобби. Убираем его с площадки (иначе она застрянет
--- в фазе teleporting, пока он не выйдет из игры), а Flooded/Failure повторяем с теми же TeleportOptions — к своей группе.
-local INIT_FAILED_RETRIES = 2
-local initFailures = {}
-
-TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage, placeId, options)
-	warn(
-		string.format(
-			"[LobbyServer] TeleportInitFailed для %s: %s %s",
-			player.Name,
-			tostring(result),
-			tostring(errorMessage)
-		)
-	)
-	local q = findPadOf(player)
-	if q and q.phase == "teleporting" then
-		removePlayer(q, player)
-		pushOff(player, q)
+local function teleport(q)
+	q.phase = "teleporting"
+	q.deadline = 0
+	broadcast(q)
+	local group = table.clone(q.players)
+	for _, p in group do
+		Analytics.onboarding(p, "Teleport to match")
 	end
-	local failures = (initFailures[player] or 0) + 1
-	initFailures[player] = failures
-	local retryable = result == Enum.TeleportResult.Flooded or result == Enum.TeleportResult.Failure
-	if not retryable or failures > INIT_FAILED_RETRIES then
+	sendGroup(Maps.ById[q.mapId], group, HttpService:GenerateGUID(false), #group, 0)
+end
+
+local INIT_FAILED_RETRIES = 2
+TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage, placeId, options)
+	local trip = trips[player]
+	if not trip or trip.waiting or trip.map.PlaceId ~= placeId then
 		return
 	end
+	local data = options:GetTeleportData()
+	if typeof(data) ~= "table" or data.tripId ~= trip.id then
+		return
+	end
+	warn("[LobbyServer] TeleportInitFailed", result, errorMessage)
+	local retryable = result == Enum.TeleportResult.Flooded or result == Enum.TeleportResult.Failure
+	if not retryable or trip.retries >= INIT_FAILED_RETRIES then
+		failed(player, trip, result.Name)
+		return
+	end
+	trip.waiting = true
+	releaseSeat(player)
 	task.wait(if result == Enum.TeleportResult.Flooded then 15 else 2)
-	if player.Parent then
-		local ok, err = pcall(function()
-			TeleportService:TeleportAsync(placeId, { player }, options)
-		end)
-		if not ok then
-			warn("[LobbyServer] повторный телепорт не удался: " .. tostring(err))
-		end
+	if trips[player] == trip and player.Parent == Players and not findPadOf(player) then
+		sendGroup(trip.map, { player }, trip.reservation, trip.size, trip.retries + 1)
 	end
 end)
 
@@ -283,37 +311,61 @@ local function moveOnPad(player, q)
 	return true
 end
 
-local function quickPlay(player)
+local function bestQueue(player)
+	local best, pending = nil, false
+	for _, q in pairs(pads) do
+		local rank = PHASE_RANK[q.phase]
+		if not rank or #q.players >= q.maxPlayers then
+			continue
+		end
+		if q.friendsOnly then
+			local friend = isFriendOf(q.owner, player)
+			if friend == nil then
+				pending = true
+			end
+			if not friend then
+				continue
+			end
+		end
+		local bestRank = best and PHASE_RANK[best.phase]
+		if
+			not best
+			or rank < bestRank
+			or (
+				rank == bestRank
+				and (#q.players > #best.players or (#q.players == #best.players and q.deadline < best.deadline))
+			)
+		then
+			best = q
+		end
+	end
+	return best, pending
+end
+
+local function quickPlay(player, request)
 	local now = os.clock()
 	if lastQuick[player] and now - lastQuick[player] < QUICK_COOLDOWN then
 		return
 	end
 	lastQuick[player] = now
-	if findPadOf(player) then
+	local trip = trips[player]
+	if findPadOf(player) or (trip and not trip.waiting) then
 		return
 	end
 	Analytics.custom(player, "QuickPlay")
 
-	local best = nil
-	for _, q in pairs(pads) do
-		local rank = PHASE_RANK[q.phase]
-		local open = rank
-			and #q.players < q.maxPlayers
-			and (not q.friendsOnly or (q.owner and isFriendOf(q.owner, player) == true))
-		if open then
-			local bestRank = best and PHASE_RANK[best.phase]
-			if
-				not best
-				or rank < bestRank
-				or (
-					rank == bestRank
-					and (#q.players > #best.players or (#q.players == #best.players and q.deadline < best.deadline))
-				)
-			then
-				best = q
-			end
+	-- Первый запрос дружбы ещё не даёт ответа. Проверяем заново и хозяина, и места,
+	-- ручная посадка отменяет поиск. Ответ об отсутствии мест отправляет только сервер.
+	pendingQuick[player] = now
+	local best, pending = bestQueue(player)
+	while pending and os.clock() - now < 3 do
+		task.wait(0.05)
+		if pendingQuick[player] ~= now or player.Parent ~= Players or findPadOf(player) then
+			return
 		end
+		best, pending = bestQueue(player)
 	end
+	pendingQuick[player] = nil
 	if best then
 		if moveOnPad(player, best) then
 			addPlayer(best, player)
@@ -332,7 +384,9 @@ local function quickPlay(player)
 			return
 		end
 	end
-	-- свободных площадок нет: клиент сам покажет «занято», если не попал на площадку
+	if typeof(request) == "number" then
+		QueueAction:FireClient(player, "noFreePads", request)
+	end
 end
 
 -- Ограничение частоты QueueAction: каждое действие хозяина рассылается всем игрокам лобби
@@ -354,7 +408,7 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 		return
 	end
 	if action == "quickPlay" then
-		quickPlay(player)
+		quickPlay(player, value)
 		return
 	end
 	local q = findPadOf(player)
@@ -406,8 +460,13 @@ Players.PlayerRemoving:Connect(function(player)
 		removePlayer(q, player)
 	end
 	lastQuick[player] = nil
+	pendingQuick[player] = nil
 	rateWindow[player] = nil
-	initFailures[player] = nil
+	trips[player] = nil
+	friendCache[player] = nil
+	for _, cache in friendCache do
+		cache[player] = nil
+	end
 end)
 
 -- Новому игроку отправляем текущее состояние всех площадок
@@ -430,6 +489,9 @@ RunService.Heartbeat:Connect(function(dt)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local current = findPadOf(player)
+		if current and current.phase == "teleporting" then
+			continue
+		end
 		local standing = nil
 		if root then
 			for _, q in pairs(pads) do
@@ -439,7 +501,7 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end
 		end
-		if current and standing ~= current and current.phase ~= "teleporting" then
+		if current and standing ~= current then
 			removePlayer(current, player)
 		end
 		if standing and standing ~= current then

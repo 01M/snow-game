@@ -207,6 +207,15 @@ function Config.getToolUpgradePrice(upgrade, level: number): number?
 	return math.floor(upgrade.BasePrice * (Config.UpgradePriceGrowth ^ level))
 end
 
+-- Удержание до лопаты — часть её цены в этом матче. Наличные не возвращаются.
+function Config.toolPrice(tool, hasHold: boolean): number
+	if hasHold and tool.Id == "Shovel" then
+		local hold = assert(Config.getToolUpgrade("Hand", "Hold"))
+		return math.max(1, tool.Price - assert(Config.getToolUpgradePrice(hold, 0)))
+	end
+	return tool.Price
+end
+
 -- Параметры инструмента с учётом уровней апгрейдов: levels = { [UpgradeId] = уровень };
 -- cutMultiplier — постоянный стат Strong Arms (Shared.Crystals.cutMultiplier): скорость уборки и PileTake всех инструментов
 function Config.getToolStats(toolCfg, levels: { [string]: number }?, cutMultiplier: number?)

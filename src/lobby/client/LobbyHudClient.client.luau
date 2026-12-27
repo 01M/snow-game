@@ -557,8 +557,12 @@ local function issueTicket()
 end
 issueTicket()
 local myPadIndex = nil
+local pendingPlay = nil
+local playSequence = 0
 QueueState.OnClientEvent:Connect(function(padIndex, state)
 	if table.find(state.players, player.UserId) then
+		-- Посадка подтверждена. Прыжок или «Выйти» до конца таймера не означают отказ.
+		pendingPlay = nil
 		myPadIndex = padIndex
 	elseif myPadIndex == padIndex then
 		myPadIndex = nil
@@ -567,15 +571,18 @@ QueueState.OnClientEvent:Connect(function(padIndex, state)
 	playGroup.Visible = myPadIndex == nil
 end)
 
-local playPresses = 0
 playBtn.Activated:Connect(function()
-	playPresses += 1
-	local press = playPresses
-	QueueAction:FireServer("quickPlay")
-	-- если сервер не нашёл места, игрок так и не окажется на площадке
-	task.delay(2, function()
-		if press == playPresses and myPadIndex == nil then
-			showToast(L("Lobby.Hud.NoFreePads"))
-		end
-	end)
+	if myPadIndex then
+		return
+	end
+	playSequence += 1
+	pendingPlay = playSequence
+	QueueAction:FireServer("quickPlay", playSequence)
+end)
+
+QueueAction.OnClientEvent:Connect(function(action, request)
+	if action == "noFreePads" and request == pendingPlay and not myPadIndex then
+		pendingPlay = nil
+		showToast(L("Lobby.Hud.NoFreePads"))
+	end
 end)

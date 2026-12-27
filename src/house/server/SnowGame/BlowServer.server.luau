@@ -7,12 +7,16 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 
+local Analytics = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("Analytics"))
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local LateDrop = require(snowGame:WaitForChild("LateDrop"))
 local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
+local Career = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Career"))
+local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local SnowField = require(script.Parent:WaitForChild("SnowField"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
@@ -41,6 +45,7 @@ local MATCH_MODE = true
 local FINISH_REMAINING_RATIO = 0.01
 -- В маленькой зоне (веранда, сарай) 1% — несколько точек, поэтому не меньше этой доли порции
 local FINISH_REMAINING_PORTIONS = 0.5
+local CLEANUP_RATIO = 0.05
 
 -- Детали, под которыми снега нет: атрибут SnowBlock. Предмет без атрибута просто стоит в снегу,
 -- атрибут нужен там, куда инструментом не дотянуться (под машиной, лавкой, плавилкой)
@@ -295,6 +300,28 @@ local function routeCompleted(zone)
 	end
 end
 
+-- Последняя цель остаётся на выбранном сугробе до его среза, даже если соседний стал выше.
+local function pointToSnow(zone)
+	local field, index = zone.targetField, zone.targetIndex
+	if not field or field.h[index] <= 0 then
+		field, index = nil, nil
+		local highest = 0
+		for _, candidate in zone.fields do
+			for i, height in candidate.h do
+				if height > highest then
+					field, index, highest = candidate, i, height
+				end
+			end
+		end
+		zone.targetField, zone.targetIndex = field, index
+	end
+	if field then
+		local pos = field:pointPos(index) + Vector3.yAxis * field.h[index] * (config.SnowVisualDepth - 1)
+		zone.folder:SetAttribute("CleanupPile", false)
+		zone.folder:SetAttribute("CleanupTarget", pos)
+	end
+end
+
 local function finishZone(zone)
 	if zone.state ~= "active" then
 		return
@@ -302,6 +329,19 @@ local function finishZone(zone)
 	zone.state = "finished"
 	zone.stateValue.Value = "finished"
 	zone.folder:SetAttribute("WaitingForPiles", nil)
+	zone.folder:SetAttribute("CleanupTarget", nil)
+	zone.folder:SetAttribute("CleanupPile", nil)
+	if zone.tailStarted then
+		local team = Players:GetPlayers()
+		local player = Players:GetPlayerByUserId(zone.tailUserId) or team[1]
+		if player then
+			Analytics.custom(player, "FinishTail", workspace:GetServerTimeNow() - zone.tailStarted, {
+				zone.config.Name,
+				tostring(#team),
+				if zone.waitedForPiles then "piles" else "snow",
+			})
+		end
+	end
 
 	local pay, nextStage, finished = StageFlow.after(zones, zone)
 	if not pay then
@@ -313,6 +353,10 @@ local function finishZone(zone)
 				activate(z)
 			end
 		end
+	end
+	if finished then
+		-- До checkpoint наград и до сигнала завершения, который запускает финальное сохранение.
+		FindServer.claimRemaining()
 	end
 	rewardStage(zone, finished)
 	if not finished then
@@ -337,6 +381,9 @@ local function tryFinish(zone)
 		end
 	end
 	if not zone.cleared then
+		if zone.tailStarted then
+			pointToSnow(zone)
+		end
 		return
 	end
 	if not MATCH_MODE then
@@ -344,7 +391,7 @@ local function tryFinish(zone)
 		return
 	end
 	-- Куча, задвинутая за пределы формы (в стену дома), зону не держит: её оттуда не достать
-	local piles = PileServer.countIn(function(x: number, z: number): boolean
+	local pile = PileServer.firstIn(function(x: number, z: number): boolean
 		for _, fc in zone.config.Fields do
 			if fc:depthAt(x, z) > 0 then
 				return true
@@ -352,9 +399,12 @@ local function tryFinish(zone)
 		end
 		return false
 	end)
-	if piles == 0 then
+	if not pile then
 		finishZone(zone)
-	elseif zone.folder:GetAttribute("WaitingForPiles") ~= true then
+	else
+		zone.waitedForPiles = true
+		zone.folder:SetAttribute("CleanupPile", true)
+		zone.folder:SetAttribute("CleanupTarget", pile)
 		zone.folder:SetAttribute("WaitingForPiles", true)
 	end
 end
@@ -442,6 +492,37 @@ local function zoneRemaining(zone): number
 		sum += field.remaining
 	end
 	return sum
+end
+
+-- По одному событию на инструмент и UserId за матч, включая перезаходы.
+-- Только срез поля: пустой взмах или разбор кучи не доказывают начало работы инструментом.
+local firstCuts: { [string]: { [number]: boolean } } = { Shovel = {}, Vacuum = {} }
+local function recordFirstCut(player: Player, id: string, amount: number, now: number)
+	local sent = firstCuts[id]
+	if not sent or sent[player.UserId] or amount <= 0 then
+		return
+	end
+	sent[player.UserId] = true
+	local career = Career.read(player)
+	local fields = {
+		tostring(#Players:GetPlayers()),
+		if career and career.Finishes > 0 then "returning" else "first",
+		if Shop.cashMultiplier(player) > 1 then "cashBoost" else "baseCash",
+	}
+	if id == "Shovel" then
+		local started = workspace:GetAttribute("MatchStartTime")
+		if typeof(started) == "number" then
+			Analytics.custom(player, "ShovelFirstCut", math.max(0, now - started), fields)
+		end
+	else
+		-- Сколько порций на всей карте было до этого среза, включая ещё закрытые зоны.
+		local remaining, total = amount, 0
+		for _, zone in zones do
+			remaining += zoneRemaining(zone) / zone.portionVolume
+			total += zone.portions
+		end
+		Analytics.custom(player, "MachineStart", math.clamp(100 * remaining / total, 0, 100), fields)
+	end
 end
 
 local function updateZoneScore(zone)
@@ -820,6 +901,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 
 	-- В рекорд идёт только срез. Зачёт помощи с кучами хранится в ZoneWork.
 	addCut(player, gained - fromPile)
+	recordFirstCut(player, toolCfg.Id, gained - fromPile, cutTime)
 
 	if toPile then
 		-- Движок: всё в кучу перед игроком, комья летят в неё
@@ -830,7 +912,9 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	else
 		-- Целые порции → рюкзак
 		local c = (carry[player] or 0) + gained
-		local got = math.min(math.floor(c + 1e-6), capacity - backpack.Value)
+		-- Место под срез зарезервировано в freePortions. Ледышка могла уже заполнить
+		-- рюкзак сверх лимита прямо в onCut — вычесть её ещё раз значило бы потерять груз.
+		local got = math.floor(c + 1e-6)
 		if got > 0 then
 			c -= got
 			backpack.Value += got
@@ -851,7 +935,12 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	for _, zone in hitZones do
 		-- Зона почти пуста → доочищаем крошки; завершится, когда уберут и кучи (tryFinish)
 		local finishAt = math.max(zone.total * FINISH_REMAINING_RATIO, zone.portionVolume * FINISH_REMAINING_PORTIONS)
-		if zoneRemaining(zone) <= finishAt then
+		local remaining = zoneRemaining(zone)
+		if remaining <= zone.total * CLEANUP_RATIO and not zone.tailStarted then
+			zone.tailStarted = cutTime
+			zone.tailUserId = player.UserId
+		end
+		if remaining <= finishAt then
 			for _, field in zone.fields do
 				field:clear()
 			end

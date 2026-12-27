@@ -20,20 +20,25 @@ local manholeFolder = yard:FindFirstChild("Manholes")
 
 local PileServer = {}
 
-type Pile = { part: Part, portions: number, owner: Player?, sources: ZoneWork.Sources }
+type Pile = { part: Part, portions: number, pusher: Player?, sources: ZoneWork.Sources }
 
 local piles: { Pile } = {}
 -- Куча, которую игрок сейчас толкает Движком
 local attached: { [Player]: Pile } = {}
 
--- PusherId нужен только личному указателю. Владелец выплаты может остаться и у отпущенной кучи.
+-- У кучи ровно один водитель. У отпущенной кучи остаётся состав снега, но нет получателя выплаты.
 local function attach(player: Player, pile: Pile?)
 	local prev = attached[player]
-	if prev and prev ~= pile and prev.part:GetAttribute("PusherId") == player.UserId then
+	if prev == pile then
+		return
+	end
+	if prev then
+		prev.pusher = nil
 		prev.part:SetAttribute("PusherId", nil)
 	end
 	attached[player] = pile
-	if pile and pile.part:GetAttribute("PusherId") ~= player.UserId then
+	if pile then
+		pile.pusher = player
 		pile.part:SetAttribute("PusherId", player.UserId)
 	end
 end
@@ -70,15 +75,14 @@ local function destroyPile(pile: Pile)
 	if idx then
 		table.remove(piles, idx)
 	end
-	for p, a in attached do
-		if a == pile then
-			attached[p] = nil
-		end
+	if pile.pusher then
+		attached[pile.pusher] = nil
+		pile.pusher = nil
 	end
 	pile.part:Destroy()
 end
 
-local function newPile(pos: Vector3, owner: Player?): Pile
+local function newPile(pos: Vector3): Pile
 	local part = Instance.new("Part")
 	part.Name = "SnowPile"
 	part.Shape = Enum.PartType.Ball
@@ -91,7 +95,7 @@ local function newPile(pos: Vector3, owner: Player?): Pile
 	part.CastShadow = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	local pile: Pile = { part = part, portions = 0, owner = owner, sources = {} }
+	local pile: Pile = { part = part, portions = 0, pusher = nil, sources = {} }
 	place(pile, pos)
 	part.Parent = pileFolder
 	table.insert(piles, pile)
@@ -144,7 +148,7 @@ end
 
 -- Куча на люке тает: тому, кто её толкал, сразу Cash за порции × ManholePayRatio
 local function melt(pile: Pile, manhole)
-	local player = pile.owner
+	local player = pile.pusher
 	local portions = pile.portions
 	destroyPile(pile)
 	if manhole.steam and manhole.steam:IsA("ParticleEmitter") then
@@ -174,25 +178,24 @@ local function melt(pile: Pile, manhole)
 	addStat(player, "MatchCashEarned", pay)
 end
 
-local function checkManholes(pile: Pile): boolean
+local function checkManholes(pile: Pile)
 	local pos = pilePos(pile)
 	local r = PileServer.radius(pile.portions)
 	for _, m in manholes do
 		if (pos - m.pos).Magnitude < m.radius + r * 0.5 then
 			melt(pile, m)
-			return true
+			return
 		end
 	end
-	return false
 end
 
--- Сливаем с кучей все кучи, в которые она въехала
+-- При встрече двух Движков сохраняем обе кучи. Сливаются только отпущенные.
 local function mergeInto(pile: Pile)
 	local pos = pilePos(pile)
 	local r = PileServer.radius(pile.portions)
 	for i = #piles, 1, -1 do
 		local q = piles[i]
-		if q ~= pile and (pilePos(q) - pos).Magnitude < (r + PileServer.radius(q.portions)) * 0.7 then
+		if not q.pusher and (pilePos(q) - pos).Magnitude < (r + PileServer.radius(q.portions)) * 0.7 then
 			pile.portions += q.portions
 			ZoneWork.merge(pile.sources, q.sources)
 			destroyPile(q)
@@ -211,9 +214,6 @@ function PileServer.push(
 ): Vector3?
 	local root = flat(rootPos)
 	local pile = attached[player]
-	if pile and not table.find(piles, pile) then
-		pile = nil
-	end
 	local function frontFor(p: number): Vector3
 		return root + look * (PileServer.radius(p) + config.PilePushGap)
 	end
@@ -230,6 +230,9 @@ function PileServer.push(
 		-- Ближайшая куча перед игроком
 		local best, bestDist = nil, math.huge
 		for _, q in piles do
+			if q.pusher then
+				continue
+			end
 			local d = (pilePos(q) - frontFor(q.portions)).Magnitude
 			if d < PileServer.radius(q.portions) + config.PileGrabDistance and d < bestDist then
 				best, bestDist = q, d
@@ -242,10 +245,9 @@ function PileServer.push(
 			attach(player, nil)
 			return nil
 		end
-		pile = newPile(frontFor(portions), player)
+		pile = newPile(frontFor(portions))
 	end
 	attach(player, pile)
-	pile.owner = player
 	pile.portions += portions
 	if sources then
 		ZoneWork.merge(pile.sources, sources)
@@ -260,12 +262,8 @@ function PileServer.push(
 	end
 	place(pile, target)
 	mergeInto(pile)
-	if table.find(piles, pile) then
-		place(pile, pilePos(pile))
-		if checkManholes(pile) then
-			return target
-		end
-	end
+	place(pile, pilePos(pile))
+	checkManholes(pile)
 	return target
 end
 
@@ -325,27 +323,22 @@ function PileServer.take(
 	return taken, sample
 end
 
--- Сколько куч лежит там, где inside(x, z) (зона считается чистой только без куч)
-function PileServer.countIn(inside: (number, number) -> boolean): number
-	local n = 0
+-- Подсказка и условие завершения всегда указывают на одну и ту же оставшуюся кучу.
+function PileServer.firstIn(inside: (number, number) -> boolean): Vector3?
 	for _, pile in piles do
 		local p = pile.part.Position
 		if inside(p.X, p.Z) then
-			n += 1
+			-- Над видимой вершиной PileClient, а не в центре утопленного серверного шара.
+			return p + Vector3.yAxis * math.max(1.5, pile.part.Size.Y * 0.55)
 		end
 	end
-	return n
+	return nil
 end
 
 Players.PlayerRemoving:Connect(function(player)
 	attach(player, nil)
 	cashCarry[player] = nil
 	snowCarry[player] = nil
-	for _, pile in piles do
-		if pile.owner == player then
-			pile.owner = nil
-		end
-	end
 end)
 
 return PileServer

@@ -4,9 +4,11 @@ local config = require(script.Parent:WaitForChild("Config"))
 local zoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 local ZoneProgress = require(script.Parent:WaitForChild("ZoneProgress"))
 
-local Guidance = {
-	ShovelPrice = assert(config.getTool("Shovel"), "Missing Shovel in Config.Tools").Price,
-}
+local Guidance = {}
+
+function Guidance.price(player: Player, tool): number
+	return config.toolPrice(tool, player:GetAttribute("HasHold") == true)
+end
 
 function Guidance.ownsTool(player: Player, toolId: string): boolean
 	local owned = (player:GetAttribute("OwnedTools") or "") :: string
@@ -62,7 +64,7 @@ function Guidance.shedGoal(player: Player): string?
 	local tool = wanted and config.getTool(wanted)
 	local stats = player:FindFirstChild("leaderstats")
 	local cash = stats and stats:FindFirstChild("Cash")
-	if tool and cash and cash:IsA("IntValue") and cash.Value >= tool.Price then
+	if tool and cash and cash:IsA("IntValue") and cash.Value >= Guidance.price(player, tool) then
 		return wanted
 	end
 	return nil

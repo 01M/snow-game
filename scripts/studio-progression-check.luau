@@ -33,9 +33,17 @@ assert(shovel.PileTake > scoop, "Shovel must scoop faster than an upgraded Hand"
 
 -- No task Cash, passes, boosts, finds or manholes. Buy immediately after a full sale in this order.
 local hold = assert(config.getToolUpgrade("Hand", "Hold"), "missing Hold")
+local credit = assert(config.getToolUpgradePrice(hold, 0))
+local opening = 5 + config.Onboarding[1].Reward + config.Onboarding[2].Reward
+local thirdSale = opening + capacity[1] * 2
+for _, withHold in { false, true } do
+	local spent = if withHold then credit else 0
+	assert(opening >= spent and config.toolPrice(shovel, withHold) + spent == thirdSale, "5 + 30 + 30")
+end
+assert(config.toolPrice(shovel, false) == shovel.Price and config.toolPrice(shovel, true) == 62)
 local order: { number | "Bag" } = {
 	assert(config.getToolUpgradePrice(hold, 0), "Hold price"),
-	shovel.Price,
+	config.toolPrice(shovel, true),
 	"Bag",
 	"Bag",
 	"Bag",

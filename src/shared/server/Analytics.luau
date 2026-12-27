@@ -3,6 +3,7 @@
 -- в Output с префиксом [Analytics] — так проверяются хуки. Ошибка аналитики никогда не ломает игру.
 -- Общий модуль Lobby и House Map (src/shared/server → ServerScriptService.Shared.Analytics).
 local AnalyticsService = game:GetService("AnalyticsService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -35,12 +36,12 @@ end)
 
 local function send(method: string, ...)
 	if IS_STUDIO then
-		-- игрока печатаем по имени, иначе Output выводит все его свойства
+		-- Первый аргумент — Player. В Output оставляем только данные события.
 		local args = table.pack(...)
-		if typeof(args[1]) == "Instance" then
-			args[1] = args[1].Name
+		if typeof(args[args.n]) == "table" then
+			args[args.n] = HttpService:JSONEncode(args[args.n])
 		end
-		print("[Analytics]", method, table.unpack(args, 1, args.n))
+		print("[Analytics]", method, table.unpack(args, 2, args.n))
 		return
 	end
 	local ok, err = pcall(AnalyticsService[method], AnalyticsService, ...)
@@ -102,8 +103,29 @@ function Analytics.crystals(
 	Analytics.economy(player, "Crystals", isSource, amount, balance, transactionType, sku)
 end
 
-function Analytics.custom(player: Player, eventName: string, value: number?)
-	send("LogCustomEvent", player, eventName, value or 1)
+local FIELD_KEYS = {
+	Enum.AnalyticsCustomFieldKeys.CustomField01.Name,
+	Enum.AnalyticsCustomFieldKeys.CustomField02.Name,
+	Enum.AnalyticsCustomFieldKeys.CustomField03.Name,
+}
+
+-- Только короткие категории с ограниченным числом значений, без имён, id или текстов ошибок.
+function Analytics.custom(player: Player, eventName: string, value: number?, fields: { string }?)
+	if not fields then
+		send("LogCustomEvent", player, eventName, value or 1)
+		return
+	end
+	local customFields = {}
+	for i, key in FIELD_KEYS do
+		customFields[key] = fields[i]
+	end
+	send("LogCustomEvent", player, eventName, value or 1, customFields)
+end
+
+-- Сессия одна на завершённый матч, воронка считается отдельно для каждого участника.
+local REPLAY_STEPS = { "Results offered", "Replay confirmed", "Replay arrived" }
+function Analytics.replay(player: Player, sessionId: string, step: number)
+	send("LogFunnelStepEvent", player, "CrewReplay", sessionId, step, REPLAY_STEPS[step])
 end
 
 return Analytics

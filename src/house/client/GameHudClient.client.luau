@@ -1419,11 +1419,11 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 			Size = UDim2.fromOffset(38, 38),
 			Parent = offer,
 		})
-		label({
+		rowData.priceLabel = label({
 			Name = "Price",
 			Position = UDim2.new(1, -49, 0, 0),
 			Size = UDim2.new(0, 45, 1, 0),
-			Text = Ui.number(tool.Price),
+			Text = Ui.number(Guidance.price(player, tool)),
 			TextSize = 21,
 			FontFace = Ui.Font.heavy,
 			Parent = offer,
@@ -2189,7 +2189,7 @@ local function canAffordToolUpgrade(cash: number): boolean
 end
 
 -- Следующая цель после цепочки новичка: считает клиент из уже известных данных, награды нет.
-local SHOVEL_PRICE = Guidance.ShovelPrice
+local SHOVEL = assert(config.getTool("Shovel"))
 
 local function pileHint(zoneName, full, autoSell)
 	local character = player.Character
@@ -2204,6 +2204,9 @@ local function pileHint(zoneName, full, autoSell)
 	end
 	if id == "Shovel" then
 		return L("Hud.Pile.Shovel")
+	end
+	if Guidance.ownsTool(player, "Shovel") then
+		return L("Hud.Pile.Equip")
 	end
 	return L(if id == "Hand" then "Hud.Pile.Hand" else "Hud.Pile.Switch")
 end
@@ -2251,7 +2254,7 @@ local function nextGoal(cash: number)
 			tool.Price > 0
 			and tool.Id ~= "Shovel"
 			and not ownsTool(tool.Id)
-			and (not best or tool.Price < best.Price)
+			and (not best or Guidance.price(player, tool) < Guidance.price(player, best))
 		then
 			best = tool
 		end
@@ -2259,8 +2262,8 @@ local function nextGoal(cash: number)
 	if best then
 		return {
 			text = L("Hud.Goal.Tool", { tool = L("Tool." .. best.Id) }),
-			share = math.clamp(cash / best.Price, 0, 1),
-			count = Ui.number(best.Price),
+			share = math.clamp(cash / Guidance.price(player, best), 0, 1),
+			count = Ui.number(Guidance.price(player, best)),
 		}
 	end
 	local price = getBackpackUpgrade()
@@ -2363,33 +2366,34 @@ local function refreshHud()
 			and not barProgress.waitingForPiles
 			and (onboardingDone or (current and current.id ~= "Collect" and current.id ~= "Sell"))
 		then
-			local ready = cash >= target.Price
+			local ready = cash >= Guidance.price(player, target)
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.FundTag")
 			taskText.Text = L(if ready then "Hud.ToolReady" else "Hud.ToolFund", {
 				tool = L("Tool." .. target.Id),
-				n = target.Price - cash,
+				n = Guidance.price(player, target) - cash,
 			})
 			setTaskReward(nil)
 			taskBar.Visible = true
-			setTaskBar(math.min(1, cash / target.Price), if ready then Ui.Color.green else Ui.Color.blue)
-			taskCount.Text = Ui.number(target.Price)
+			setTaskBar(
+				math.min(1, cash / Guidance.price(player, target)),
+				if ready then Ui.Color.green else Ui.Color.blue
+			)
+			taskCount.Text = Ui.number(Guidance.price(player, target))
 		elseif shovelGoal then
 			taskCard.Visible = true
 			taskTag.Text = L(if current then "Hud.CurrentTask" else "Hud.NextGoal")
-			taskText.Text = L(if cash >= SHOVEL_PRICE then "Hud.ShovelReady" else "Hud.HandOrShovel")
+			local shovelPrice = Guidance.price(player, SHOVEL)
+			local credit = SHOVEL.Price - shovelPrice
+			taskText.Text = L(if cash >= shovelPrice then "Hud.ShovelReady" else "Hud.ShovelGoal")
 			setTaskReward(current and current.reward)
-			local hand = decodeLevels().Hand
-			local hold = config.getToolUpgrade("Hand", "Hold")
-			local holdPrice = hold and config.getToolUpgradePrice(hold, hand and hand.Hold or 0)
-			taskHint.Text = if holdPrice
-					and cash >= holdPrice
-					and cash < SHOVEL_PRICE
-				then L("Hud.HoldOffer", { price = holdPrice })
-				else L("Hud.HandUpgradePath")
+			taskHint.Text = if cash >= shovelPrice
+				then L("Hud.ShovelShelf")
+				elseif credit > 0 then L("Hud.HoldCredit", { price = credit })
+				else L("Hud.HoldOffer")
 			taskHint.Visible = true
 			taskBar.Visible = false
-			taskCount.Text = string.format("%d/%d", math.min(cash, SHOVEL_PRICE), SHOVEL_PRICE)
+			taskCount.Text = string.format("%d/%d", math.min(cash, shovelPrice), shovelPrice)
 		elseif current then
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.CurrentTask")
@@ -2488,6 +2492,7 @@ refreshUpgrades = function()
 		if row.offer then
 			row.offer.Visible = not open
 			if not open then
+				row.priceLabel.Text = Ui.number(Guidance.price(player, row.tool))
 				Ui.setIcon(row.symbol, if goal == row.toolId then "StarArt" else "CashArt")
 				row.offer.BackgroundTransparency = if selectedUpgrade == row then 0 else 0.5
 				Ui.setCardState(row.offer, if selectedUpgrade == row then "selected" else "normal")
@@ -2545,10 +2550,12 @@ refreshUpgrades = function()
 		descTitle.Text = L("Tool." .. tool.Id)
 		Ui.setIcon(descIcon, if blueprint.Visible then "ShopArt" else TOOL_ART[tool.Id])
 		Ui.setIcon(upgradeArt, TOOL_ART[tool.Id])
-		descTag.Text = L("Shop.CashPrice", { price = Ui.number(tool.Price) })
+		descTag.Text = L("Shop.CashPrice", { price = Ui.number(Guidance.price(player, tool)) })
 		descText.Text = L("Upgrade." .. tool.Id .. ".Use", params)
 		setDetailLevel(
-			if cash >= tool.Price then L("Upgrade.InShed") else L("Upgrade.Short", { n = tool.Price - cash }),
+			if cash >= Guidance.price(player, tool)
+				then L("Upgrade.InShed")
+				else L("Upgrade.Short", { n = Guidance.price(player, tool) - cash }),
 			0,
 			0
 		)

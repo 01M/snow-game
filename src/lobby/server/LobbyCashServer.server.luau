@@ -39,8 +39,12 @@ local function loadCash(player)
 			return store:GetAsync(SaveStore.key(player))
 		end)
 		if ok then
-			player:SetAttribute("BoostUntil", typeof(result) == "table" and tonumber(result.BoostUntil) or 0)
 			local data = typeof(result) == "table" and result or {}
+			-- Пока GetAsync ждал, ShopServer мог подтвердить более новый буст.
+			player:SetAttribute(
+				"BoostUntil",
+				math.max(tonumber(player:GetAttribute("BoostUntil")) or 0, tonumber(data.BoostUntil) or 0)
+			)
 			local daily = Daily.sanitize(data.Daily)
 			player:SetAttribute("Crystals", Daily.count(data.Crystals))
 			player:SetAttribute("DailyFirst", daily.First or 0)

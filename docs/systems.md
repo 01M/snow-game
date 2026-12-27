@@ -7,6 +7,7 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 | Which space can players clear? | [ZoneConfig](../src/house/replicated/SnowGame/ZoneConfig.luau), [StageFlow](../src/house/server/SnowGame/StageFlow.luau) |
 | Which cuts turn into cargo, piles and credit? | [BlowServer](../src/house/server/SnowGame/BlowServer.server.luau), [PileServer](../src/house/server/SnowGame/PileServer.luau), [ZoneWork](../src/house/server/SnowGame/ZoneWork.luau) |
 | Where are tool prices, Crystal rewards, career XP, saves and receipts defined? | [Progression and persistence](progression.md) |
+| How do we measure time to first use and crews returning together? | [Game analytics](analytics.md) |
 | Which assets, models, prompts and volumes must be present? | [Studio world](studio-world.md) |
 | How should changes be tested and released? | [Development guide](../CLAUDE.md) |
 
@@ -16,10 +17,10 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 
 1. On foot, the first player on an empty pad becomes host. During `setup` the host can choose a map, capacity and friends-only admission. [Maps](../src/lobby/replicated/Lobby/Maps.luau) currently lists only House and caps a party at four. A departing host passes ownership to the first remaining member. Empty groups reset.
 2. Confirming or waiting 30 seconds starts a 10-second countdown. Players can leave by walking off or jumping, including with the menu dismissed, before `teleporting`.
-3. **Play** sends `quickPlay`. It prefers eligible groups already counting down, then groups in setup. Within each phase it prefers the fullest group and then the earliest deadline. If it takes an empty pad, it starts the countdown immediately.
+3. **Play** sends `quickPlay`. It prefers eligible groups already counting down, then groups in setup. Within each phase it prefers the fullest group and then the earliest deadline. The server rechecks friends-only seats for up to three seconds while a lookup is pending. Boarding manually cancels that search. One player can occupy one pad. An empty pad starts the countdown immediately. Only a matching server reply can show the no-free-pads message.
 4. The server reserves the destination and sends the group with `TeleportAsync`. [MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) accepts known map IDs and defaults to House. Adding a map needs updates in both places and a `Map.<Id>` locale key.
 
-If the reservation or initial call fails, the server moves the group off the pad and resets it. A later `TeleportInitFailed` removes the affected player from the departing group. Lobby retries that player's transfer with the same options up to twice, after 15 seconds for `Flooded` or two seconds for `Failure`. See [outgoing House transfers](progression.md#rejoins-and-exits) for the return and replay policy.
+A failed initial call releases the group. A retryable `TeleportInitFailed` removes the affected player from the pad. Lobby retries with the same reserved destination up to twice, after 15 seconds for `Flooded` or two seconds for `Failure`. Boarding a new truck cancels the previous retry. Each attempt has a distinct ID. TestSave simulates a failed departure before the call. See [outgoing House transfers](progression.md#rejoins-and-exits) for the return and replay policy.
 
 While waiting, players can throw snowballs or use the slide. `SnowballServer` checks throw requests, simulates flight and raycasts hits. `SnowballClient` renders the flight and splash. `SlideRagdollServer` detects the `SlideStart` volumes, sets the character's `Ragdoll` attribute and ends the ride after rest or six seconds. `LobbyRecordsClient` draws the leaderboard from `ReplicatedStorage.Lobby.TopPlayers`. See [records and transfers](progression.md#rejoins-and-exits) for its source.
 
@@ -41,6 +42,8 @@ A **field** is one height grid at a specific ground elevation. A **zone** owns o
 After a cut, the server clears the remaining layer when its volume is at most the larger of 1% of the starting volume and half a portion. It claims outstanding buried finds and updates the score. A pile still inside the zone footprint blocks completion. `tryFinish` polls every half second and exposes `WaitingForPiles`. A pile outside the playable shape cannot block that zone.
 
 [ZoneProgress](../src/house/replicated/SnowGame/ZoneProgress.luau) caps unfinished zones at 99%. For a stuck gate, check the zone's `State`, then `WaitingForPiles`, then other active zones and stages. A completed optional route alone never finishes a zone.
+
+With at most 5% of the field snow left, the server publishes `CleanupTarget` and `CleanupPile` on the zone. After four seconds without score changes the route guide can point to the nearest remaining target. It yields to a full backpack or a ready shelf goal, clears on completion and hides close to the work.
 
 ## Snow and tool use
 
@@ -70,7 +73,7 @@ After a cut, the server clears the remaining layer when its volume is at most th
 
 ## Piles, deposits and credit
 
-`PileServer` moves piles forward, merges nearby piles and preserves the source zone and cutter of each share. `PileClient` smooths remote piles and predicts the local pusher's pile near the scraper. The server decides the position used for scoring and delivery.
+`PusherId` identifies the active pusher. Two players cannot steer the same pile or merge separately controlled piles. Releasing it allows handoff, and a teammate can scoop from it while it moves. `PileServer` moves piles forward, merges nearby piles and preserves the source zone and cutter of each share. `PileClient` smooths remote piles and predicts the local pusher's pile near the scraper. The server decides the position used for scoring and delivery.
 
 | State | Meaning |
 | --- | --- |
@@ -113,11 +116,13 @@ The scheduler skips a job if the zone has reached 78% at selection. It samples a
 | Lost item | A direct digger qualifies immediately. Other players qualify at one portion of work in that zone, including later helpers. Automatic cleanup only uses the work threshold. Each eligible user can claim that instance once. |
 | Gnome | Appears above ground at a random configured spot. Its pickup is per player. |
 
-`FindClient` handles local prompts on `SharedLostFind` objects and displays `FindEvent` feedback. A missing `Eligible_<userId>` attribute means locked and false means claimed. A true flag allows a first-time pickup. Owners of the item can collect a duplicate only until `DuplicatePaid` is set for that instance. [Finds](../src/house/replicated/SnowGame/Finds.luau) holds item IDs, rarity weights and spawn parameters. Retain existing item IDs in saved collections.
+`FindClient` handles local prompts on `SharedLostFind` objects and displays `FindEvent` feedback. A missing `Eligible_<userId>` attribute means locked and false means claimed. A true flag allows a first-time pickup. Each match draws up to two different regular items without replacement. Before the final stage payout the server collects revealed, eligible new items for players still present. Duplicate Cash and the gnome still require pickup. Owners of the item can collect a duplicate only until `DuplicatePaid` is set for that instance. [Finds](../src/house/replicated/SnowGame/Finds.luau) holds item IDs, rarity weights and spawn parameters. Retain existing item IDs in saved collections.
 
 ## Player guidance and controls
 
 [OnboardingServer](../src/house/server/SnowGame/OnboardingServer.server.luau) reads `Config.Onboarding` in order. Collect five portions, sell five, buy the Shovel, clear Veranda, upgrade the backpack, then clear Shed and Yard. The saved step is positional, so append new tasks at the end. Collection and sale counters measure gains since the current step started. Equipment and zone checks can recognize conditions the player or crew already met.
+
+Hold costs 6 Cash. If bought before the Shovel in the same match, that amount counts toward the 68 Cash price. The HUD, journal and shelf reflect the 62 Cash balance due. The server checks its own upgrade levels at purchase and equips the new Shovel when the player's hands are empty.
 
 [GameHudClient](../src/house/client/GameHudClient.client.luau) shows the task, bag, last recognized zone, timer and Cash. The five journal pages cover the crew and tasks, upgrades, collection, career and tips. Both places mount `CareerPanel` and use the same published profile. The lobby also provides entry to the calendar, permanent upgrades, shop and invite flow.
 
@@ -146,4 +151,4 @@ Use [Locale](../src/shared/replicated/Locale/init.luau) and [Strings](../src/sha
 
 When every zone finishes, `MatchServer` captures the score and finish time. The light sequence has a two-second lead before `ResultsAt`. Players can choose early. `ReturnCountdown` allows 20 seconds after the reveal and can close sooner when everyone decides.
 
-`MatchAction` accepts replay votes and cancellations during the choice period. An explicit Lobby request starts that player's transfer immediately. Remaining replay voters share one destination and undecided players return to Lobby. `MatchEndClient` displays the crew choices and offers retry on a failed save. See [rejoins and exits](progression.md#rejoins-and-exits) for transfer and recovery rules.
+`MatchAction` accepts replay votes and cancellations during the choice period. An explicit Lobby request starts that player's transfer immediately. Remaining replay voters share one destination and undecided players return to Lobby. `MatchEndClient` pairs each vote with the player's larger contribution, fresh snow cut or help delivering another cutter's pile. Qualified finishers see how the front path opens the next driveway early. Failed saves offer a retry with the original destination. See [rejoins and exits](progression.md#rejoins-and-exits) for transfer and recovery rules.

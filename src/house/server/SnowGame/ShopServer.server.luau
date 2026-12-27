@@ -11,18 +11,7 @@ local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop
 local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
-local Analytics = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("Analytics"))
-
-local function checkPasses(player: Player)
-	for _, pass in Shop.Passes do
-		if pass.Id ~= 0 then
-			local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.Id)
-			if ok and owns and player.Parent then
-				player:SetAttribute("Pass_" .. pass.Key, true)
-			end
-		end
-	end
-end
+local ShopDelivery = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("ShopDelivery"))
 
 local function onPlayerAdded(player: Player)
 	-- Большой рюкзак: пасс может появиться после загрузки или быть куплен в игре — пересчитать вместимость
@@ -35,21 +24,9 @@ local function onPlayerAdded(player: Player)
 			)
 		end
 	end)
-	checkPasses(player)
 end
 
-Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in Players:GetPlayers() do
-	task.spawn(onPlayerAdded, player)
-end
-
-MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, purchased: boolean)
-	local pass = Shop.passById(passId)
-	if purchased and pass then
-		player:SetAttribute("Pass_" .. pass.Key, true)
-		Analytics.custom(player, "BuyPass_" .. pass.Key)
-	end
-end)
+ShopDelivery.startPasses(onPlayerAdded)
 
 -- Выдать разовую покупку в матче (вызывается из PlayerData.grantReceipt ровно один раз на чек)
 local function applyProduct(player: Player, product)
@@ -71,25 +48,43 @@ local function applyProduct(player: Player, product)
 		)
 		workspace:SetAttribute("BlizzardBy", player.DisplayName)
 	end
-	Analytics.custom(player, "BuyProduct_" .. product.Key)
 end
 
 MarketplaceService.ProcessReceipt = function(info)
 	local player = Players:GetPlayerByUserId(info.PlayerId)
 	local product = Shop.productById(info.ProductId)
-	if not player or not product or not PlayerData.isLoaded(player) or not player:FindFirstChild("leaderstats") then
+	if not player or not product then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	-- Буран после конца матча пропал бы зря: пусть его выдаст следующий матч
-	if product.MatchOnly and workspace:GetAttribute("MatchState") == "finished" then
+	-- На входе Roblox может прислать чек раньше данных игрока. После NotProcessedYet повтора по таймеру нет.
+	-- Leaderstats публикуются только после восстановления Cash и буста, в конце LeaderstatsServer.onPlayerAdded.
+	local deadline = os.clock() + 30
+	while player.Parent == Players and os.clock() < deadline do
+		if player:FindFirstChild("leaderstats") and (not product.MatchOnly or workspace:GetAttribute("MatchState")) then
+			break
+		end
+		task.wait(0.2)
+	end
+	if not PlayerData.isLoaded(player) or player.Parent ~= Players then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local ok, granted = pcall(PlayerData.grantReceipt, player, info.PurchaseId, function()
+	local ok, granted = pcall(PlayerData.grantReceipt, player, info.PurchaseId, product.Key, function()
+		-- Состояние могло измениться во время ожидания предыдущего сохранения.
+		local stats = player:FindFirstChild("leaderstats")
+		if not stats or not stats:FindFirstChild("Cash") then
+			return false
+		end
+		if product.MatchOnly and workspace:GetAttribute("MatchState") ~= "playing" then
+			return false
+		end
 		applyProduct(player, product)
+		return true
 	end)
 	if ok and granted then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
-	warn("[ShopServer] покупка не сохранена, Roblox повторит:", info.PurchaseId, granted)
+	if not ok then
+		warn("[ShopServer] ошибка выдачи покупки", product.Key, granted)
+	end
 	return Enum.ProductPurchaseDecision.NotProcessedYet
 end

@@ -10,7 +10,10 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
-local SaveStore = require(game:GetService("ServerScriptService"):WaitForChild("Shared"):WaitForChild("SaveStore"))
+local CrewReplay = require(script.Parent:WaitForChild("CrewReplay"))
+local Shared = game:GetService("ServerScriptService"):WaitForChild("Shared")
+local SaveStore = require(Shared:WaitForChild("SaveStore"))
+local Analytics = require(Shared:WaitForChild("Analytics"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
@@ -25,14 +28,42 @@ local ACTION_COOLDOWN = 0.3
 
 local KNOWN_MAPS = { House = true }
 local DEFAULT_MAP = "House"
+local crew = CrewReplay.new()
 
 workspace:SetAttribute("MatchMap", DEFAULT_MAP)
 
+local function recordArrival(player, info)
+	if not player:WaitForChild("leaderstats", 120) or player.Parent ~= Players or not PlayerData.isLoaded(player) then
+		return
+	end
+	local arrival = crew.arrive(player.UserId, info)
+	if not arrival then
+		return
+	end
+	if arrival.first then
+		Analytics.replay(player, info.replayId, 3)
+	end
+	local sizes = { tostring(info.crewSize), tostring(info.confirmed) }
+	if arrival.pair then
+		Analytics.custom(player, "CrewPairArrived", 1, sizes)
+	end
+	if arrival.all then
+		Analytics.custom(player, "CrewAllArrived", 1, sizes)
+	end
+end
+
 local function onPlayerAdded(player)
 	-- TeleportData идёт через клиента, поэтому принимаем только известные id карт
-	local data = player:GetJoinData().TeleportData
+	local join = player:GetJoinData()
+	local data = join.TeleportData
 	if typeof(data) == "table" and typeof(data.map) == "string" and KNOWN_MAPS[data.map] then
 		workspace:SetAttribute("MatchMap", data.map)
+		-- Только метрика, без влияния на прогресс. Успех — загрузка на новом сервере,
+		-- а не принятый запрос TeleportAsync на старом.
+		local info = CrewReplay.read(join)
+		if info then
+			task.spawn(recordArrival, player, info)
+		end
 	end
 end
 
@@ -48,10 +79,17 @@ local choice = {} -- [player] = "again", пока идёт окно выбора
 local departed = {} -- [player] = true: финальная запись подтверждена
 local transfers = {} -- [player] = { Target, Saving }; после ошибки цель сохраняется для повтора
 local lobbyTarget = { PlaceId = LOBBY_PLACE_ID }
-local initFailures = {} -- [player] = сколько раз сработал TeleportInitFailed
+local trips = {} -- [player] = текущая попытка телепорта после успешного сохранения
+local replayId = HttpService:GenerateGUID(false) -- сессия итогов этого матча, общая для всей команды
 local lastAction = {}
 local matchEnding = false
 local choosing = false
+
+local function offerReplay(player)
+	if not departed[player] and not transfers[player] and crew.offer(player.UserId) then
+		Analytics.replay(player, replayId, 1)
+	end
+end
 
 local function sellBackpack(player)
 	if not PlayerData.isLoaded(player) then
@@ -109,33 +147,59 @@ local function updateVotes()
 	workspace:SetAttribute("PlayAgainTotal", total)
 end
 
-local function present(players)
+-- За время ожидания игрок мог выйти, а TeleportInitFailed — уже забрать его на отдельный повтор.
+local function present(players, trip)
 	local list = {}
-	for _, player in ipairs(players) do
-		if player.Parent == Players and departed[player] then
+	for _, player in players do
+		if player.Parent == Players and departed[player] and trips[player] == trip then
 			table.insert(list, player)
 		end
 	end
 	return list
 end
 
--- TeleportAsync с повторами; true — Roblox принял телепорт (он ещё может сорваться: TeleportInitFailed)
-local function tryTeleport(placeId, players, options)
+local failed
+local function sendGroup(players, target, size, retries, retryOptions)
+	local trip = nil
 	for attempt = 1, TELEPORT_RETRIES do
-		players = present(players)
+		players = present(players, trip)
 		if #players == 0 then
-			return true
+			return
+		end
+		trip = { id = HttpService:GenerateGUID(false), target = target, size = size, retries = retries }
+		for _, player in players do
+			trips[player] = trip
+			if target == lobbyTarget then
+				player:SetAttribute("EndChoice", "lobby")
+			end
+		end
+		-- Не покидаем тестовый слот при переходе в Studio. Проверяем штатный отказ и возврат.
+		if SaveStore.TEST_SAVE then
+			print("[MatchServer] TestSave: simulated failed departure, no teleport")
+			failed(players, trip, "TestSave")
+			return
 		end
 		local ok, err = pcall(function()
-			TeleportService:TeleportAsync(placeId, players, options)
+			local options = retryOptions or Instance.new("TeleportOptions")
+			if target ~= lobbyTarget then
+				options.ReservedServerId = target.Reservation
+			end
+			options:SetTeleportData({
+				map = target.Map,
+				replayId = target.ReplayId,
+				crewSize = target.CrewSize,
+				confirmed = target.Size,
+				tripId = trip.id,
+			})
+			TeleportService:TeleportAsync(target.PlaceId, players, options)
 		end)
 		if ok then
-			return true
+			return -- запрос принят; фактическое прибытие отметит только следующий сервер
 		end
 		warn(
 			string.format(
 				"[MatchServer] телепорт в %d не удался (попытка %d): %s",
-				placeId,
+				target.PlaceId,
 				attempt,
 				tostring(err)
 			)
@@ -144,37 +208,41 @@ local function tryTeleport(placeId, players, options)
 			task.wait(2)
 		end
 	end
-	return false
+	failed(present(players, trip), trip, "Call")
 end
 
--- Последний вариант: данные уже сохранены, при перезаходе игрок попадёт в стартовое место (лобби)
-local function kickTeleportFailed(players)
-	for _, player in ipairs(players) do
-		if player.Parent then
+-- Учитываем только окончательный сбой направления, а не каждую неудачную попытку.
+-- После срыва повтора в лобби уходим с новым лимитом попыток и без replayId.
+failed = function(players, trip, reason)
+	local lobby = trip.target == lobbyTarget
+	for _, player in players do
+		trips[player] = nil
+		Analytics.custom(
+			player,
+			"TripFailed",
+			1,
+			{ if lobby then "ToLobby" else "Replay", reason, tostring(trip.size) }
+		)
+		if lobby and not SaveStore.TEST_SAVE then
+			-- Данные уже сохранены, при перезаходе игрок попадёт в стартовое место.
 			player:Kick(Locale.forPlayer(player, "Kick.TeleportFailed"))
 		end
 	end
-end
-
-local function sendToLobby(players)
-	players = present(players)
-	if #players == 0 then
-		return
-	end
-	for _, player in ipairs(players) do
-		player:SetAttribute("EndChoice", "lobby")
-	end
-	if not tryTeleport(LOBBY_PLACE_ID, players, nil) then
-		kickTeleportFailed(players)
+	if not lobby and #players > 0 then
+		sendGroup(players, lobbyTarget, #players, 0)
 	end
 end
 
 -- Одна цель для «Ещё раз», включая тех, кто успешно сохранится позже.
-local function replayTarget()
-	local options = Instance.new("TeleportOptions")
-	options.ReservedServerId = HttpService:GenerateGUID(false)
-	options:SetTeleportData({ map = workspace:GetAttribute("MatchMap") })
-	return { PlaceId = game.PlaceId, Options = options }
+local function replayTarget(size)
+	return {
+		PlaceId = game.PlaceId,
+		Reservation = HttpService:GenerateGUID(false),
+		Map = workspace:GetAttribute("MatchMap"),
+		ReplayId = replayId,
+		CrewSize = crew.size(),
+		Size = size,
+	}
 end
 
 local function saveAndTransfer(players, target)
@@ -200,9 +268,6 @@ local function saveAndTransfer(players, target)
 			if results[player] then
 				transfers[player] = nil
 				departed[player] = true
-				if target == lobbyTarget then
-					player:SetAttribute("EndChoice", "lobby")
-				end
 				player:SetAttribute("MatchSaveStatus", "Saved")
 				table.insert(ready, player)
 			else
@@ -212,9 +277,7 @@ local function saveAndTransfer(players, target)
 		end
 	end
 	updateVotes()
-	if target == lobbyTarget or not tryTeleport(target.PlaceId, ready, target.Options) then
-		sendToLobby(ready)
-	end
+	sendGroup(ready, target, target.Size or #list, 0)
 end
 
 local function everyoneChose()
@@ -244,6 +307,9 @@ local function onMatchFinished()
 	-- При досрочном открытии уже можно голосовать. Отсчёт начинается только после волны огней.
 	choosing = true
 	updateVotes()
+	for _, player in Players:GetPlayers() do
+		offerReplay(player)
+	end
 	local resultsAt = finishedAt + REVEAL_TIME
 	workspace:SetAttribute("ResultsAt", resultsAt)
 	local deadline = resultsAt + CHOICE_TIME
@@ -267,7 +333,14 @@ local function onMatchFinished()
 		end
 	end
 	if #again > 0 then
-		task.spawn(saveAndTransfer, again, replayTarget())
+		-- Считаем окончательный выбор, без промежуточных отмен и повторов сохранения.
+		for _, player in again do
+			Analytics.replay(player, replayId, 2)
+		end
+		if crew.size() >= 2 then
+			Analytics.custom(again[1], "CrewReplayAttempt", 1, { tostring(crew.size()), tostring(#again) })
+		end
+		task.spawn(saveAndTransfer, again, replayTarget(#again))
 	end
 	saveAndTransfer(lobby, lobbyTarget)
 end
@@ -304,44 +377,35 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 	end
 end)
 
--- Телепорт сорвался после принятия: повторяем только Flooded и Failure, не больше INIT_FAILED_RETRIES раз,
--- с теми же TeleportOptions (тот же ReservedServerId — игрок попадёт к своей группе).
--- Иначе «Ещё раз» → в лобби, лобби → кик с Kick.TeleportFailed.
+-- Копия TeleportOptions из события содержит исходную метку попытки. Запоздалый сбой
+-- старого рейса не может отменить новый (например возврат в лобби после срыва повтора).
 TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage, placeId, options)
-	warn(
-		string.format(
-			"[MatchServer] TeleportInitFailed для %s: %s %s",
-			player.Name,
-			tostring(result),
-			tostring(errorMessage)
-		)
-	)
-	if not departed[player] then
+	local trip = trips[player]
+	if not trip or trip.target.PlaceId ~= placeId then
 		return
 	end
-	local failures = (initFailures[player] or 0) + 1
-	initFailures[player] = failures
+	local data = options:GetTeleportData()
+	if typeof(data) ~= "table" or data.tripId ~= trip.id then
+		return
+	end
+	trips[player] = nil
+	warn("[MatchServer] TeleportInitFailed", result, errorMessage)
 	local retryable = result == Enum.TeleportResult.Flooded or result == Enum.TeleportResult.Failure
-	if retryable and failures <= INIT_FAILED_RETRIES then
+	if retryable and trip.retries < INIT_FAILED_RETRIES then
 		task.wait(if result == Enum.TeleportResult.Flooded then 15 else 2)
-		if player.Parent and tryTeleport(placeId, { player }, options) then
-			return
-		end
-	end
-	if not player.Parent then
-		return
-	end
-	if placeId ~= LOBBY_PLACE_ID then
-		initFailures[player] = 0
-		sendToLobby({ player })
+		-- Публичный сервер лобби уже мог быть выбран для группы. Для повтора матча
+		-- всегда берём исходный ReservedServerId, в том числе после ручного повтора записи.
+		local lobbyOptions = if trip.target == lobbyTarget then options else nil
+		sendGroup({ player }, trip.target, trip.size, trip.retries + 1, lobbyOptions)
 	else
-		kickTeleportFailed({ player })
+		failed({ player }, trip, result.Name)
 	end
 end)
 
 -- При позднем входе сначала ждём загрузку данных, затем используем общий путь выхода.
 Players.PlayerAdded:Connect(function(player)
 	if choosing then
+		offerReplay(player)
 		updateVotes()
 	elseif workspace:GetAttribute("ReturnCountdown") == 0 and player:WaitForChild("leaderstats", 120) then
 		saveAndTransfer({ player }, lobbyTarget)
@@ -349,10 +413,11 @@ Players.PlayerAdded:Connect(function(player)
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	crew.leave(player.UserId)
 	choice[player] = nil
 	departed[player] = nil
 	transfers[player] = nil
-	initFailures[player] = nil
+	trips[player] = nil
 	lastAction[player] = nil
 	if choosing then
 		-- в PlayerRemoving игрок ещё в списке Players

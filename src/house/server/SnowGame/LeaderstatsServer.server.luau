@@ -76,14 +76,15 @@ local function onPlayerAdded(player: Player)
 	local data, failReason = PlayerData.load(player)
 	if not player.Parent then
 		-- ушёл во время загрузки: снимаем блокировку, ничего не меняя
-		PlayerData.save(player, true)
+		PlayerData.saveOnLeave(player)
 		return
 	end
 	if not data then
-		-- сохранение из более новой версии игры: просим перезайти, когда сервер обновится
-		player:Kick(
-			Locale.forPlayer(player, if failReason == "SaveTooNew" then "Kick.SaveTooNew" else "Kick.LoadFailed")
-		)
+		local reason = if failReason == "SaveTooNew"
+			then "Kick.SaveTooNew"
+			elseif failReason == "SessionBusy" then "Kick.SessionBusy"
+			else "Kick.LoadFailed"
+		player:Kick(Locale.forPlayer(player, reason))
 		return
 	end
 
@@ -196,7 +197,7 @@ Players.PlayerRemoving:Connect(function(player)
 			MatchCache.store(player.UserId, captured)
 		end
 	end
-	PlayerData.save(player, true)
+	PlayerData.saveOnLeave(player)
 end)
 
 -- Конец матча: перезаходить больше некуда

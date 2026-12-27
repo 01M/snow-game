@@ -39,11 +39,11 @@ If behavior diverges from the source, compare the affected Studio script with it
 | Ordinary Studio | `PlayerData_Studio` | `u_<UserId>` |
 | Studio with TestSave | `PlayerData_Studio` | `test_<UserId>` |
 
-**Both Studio profiles are persistent.** Every new TestSave server replaces its test key on first preparation for each player. Both places use the same test key. Run one TestSave server at a time. A second server can replace the first server's data and session lock, including after a teleport.
+**Both Studio profiles are persistent.** Every new TestSave server replaces its test key on first preparation for each player. Both places use the same test key. Run one TestSave server at a time. A second server can replace the first server's data and session lock, including after a teleport. TestSave intercepts departures before `TeleportAsync` in both places because the destination can load the ordinary Studio profile. Expect a simulated `TripFailed` with reason `TestSave`. Test real travel separately on an approved test experience.
 
 1. In Edit, confirm the place ID and note existing debug attributes. Set `Workspace.TestSave = true` on the target place before Play. Prepare optional seed attributes below.
 2. Start Play. Check Output for a successful `[SaveStore]` message with the test key and 2,000 Crystals. If seeding fails or Studio reports a data-access error, stop the data test. A preview balance cannot establish persistence.
-3. The normal seed omits daily history, upgrades and schema version. On migration the expected version is [SaveSchema.CURRENT](src/shared/server/SaveSchema.luau), currently 6. Verify the result in the same run. A new TestSave session overwrites the evidence. When a persisted balance matters, read the test key from the server without the GetAsync cache.
+3. The normal seed omits daily history, upgrades and schema version. On migration the expected version is [SaveSchema.CURRENT](src/shared/server/SaveSchema.luau), currently 7. Verify the result in the same run. A new TestSave session overwrites the evidence. When a persisted balance matters, read the test key from the server without the GetAsync cache.
 4. Inspect Output and the affected state. Clear temporary player and client overrides, stop Play, remove the attributes set in Edit and confirm the relevant places are back in Edit.
 
 ### Studio controls
@@ -83,7 +83,9 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | --- | --- |
 | [Progression](scripts/studio-progression-check.luau) | Capacity steps, total cost, scoop rates and simulated trips |
 | [Stage gates](scripts/studio-stage-check.luau) | Opening and completion with synthetic zones |
-| [Shared work](scripts/studio-coop-check.luau) | Attribution of cuts, pile transfers and eligibility |
+| [Crew arrival](scripts/studio-crew-check.luau) | Same-server overlap, partial returns, full groups, rejoining and invalid metadata |
+| [Receipts](scripts/studio-receipt-check.luau) | Both catalogues, migration, per-product confirmation counters, lock expiry and replayed IDs. Either place. |
+| [Shared work](scripts/studio-coop-check.luau) | Contested piles, handoff, merged sources, eligibility, distinct items and final claim |
 | [Assistance](scripts/studio-assist-check.luau) | Partial deliveries, merged sources, fractional credit across rejoin and double counting |
 | [Routes](scripts/studio-route-check.luau) | Route progress and completion |
 | [Weather](scripts/studio-weather-check.luau) | Event lifecycle with a controlled clock |

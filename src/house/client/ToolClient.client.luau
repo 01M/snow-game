@@ -23,6 +23,8 @@ local RunService = game:GetService("RunService")
 
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local player = Players.LocalPlayer
+local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
+local Toasts = require(snowGame:WaitForChild("Toasts"))
 
 -- tool = nil — пустые руки, то есть Рука
 local function toolCfgOf(tool: Tool?)
@@ -220,6 +222,29 @@ local function blocked(): boolean
 	return Ui.hasOpenWindow() or workspace:GetAttribute("MatchState") == "finished"
 end
 
+local emptyTaps = 0
+local nudged = false
+local function checkFirstTap()
+	if nudged or player:GetAttribute("OnboardingStep") ~= 0 then
+		return
+	end
+	local before = player:GetAttribute("SnowCollected") or 0
+	task.delay(0.65, function()
+		if nudged or blocked() or player:GetAttribute("OnboardingStep") ~= 0 then
+			return
+		end
+		if (player:GetAttribute("SnowCollected") or 0) ~= before then
+			emptyTaps = 0
+			return
+		end
+		emptyTaps += 1
+		if emptyTaps >= 3 then
+			nudged = true
+			Toasts.get().show(L("Hud.FreshSnow"), "info", "Map")
+		end
+	end)
+end
+
 -- Нажали инструмент (мышь или кнопка «Убирать»; tool = nil — Рука): клик-режим — один срез не чаще Cooldown, иначе удержание
 local function press(tool: Tool?)
 	if blocked() then
@@ -233,6 +258,9 @@ local function press(tool: Tool?)
 		end
 		lastClick[cfg.Id] = now
 		toolClick:FireServer(aimDirection())
+		if not tool then
+			checkFirstTap()
+		end
 		if cfg.Sway then
 			swayTool = tool
 			swipeStart = now
@@ -312,7 +340,6 @@ local function currentUse(): (boolean, Tool?)
 end
 
 -- Общая цель для рисунка и подписи. Под медальоном остаётся место для прыжка Roblox.
-local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 
 local touchGui = Instance.new("ScreenGui")
 touchGui.Name = "ToolTouchGui"

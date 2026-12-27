@@ -11,6 +11,9 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local storage = game:GetService("ReplicatedStorage")
+local Career = require(storage:WaitForChild("Shared"):WaitForChild("Career"))
+local zones = require(storage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig")).Zones
 local Analytics = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("Analytics"))
 local ECONOMY = Enum.AnalyticsEconomyTransactionType
 
@@ -126,6 +129,34 @@ Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, player)
 end
+
+-- Не считаем выход из итогов, повторный выезд и незавершённую загрузку.
+Players.PlayerRemoving:Connect(function(player)
+	local yard = workspace:FindFirstChild("SnowYard")
+	if not yard or workspace:GetAttribute("MatchState") ~= "playing" then
+		return
+	end
+	local profile = Career.read(player)
+	if not profile or not player:FindFirstChild("leaderstats") then
+		return
+	end
+	local stage = 0
+	for _, def in zones do
+		local zone = yard:FindFirstChild(def.Name)
+		local state = zone and zone:FindFirstChild("State")
+		if state and state:IsA("StringValue") and state.Value == "active" then
+			stage = math.max(stage, def.Stage)
+		end
+	end
+	if stage > 0 then
+		Analytics.custom(
+			player,
+			"ExitStage",
+			1,
+			{ tostring(stage), tostring(#Players:GetPlayers()), if profile.Finishes > 0 then "returning" else "first" }
+		)
+	end
+end)
 
 -- Двор (первая зона) очищен — шаг для всех, кто сейчас в матче
 task.spawn(function()

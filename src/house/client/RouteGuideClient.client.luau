@@ -6,6 +6,8 @@ local shared = storage:WaitForChild("Shared")
 local Ui = require(shared:WaitForChild("Ui"))
 local L = require(shared:WaitForChild("Locale")).t
 local snowGame = storage:WaitForChild("SnowGame")
+local zones = require(snowGame:WaitForChild("ZoneConfig")).Zones
+local Guidance = require(snowGame:WaitForChild("Guidance"))
 local Routes = require(snowGame:WaitForChild("Routes"))
 local Toasts = require(snowGame:WaitForChild("Toasts"))
 local yard = workspace:WaitForChild("SnowYard")
@@ -79,6 +81,47 @@ for name in Routes.byZone do
 	end)
 end
 
+-- Дать команде закончить самой. Если счёт не менялся четыре секунды, указать
+-- ближайший настоящий остаток. Вблизи освобождаем обзор, дальний не перекрывает маршрут.
+local tails: { [string]: { score: number, changed: number } } = {}
+local function lastPatch(pos: Vector3): boolean
+	local nearest: Vector3? = nil
+	local distance = 90
+	local pile = false
+	for _, def in zones do
+		local zone = yard:FindFirstChild(def.Name)
+		local target = zone and zone:GetAttribute("CleanupTarget")
+		local score = zone and zone:FindFirstChild("Score")
+		if not zone or typeof(target) ~= "Vector3" or not score or not score:IsA("IntValue") then
+			tails[def.Name] = nil
+			continue
+		end
+		local old = tails[def.Name]
+		if not old or old.score ~= score.Value then
+			tails[def.Name] = { score = score.Value, changed = os.clock() }
+		elseif os.clock() - old.changed >= 4 then
+			local d = (target - pos).Magnitude
+			if d < distance then
+				distance, nearest, pile = d, target, zone:GetAttribute("CleanupPile") == true
+			end
+		end
+	end
+	if not nearest or distance < 6 then
+		return false
+	end
+	point.WorldPosition = nearest + Vector3.new(0, 3.4, 0)
+	title.Text = L(if pile then "Hud.LastPile" else "Hud.LastSnow")
+	title.Visible = true
+	title.Position = UDim2.fromOffset(40, 10)
+	marker.Size = UDim2.fromOffset(177, 64)
+	marker.AlwaysOnTop = true
+	marker.MaxDistance = 105
+	for _, bar in bars do
+		bar.Visible = false
+	end
+	return true
+end
+
 local function show(): boolean
 	local hud = gui:FindFirstChild("GameHud")
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -102,6 +145,15 @@ local function show(): boolean
 		return false
 	end
 
+	if not Guidance.shedGoal(player) and lastPatch(root.Position) then
+		return true
+	end
+	marker.AlwaysOnTop = false
+	marker.MaxDistance = 55
+	title.Position = UDim2.fromOffset(40, 3)
+	for _, bar in bars do
+		bar.Visible = true
+	end
 	for name, route in Routes.byZone do
 		local zone = areas[name]
 		local state = zone:FindFirstChild("State")

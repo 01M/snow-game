@@ -50,7 +50,7 @@ local function buildFace(part: BasePart, face: Enum.NormalId, sign: Sign)
 		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 		PixelsPerStud = PIXELS_PER_STUD,
 		LightInfluence = 0.3,
-		MaxDistance = 120,
+		MaxDistance = 34,
 		ResetOnSpawn = false,
 		Enabled = false,
 		Parent = playerGui,

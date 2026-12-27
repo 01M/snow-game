@@ -68,6 +68,8 @@ local function updateAttribute(player: Player)
 		end
 	end
 	player:SetAttribute("OwnedTools", table.concat(ids, ","))
+	local hand = upgrades[player] and upgrades[player].Hand
+	player:SetAttribute("HasHold", hand ~= nil and (hand.Hold or 0) > 0)
 	player:SetAttribute("ToolUpgrades", HttpService:JSONEncode(upgrades[player] or {}))
 end
 
@@ -211,12 +213,26 @@ function ToolServer.buyTool(player: Player, toolId: any): boolean
 		return false
 	end
 	lastBuy[player] = now
-	if cash.Value < tool.Price then
-		notice:FireClient(player, "NotEnough", tool.Price)
+	local price = config.toolPrice(tool, (ToolServer.levels(player, "Hand").Hold or 0) > 0)
+	if cash.Value < price then
+		notice:FireClient(player, "NotEnough", price)
 		return false
 	end
-	cash.Value -= tool.Price
+	cash.Value -= price
 	ToolServer.grant(player, tool.Id)
+	if tool.Id == "Shovel" then
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local bag = player:FindFirstChildOfClass("Backpack")
+		if humanoid and humanoid.Health > 0 and character and not character:FindFirstChildOfClass("Tool") and bag then
+			for _, item in bag:GetChildren() do
+				if item:IsA("Tool") and item:GetAttribute("SnowToolId") == tool.Id then
+					humanoid:EquipTool(item)
+					break
+				end
+			end
+		end
+	end
 	notice:FireClient(player, "BoughtTool", tool.Id)
 	return true
 end

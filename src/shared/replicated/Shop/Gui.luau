@@ -1,5 +1,5 @@
 -- Shop controller: Roblox prices and payment prompts only; View owns the local composition.
--- Catalog, receipts, grants, server authority and saved data are unchanged.
+-- Products are confirmed by their own server counters after a durable grant.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +19,7 @@ local prices = {}
 local requests = {}
 local pending = nil
 local delayed = {} -- presentation reminders only; never grants or acknowledges a receipt
+local completed = {} -- keep late confirmations while another prompt or a closed window hides the status
 local notice = nil
 local refresh = function() end
 local updateStatus = function() end
@@ -99,42 +100,38 @@ local function requestPrice(entry)
 	)
 end
 
-local function effectValue(entry): number
+local function deliveryCount(entry): number
 	if entry.isPass then
 		return if Shop.hasPass(player, entry.item.Key) then 1 else 0
 	end
-	local item = entry.item
-	local value = if item.Cash
-		then player:GetAttribute("IapCash")
-		elseif item.BoostMinutes then player:GetAttribute("BoostUntil")
-		else workspace:GetAttribute("BlizzardUntil")
-	return if type(value) == "number" then value else 0
+	return Shop.deliveryCount(player, entry.item.Key)
 end
 
-local function hasEffect(request): boolean
-	local entry = request.entry
-	return (not entry.item.BlizzardMinutes or workspace:GetAttribute("BlizzardBy") == player.DisplayName)
-		and effectValue(entry) > request.before
+local function delivered(request): boolean
+	return deliveryCount(request.entry) > request.before
 end
 
--- Prompt completion is NOT a receipt. UI confirmation uses only the existing replicated effect.
+-- Either the server confirmation or the prompt can arrive first.
 local function checkDelivery()
 	local changed = false
-	if pending and pending.phase == "delivery" and hasEffect(pending) then
+	if pending and pending.phase == "delivery" and delivered(pending) then
 		local entry = pending.entry
 		delayed[entry.item.Id] = nil
 		pending = nil
-		notify("Shop.AppliedNamed", "reward", "Check", { name = itemName(entry) })
+		table.insert(completed, entry)
 		changed = true
 	end
 	for id, request in delayed do
-		if hasEffect(request) then
+		if delivered(request) then
 			delayed[id] = nil
-			notify("Shop.AppliedNamed", "reward", "Check", { name = itemName(request.entry) })
+			table.insert(completed, request.entry)
 			changed = true
 		end
 	end
 	if changed then
+		if notice and notice.kind == "info" then
+			notice = nil
+		end
 		refresh()
 	end
 end
@@ -181,7 +178,7 @@ local function buy(entry)
 		end
 		return
 	end
-	if pending then
+	if pending or delayed[entry.item.Id] then
 		return
 	end
 	if entry.isPass and Shop.hasPass(player, entry.item.Key) then
@@ -195,7 +192,7 @@ local function buy(entry)
 	if entry.priceState ~= "ready" then
 		return
 	end
-	pending = { entry = entry, phase = "prompt", before = effectValue(entry) }
+	pending = { entry = entry, phase = "prompt", before = deliveryCount(entry) }
 	refresh()
 	local ok = pcall(function()
 		if entry.isPass then
@@ -249,6 +246,15 @@ local function build()
 		if notice and notice.expires <= os.clock() then
 			notice = nil
 		end
+		if not notice and not pending and not fixture and #completed > 0 and shopView.window.isOpen() then
+			local entry = table.remove(completed, 1)
+			notice = {
+				text = L("Shop.AppliedNamed", { name = itemName(entry) }),
+				kind = "reward",
+				icon = "Check",
+				expires = os.clock() + 4,
+			}
+		end
 		local text, kind, icon
 		local priorityState = pending or (fixture and fixture ~= "unowned")
 		if notice and (notice.kind == "error" or not priorityState) then
@@ -299,12 +305,17 @@ local function build()
 	end
 	refresh = function()
 		local fixture = preview()
+		local delayedPreview = if fixture == "delayed" then visibleEntry() else nil
 		shopView.setPreview(fixture ~= nil)
 		for _, entry in entries do
 			local owned = entry.isPass and not fixture and Shop.hasPass(player, entry.item.Key)
 			local state = if owned
 				then "owned"
-				elseif pending and pending.entry == entry then "pending"
+				elseif
+					(pending and pending.entry == entry)
+					or delayed[entry.item.Id]
+					or delayedPreview == entry
+				then "pending"
 				elseif fixture and fixture ~= "unowned" and fixture ~= "delayed" then fixture
 				else entry.priceState
 			shopView.render(entry, state, entry.price, pending ~= nil)
@@ -318,14 +329,11 @@ local function build()
 				checkDelivery()
 				refresh()
 			end)
+		else
+			player:GetAttributeChangedSignal(Shop.deliveryAttribute(entry.item.Key)):Connect(checkDelivery)
 		end
 		requestPrice(entry)
 	end
-	for _, attr in { "IapCash", "BoostUntil" } do
-		player:GetAttributeChangedSignal(attr):Connect(checkDelivery)
-	end
-	workspace:GetAttributeChangedSignal("BlizzardUntil"):Connect(checkDelivery)
-	workspace:GetAttributeChangedSignal("BlizzardBy"):Connect(checkDelivery)
 	workspace:GetAttributeChangedSignal("DebugShopState"):Connect(function()
 		notice = nil
 		refresh()

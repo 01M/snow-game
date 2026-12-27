@@ -245,6 +245,7 @@ local teamGrid = Ui.new("UIGridLayout", {
 })
 local hint = Ui.label({
 	Name = "DecisionHint",
+	TextScaled = true,
 	Text = "",
 	TextSize = 18,
 	FontFace = Ui.Font.medium,
@@ -253,6 +254,7 @@ local hint = Ui.label({
 	TextWrapped = true,
 	Parent = body,
 })
+Ui.new("UITextSizeConstraint", { MinTextSize = 12, MaxTextSize = 19, Parent = hint })
 local countdownBar, setCountdown = Ui.bar({ Name = "CountdownBar", BackgroundColor3 = C.paperLine, Parent = body })
 local againButton = Ui.button({
 	Name = "PlayAgain",
@@ -636,12 +638,19 @@ local function refreshDecisions()
 			elseif choice == "lobby" then C.paperShade
 			else C.card
 		Ui.setIcon(entry.icon, if choice == "again" then "Check" elseif choice == "lobby" then "Leave" else "Clock")
-		entry.status.Text = L(
+		local vote = L(
 			if choice == "again"
 				then "MatchEnd.ChoiceAgain"
 				elseif choice == "lobby" then "MatchEnd.ChoiceLobby"
 				else "MatchEnd.ChoicePending"
 		)
+		-- Показываем, чем игрок помог больше всего. Толкавший кучу мог ничего не продать сам.
+		local cut = p:GetAttribute("SnowCut") or 0
+		local helped = p:GetAttribute("MatchAssisted") or 0
+		entry.status.Text = L(if helped > cut then "MatchEnd.Help" else "MatchEnd.Cut", {
+			vote = vote,
+			n = Ui.number(math.max(cut, helped)),
+		})
 		entry.status.TextColor3 = if choice == "again" then C.greenDark else C.inkSoft
 		entry.icon.ImageColor3 = entry.status.TextColor3
 	end
@@ -654,9 +663,11 @@ local function refreshDecisions()
 		if failed then "MatchEnd.RetrySave" elseif again and choosing then "MatchEnd.Cancel" else "MatchEnd.PlayAgain"
 	)
 	Ui.setIcon(againButton.Icon, if failed then "Clock" elseif again and choosing then "Check" else "Play")
+	local profile = Career.read(player)
 	hint.Text = if failed
 		then L("MatchEnd.SaveFailed")
 		elseif saving == "Saving" then L("MatchEnd.Saving")
+		elseif choosing and not again and profile and profile.Finishes > 0 then L("MatchEnd.ShortcutHint")
 		elseif choosing then L(if again then "MatchEnd.JoinedHint" else "MatchEnd.DecisionHint")
 		elseif again then L("MatchEnd.Teleporting")
 		else L("MatchEnd.Returning")
@@ -671,6 +682,12 @@ local function refreshDecisions()
 		setCountdown(t / math.max(countdownMax, 1), if t <= 5 then C.gold else C.blue)
 	end
 	reopenText.Text = if timed and presented then L("MatchEnd.ReopenTime", { n = t }) else L("MatchEnd.Reopen")
+end
+
+local function contributionChanged()
+	if workspace:GetAttribute("MatchState") == "finished" then
+		refreshDecisions()
+	end
 end
 
 local function addPlayer(p)
@@ -728,9 +745,12 @@ local function addPlayer(p)
 		careerConnection = p:GetAttributeChangedSignal("Career"):Connect(function()
 			-- Снимок с последним финишем может прийти уже после открытия итогов.
 			if window.isOpen() then
+				refreshDecisions()
 				layoutPlayers()
 			end
 		end),
+		cutConnection = p:GetAttributeChangedSignal("SnowCut"):Connect(contributionChanged),
+		helpConnection = p:GetAttributeChangedSignal("MatchAssisted"):Connect(contributionChanged),
 		connection = p:GetAttributeChangedSignal("EndChoice"):Connect(refreshDecisions),
 	}
 	layoutPlayers()
@@ -742,6 +762,8 @@ Players.PlayerRemoving:Connect(function(p)
 	if entry then
 		entry.connection:Disconnect()
 		entry.careerConnection:Disconnect()
+		entry.cutConnection:Disconnect()
+		entry.helpConnection:Disconnect()
 		entry.card:Destroy()
 		roster[p] = nil
 	end

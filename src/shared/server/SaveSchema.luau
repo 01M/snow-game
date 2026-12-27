@@ -10,7 +10,7 @@ local SaveSchema = {}
 
 export type Status = "ok" | "newer" | "failed"
 
-SaveSchema.CURRENT = 6
+SaveSchema.CURRENT = 7
 
 local steps: { [number]: (data: { [string]: any }) -> () } = {
 	-- 0 → 1: поля те же, только появляется SchemaVersion
@@ -68,6 +68,12 @@ local steps: { [number]: (data: { [string]: any }) -> () } = {
 		end
 		data.Career.Assisted = data.Career.Assisted or 0
 		data.Career.DayAlt = data.Career.DayAlt or 0
+	end,
+	-- 6 → 7: последние чеки остаются в Purchases. Старшие id переносим в архив по мере новых покупок.
+	[7] = function(data)
+		if data.PurchaseArchive == nil then
+			data.PurchaseArchive = {}
+		end
 	end,
 }
 

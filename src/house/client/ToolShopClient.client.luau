@@ -34,7 +34,8 @@ end
 local function refresh()
 	for _, entry in entries do
 		local have = owns(entry.tool.Id)
-		entry.print(L("Tool." .. entry.tool.Id), entry.tool.Price, have, cash() >= entry.tool.Price)
+		local price = config.toolPrice(entry.tool, player:GetAttribute("HasHold") == true)
+		entry.print(L("Tool." .. entry.tool.Id), price, have, cash() >= price)
 		entry.prompt.Enabled = not have
 	end
 end
@@ -102,6 +103,7 @@ for _, inst in shop:GetDescendants() do
 	consider(inst)
 end
 
+player:GetAttributeChangedSignal("HasHold"):Connect(refresh)
 player:GetAttributeChangedSignal("OwnedTools"):Connect(refresh)
 localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(refresh)
 task.spawn(function()

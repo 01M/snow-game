@@ -9,6 +9,7 @@ A cooperative Roblox game for one to four players. Form a crew in the depot, cle
 | I want to… | Start here |
 | --- | --- |
 | Understand the match, including gates, routes, events and replay | [Game systems](docs/systems.md) |
+| Measure first use, crew returns and departures | [Game analytics](docs/analytics.md) |
 | Trace a payout, purchase, save or rejoin | [Progression and persistence](docs/progression.md) |
 | Locate an object in Studio or check a tool icon, material or package | [Studio world · RU](docs/studio-world.md) |
 | Rebuild artwork or identify a model and its earlier versions | [Art sources and exports · RU](docs/art.md) |

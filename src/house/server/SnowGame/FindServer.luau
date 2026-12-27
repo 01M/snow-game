@@ -103,9 +103,9 @@ function FindServer.onContribution(player: Player, zone: any)
 end
 
 -- До выдачи награды занять личную отметку и, для повтора, единственную выплату этой вещи.
-function FindServer.reserveLost(part: BasePart, userId: number, duplicate: boolean): boolean
+function FindServer.reserveLost(part: BasePart, userId: number, duplicate: boolean, newOnly: boolean?): boolean
 	local key = "Eligible_" .. userId
-	if part:GetAttribute(key) ~= true or (duplicate and part:GetAttribute("DuplicatePaid")) then
+	if part:GetAttribute(key) ~= true or (duplicate and (newOnly or part:GetAttribute("DuplicatePaid"))) then
 		return false
 	end
 	part:SetAttribute(key, false)
@@ -115,7 +115,7 @@ function FindServer.reserveLost(part: BasePart, userId: number, duplicate: boole
 	return true
 end
 
-local function collect(player: Player, item: any, lost: BasePart?): boolean
+local function collect(player: Player, item: any, lost: BasePart?, newOnly: boolean?): boolean
 	if not PlayerData.isLoaded(player) then
 		return false
 	end
@@ -124,7 +124,7 @@ local function collect(player: Player, item: any, lost: BasePart?): boolean
 		table.remove(list, 1)
 	end
 	local duplicate = table.find(list, item.Id) ~= nil
-	if lost and not FindServer.reserveLost(lost, player.UserId, duplicate) then
+	if lost and not FindServer.reserveLost(lost, player.UserId, duplicate, newOnly) then
 		return false
 	end
 	if duplicate then
@@ -143,6 +143,22 @@ local function collect(player: Player, item: any, lost: BasePart?): boolean
 	end
 	PlayerData.checkpoint(player)
 	return true
+end
+
+-- После последнего среза нажать промпт уже нельзя. Отдаём только открытые новые слоты
+-- участникам их зон. Повторы за Cash и личный гном всё ещё требуют ручного подбора.
+function FindServer.claimRemaining()
+	local players = Players:GetPlayers()
+	for _, parts in revealed do
+		for _, part in parts do
+			local item = itemById(part:GetAttribute("LostItem"))
+			if item and part.Parent == folder then
+				for _, player in players do
+					collect(player, item, part, true)
+				end
+			end
+		end
+	end
 end
 
 local function closeEnough(player: Player, part: BasePart): boolean
@@ -225,12 +241,39 @@ local function reveal(find: any, player: Player, dugHere: boolean)
 	end
 end
 
--- Случайная точка снега в поле зоны
+-- У стен и оград, под лавкой на веранде и вплотную к другим находкам предмет теряется.
+-- У лавки нет SnowBlock: снег можно срезать сбоку, находки оставляем в проходе.
+local function openPoint(field: any, i: number): boolean
+	if field.h[i] < MIN_SNOW or field.edgeDist[i] < 2 or centers[field][i] then
+		return false
+	end
+	local pos = field:pointPos(i)
+	if field.zc.Name == "Veranda" and math.abs(pos.X) > 3 then
+		return false
+	end
+	if field.zc.Name == "Shed" and pos.Z < -48 then
+		return false -- задняя стенка мастерской и верстак
+	end
+	local open = true
+	field:forEachNear(pos, 1, function(k: number)
+		if field.blocked[k] or centers[field][k] then
+			open = false
+		end
+	end)
+	return open
+end
+
 local function randomPoint(zone: any): (any, number?)
 	local field = zone.fields[1]
 	for _ = 1, POINT_TRIES do
 		local i = math.random(field.nx * field.nz)
-		if field.h[i] >= MIN_SNOW and not centers[field][i] then
+		if openPoint(field, i) then
+			return field, i
+		end
+	end
+	-- На маленьком поле свободных точек может остаться мало.
+	for i in field.h do
+		if openPoint(field, i) then
 			return field, i
 		end
 	end
@@ -258,15 +301,6 @@ end
 
 local function spawnGold(zone: any)
 	local field, i = randomPoint(zone)
-	-- The random search is bounded. A rare miss should not cancel a successful spawn roll.
-	if not i then
-		for index, height in field.h do
-			if height >= MIN_SNOW and not centers[field][index] then
-				i = index
-				break
-			end
-		end
-	end
 	if not i then
 		return
 	end
@@ -284,16 +318,17 @@ local function spawnGold(zone: any)
 	end)
 end
 
-local function spawnLost(zone: any, item: any)
+local function spawnLost(zone: any, item: any): boolean
 	local field, i = randomPoint(zone)
 	if not i then
-		return
+		return false
 	end
 	local pos = field:pointPos(i)
 	local cf = CFrame.new(pos.X, field.zc.GroundTopY + 0.3, pos.Z)
 	local part = makePart("Lost_" .. item.Id, Vector3.new(0.9, 0.6, 0.9), cf, item.Color)
 	part.Transparency = 1 -- появится, когда снег над ней снимут
 	centers[field][i] = { kind = "Lost", part = part, item = item, zone = zone }
+	return true
 end
 
 -- Снеговик-гном: шар, шар, красный колпак, морковка
@@ -359,10 +394,18 @@ function FindServer.start(zones: { any })
 	end
 
 	local pool = table.clone(zones)
-	for _ = 1, math.min(finds.LostPerMatch, #pool) do
+	local chosen: { [string]: boolean } = {}
+	local placed = 0
+	while placed < finds.LostPerMatch and #pool > 0 do
 		local zone = table.remove(pool, math.random(#pool))
-		-- вещь — по весам редкости (Finds.Rarity), повторы возможны
-		spawnLost(debugFinds and zones[1] or zone, finds.pickLost(math.random()))
+		local item = finds.pickLost(math.random(), chosen)
+		if not item then
+			break
+		end
+		if spawnLost(debugFinds and zones[1] or zone, item) then
+			chosen[item.Id] = true
+			placed += 1
+		end
 	end
 	spawnGnome()
 end

@@ -18,7 +18,7 @@ for _, version in { 0, 4 } do
 		save.SchemaVersion = version
 	end
 	local status, from = Schema.upgrade(save)
-	assert(status == "ok" and from == version and save.SchemaVersion == 6, "Career migration failed")
+	assert(status == "ok" and from == version and save.SchemaVersion == Schema.CURRENT, "Career migration failed")
 	assert(save.Career.Cut == 0 and save.Career.Tasks == 0, "Expected clean career")
 	assert(save.Crystals == 315 and save.Collection[2] == "Mitten" and save.Stats.Boots == 3, "Old progress lost")
 	assert(save.Daily.Total == 2 and save.Daily.Claimed[2] == 3, "Daily gifts changed")
@@ -44,7 +44,7 @@ for _, sold in { 59, 60 } do
 		SchemaVersion = 5,
 		Career = { Day = 21001, DayCut = 90, DaySold = sold, Tasks = 2, Cut = 1234 },
 	}
-	assert(Schema.upgrade(old) == "ok" and old.SchemaVersion == 6, "Migration from v5")
+	assert(Schema.upgrade(old) == "ok" and old.SchemaVersion == Schema.CURRENT, "Migration from v5")
 	assert(old.Career.Assisted == 0 and old.Career.DayAlt == 0, "Missing new counters")
 	local state = Career.clean(old.Career)
 	assert(state.Cut == 1234 and state.Sold == 0 and state.Tasks == 2, "Legacy counters")

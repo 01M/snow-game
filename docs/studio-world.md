@@ -36,7 +36,7 @@ Rojo управляет деревьями скриптов из [house.project.
 - Веранда и сарай относятся к первому этапу. Для настила веранды смотри `Blockout.PorchHub.PorchGround`, для мастерской — `ToolShop.Structure`. Условия раннего открытия проезда и остановки на 99% описаны в [механиках матча](systems.md#house-map-and-stage-gates).
 - Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel` и `BillboardGui`. Для открытия сервер также ищет парный объект `Blockout.SnowCaps.<имя ворот>_Snow`. Проверяй обе части при переносе.
 - Выезд автомобиля зависит от `Blockout.Props.Car.Collision` и передних секций `Blockout.FenceModel.Picket`. В Edit все 83 секции `Picket` имеют `Trim`. [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) отбирает секции возле Z = 31,5 по этому имени. Декоративной накладке нужно отдельное имя.
-- У `Workspace` есть атрибут `YardSnowContacts` со списком из 53 контактных областей. Его читает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). После переноса столбов, лавок или плавилки проверь примыкание снега.
+- У `Workspace` есть атрибут `YardSnowContacts` со списком из 49 контактных областей. Его читает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). После переноса столбов, лавок или плавилки проверь примыкание снега.
 - В мире 51 объект с тегом `RewardLight`. По атрибуту `Zone` распределение такое — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 4. Проверяй тег и атрибуты на объектах, в том числе за пределами папки `RewardLights`.
 
 ### Сдача снега и покупки
@@ -46,9 +46,11 @@ Rojo управляет деревьями скриптов из [house.project.
 | Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Для вывески нужны `IndustrialNameplate.Melter_Enamel` и резервный `MelterBillboard` под `SellZone`. |
 | Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). Шесть мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
 | Люки | `SnowYard.Manholes.Manhole1` и `Manhole2` в `-14, 1.09, 8` и `15, 1.09, -12`. В каждой модели есть `Lid`, `Rim`, `WetRing`. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
-| Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-19.78, 4.40, -20.54`. Там находятся `CounterPlaque`, `ShopBillboard`, `UpgradePrompt` с дистанцией 12. |
+| Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque`, `ShopBillboard`, `UpgradePrompt` с дистанцией 12. |
 
-В `PassShowcase` четыре витрины. Сверяй ключ `ShopPassKey` у `PassAnchor` с [каталогом](../src/shared/replicated/Shop/init.luau). В Edit у каждой есть `PassPrompt` с дистанцией 8 и `PassBillboard`. На VIP стоит `VipCrownPlinth`, на AutoSell — `AutoSellDock`, на X2Cash — `CashStandV2` с 13 деталями. У BigBackpack объекты `DisplayStand` и `ProductTag` лежат рядом с якорем. Переключение оформления выполняет [PassShowcaseClient](../src/house/client/PassShowcaseClient.client.luau).
+Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. [PassShowcaseClient](../src/house/client/PassShowcaseClient.client.luau) поддерживает прежнюю расстановку при откате.
+
+[Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Для возврата исходной расстановки до дальнейших правок выполни тот же скрипт с `undo = true`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
 
 ### Инструменты
 

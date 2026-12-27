@@ -11,9 +11,13 @@ See [game systems](systems.md) for controls, route objectives and presentation, 
 | Tool | Purchase | Cash per upgrade level, in config order | Total for upgrades alone |
 | --- | ---: | --- | ---: |
 | Hand | 0 | Hold 6 · Dexterity 4/6/9 · Grasp 6/9/13 | 53 |
-| Shovel | 68 | Strength 10/15/22 · Handle 12/18/27 · Blade 10/15/22 | 151 |
+| Shovel | 68 or 62 with Hold | Strength 10/15/22 · Handle 12/18/27 · Blade 10/15/22 | 151 |
 | Snow Pusher (`Blower`) | 125 | Turbo 16/24/36 · Nozzle 18/27/40 · Spread 16/24/36 | 237 |
 | Snowblower (`Vacuum`) | 600 | Power 24/55/120 · Reach 28/65/140 · Width 24/55/120 | 631 |
+
+`Config.toolPrice` credits the 6 Cash spent on Hold toward the Shovel when the player buys Hold first in the same match. Buying Hold later gives no refund. [ToolServer](../src/house/server/SnowGame/ToolServer.luau) checks the Hand upgrade on purchase and equips the new Shovel if the character is alive and empty-handed.
+
+On the [first-match route](../scripts/studio-progression-check.luau), collect five portions, wait for the sale task and sell them. At base rates the sale plus the first two tasks pay `5 + 2 + 1 = 8` Cash. Selling two more full starter bags adds 60. With no other spending, that leaves **62 with Hold or 68 without it**, enough for the Shovel either way.
 
 `getToolUpgradePrice` returns no price at the cap. It checks for a fixed price, then an explicit price list, otherwise uses `floor(BasePrice × 1.5^currentLevel)`. Tool effects scale from base values. Strong Arms multiplies the upgraded speed.
 
@@ -23,7 +27,7 @@ See [game systems](systems.md) for controls, route objectives and presentation, 
 | Cash to reach this level from the previous one | 0 | 20 | 30 | 45 | 67 | 101 | 150 | 210 | 290 |
 | Cumulative Cash | 0 | 20 | 50 | 95 | 162 | 263 | 413 | 623 | 913 |
 
-Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A fully upgraded bag with both bonuses holds 450 portions. [ToolServer](../src/house/server/SnowGame/ToolServer.luau) shares a 0.3 s cooldown between buying tools and upgrading them. [UpgradeShopServer](../src/house/server/SnowGame/UpgradeShopServer.server.luau) has its own 0.3 s cooldown for the backpack. Each server handler computes the next price from current state and debits Cash only if affordable.
+Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A fully upgraded bag with both bonuses holds 450 portions. ToolServer shares a 0.3 s cooldown between buying tools and upgrading them. [UpgradeShopServer](../src/house/server/SnowGame/UpgradeShopServer.server.luau) has its own 0.3 s cooldown for the backpack. Each server handler computes the next price from current state and debits Cash only if affordable.
 
 ### Cash payouts
 
@@ -32,10 +36,12 @@ Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A full
 | Source | Calculation and ownership |
 | --- | --- |
 | [Melters and AutoSell](../src/house/server/SnowGame/MelterServer.server.luau) | The full contents sell for `floor(portions × multiplier + 0.5)`. Both stations and the pass share a one-second cooldown. AutoSell works anywhere at or above capacity. |
-| [Manholes](../src/house/server/SnowGame/PileServer.luau) | The current pile owner receives 85% of the portions times the multiplier. Whole Cash and sold portions are counted separately. Each remainder carries into the next melt for that player until disconnect. |
+| [Manholes](../src/house/server/SnowGame/PileServer.luau) | The active pusher receives 85% of the portions times the multiplier. Whole Cash and sold portions have separate remainders that carry to the next melt until disconnect. |
 | [Final sale](../src/house/server/SnowGame/MatchServer.server.luau) | At match finish, loaded players sell remaining cargo at the melter rate. This sets `MatchEndSold` and increases career sales separately from `SnowSold`. |
 | [Finds](../src/house/server/SnowGame/FindServer.luau) | Gold pays 75 Cash with normal rounding and multipliers. A paid duplicate gives a flat 10 Cash. Ice adds three portions to cargo, even over capacity. |
 | [Onboarding](../src/house/server/SnowGame/OnboardingServer.server.luau) | Seven steps pay 2, 1, 2, 8, 6, 10 and 25 Cash respectively. Only the completed step count persists across matches. |
+
+Each pile has at most one pusher. Two actively pushed piles stay separate. Releasing a pile clears its payee but preserves the snow's origins for the next player who takes or merges it.
 
 `MatchCashEarned` totals sales and find payouts. Task rewards and purchased Cash packs increase the spendable balance and their own counters. Spending leaves the earnings total intact.
 
@@ -53,7 +59,11 @@ Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A full
 
 Yard, Veranda and Shed pay **9 together when all three finish**, even if the Driveway gate opened early. The remaining three stages each pay 3. A player eligible for every stage and the finish earns 33 base Crystals before finds. A small-zone exception alone does not waive the match-wide requirement.
 
-[Finds](../src/house/replicated/SnowGame/Finds.luau) sets rarity rewards and spawn parameters. Each buried lost object reserves one pickup per eligible user and one duplicate payment across the team. Another player missing that item may still claim it. The hidden Gnome tracks pickups separately per connected player.
+[Finds](../src/house/replicated/SnowGame/Finds.luau) draws up to two distinct lost objects by rarity, without replacement, in different zones. Placement skips blocked edges, furniture and occupied spots. Gold has a separate 60% spawn roll in Driveway or SideYard.
+
+- A player qualifies by uncovering the object directly or contributing at least one portion in its zone, even after the reveal. Each eligible user gets one claim per object across same-server rejoins.
+- A manual pickup of an owned item pays 10 Cash **once per object across the team**. Other eligible players can still add a missing entry.
+- Before the final stage payout, House awards remaining revealed entries to eligible players present with loaded profiles. Only missing entries qualify. Duplicate Cash and the hidden Gnome require manual pickup. Gnome claims are separate per connected player.
 
 [PlayerData.addCrystals](../src/house/server/SnowGame/PlayerData.luau) applies Crystal Sense to each positive whole base award, adds `CrystalCarry`, floors with a small rounding tolerance and retains the remainder for this match. The whole amount immediately increases `Crystals`, `MatchCrystals` and the pending save increment. Daily rewards use a separate Lobby transaction.
 
@@ -86,18 +96,23 @@ The [daily calendar](../src/shared/replicated/Daily.luau) starts on the **first 
 
 ## Robux purchases
 
-The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An ID of zero is disabled. [Shop.Gui](../src/shared/replicated/Shop/Gui.luau) fetches current prices through `GetProductInfoAsync`. Closing the prompt starts a delivery check against replicated effects. After 15 seconds the UI can show a delayed purchase and allow other purchases. Only server receipt handlers acknowledge developer products.
+The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An ID of zero disables a product. `Hidden` removes the offer while keeping the ID valid for receipts. [Shop.Gui](../src/shared/replicated/Shop/Gui.luau) loads prices through `GetProductInfoAsync`.
 
 | Item | Scope | Effect |
 | --- | --- | --- |
 | X2 Cash, Big Backpack, AutoSell, VIP | Pass ownership checked in both places | The servers set `Pass_<Key>` on ownership confirmation or successful pass purchase. Big Backpack doubles capacity. VIP adds a chat tag and the Cash multiplier. |
-| CashS, CashM, CashL | Match only | 300, 1,100 or 3,600 Cash at face value. |
+| CashS, CashM | Match only | 300 or 1,100 Cash at face value. |
+| CashL | Hidden in both shops | Existing receipts for product `3723261166` still grant 3,600 Cash in a match. |
 | Boost | Both places | Adds 15 minutes to the later of the current Unix time and saved `BoostUntil`. |
 | Blizzard | Match only | Adds 10 minutes to the later of server time and `workspace.BlizzardUntil`. It affects the group in that server. |
 
-- [Lobby ShopServer](../src/lobby/server/ShopServer.server.luau) defers all match-only products. It checks the saved receipt list before the session lock. A previously recorded Boost can be acknowledged immediately. A new Boost requires an available save and records the expiry and receipt atomically.
-- [House ShopServer](../src/house/server/SnowGame/ShopServer.server.luau) requires a loaded player and leaderstats. It defers match-only products after the match ends. `grantReceipt` serializes with saves, applies a new effect in memory, remembers the receipt and waits for a successful save before acknowledging it.
-- Both places retain the **last 50** purchase IDs. Unknown products, absent players and unconfirmed grants return `NotProcessedYet`. The receipt history bounds duplicate protection. A server loss can erase match-only Cash or Blizzard even when the receipt was saved.
+[ShopDelivery](../src/shared/server/ShopDelivery.luau) retries failed pass ownership checks up to three attempts. For developer products, only the server acknowledges receipts. A successful prompt starts a check against the player's `Delivered_<Key>` counter captured before purchase. The server advances it after confirming a new receipt in storage. Another Cash pack or a teammate's Blizzard cannot confirm the purchase. If delivery takes longer than 15 seconds, the shop keeps this item pending and unlocks other items. Late confirmations wait in order for the shop to be visible and the status line available.
+
+- [Lobby ShopServer](../src/lobby/server/ShopServer.server.luau) defers match-only products. A recorded Boost can be acknowledged even under a fresh House lock. A new Boost writes its expiry and receipt together, clearing an expired lock. Lobby tries up to three times when a profile is busy or a write fails. A late profile read cannot shorten the confirmed boost.
+- [House ShopServer](../src/house/server/SnowGame/ShopServer.server.luau) waits up to 30 seconds for leaderstats on join. `grantReceipt` resolves the previous write first, checks the match state before applying a new effect and saves the receipt immediately. A checkpoint or final save can confirm the pending snapshot after a lost reply. Replays of recorded IDs skip the effect.
+- Unknown products, absent players and unconfirmed grants return `NotProcessedYet`. A later purchase or rejoin can trigger another delivery attempt. Match-only Cash and Blizzard still end with the server, even if the receipt was saved.
+
+The [receipt check](../scripts/studio-receipt-check.luau) covers both catalogues, product counters, the 50-ID boundary, replay protection, lock expiry and Boost retries using fixtures. It makes no purchases or profile requests.
 
 ## Saves and locks
 
@@ -106,21 +121,23 @@ The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An I
 | Stored field | Writer and rule |
 | --- | --- |
 | `SchemaVersion` | [SaveSchema](../src/shared/server/SaveSchema.luau) runs inside profile updates. |
-| `Session`, `MatchSaveId` | House owns the session and marks its most recently committed snapshot. |
+| `Session`, `MatchSaveId` | House holds the lock and marks its latest committed snapshot. Lobby clears expired locks when granting a new Boost. |
 | `OnboardingStep`, `Collection`, `Career` | House snapshots completed steps, valid item IDs and career counters. |
 | `Crystals` | House adds its pending increment. Lobby applies daily credits and stat debits. |
 | `Daily`, `Stats` | Lobby owns these fields. House leaves them intact. |
-| `Purchases`, `BoostUntil` | House saves these with its snapshot. Lobby can grant Boost directly. |
+| `Purchases`, `PurchaseArchive`, `BoostUntil` | House saves these with its snapshot. Lobby can grant Boost directly. |
 
-Schema **6** accepts unversioned profiles starting at step 0. Step 1 preserves legacy data, step 2 normalizes Crystals and daily state, step 3 initializes stats, step 4 permits the optional write ID, step 5 initializes career and step 6 adds `Assisted` and `DayAlt`. Older Cash, equipment and upgrade fields can remain in the table. Fresh matches ignore them. A newer version blocks writes and House rejects the load with `SaveTooNew`. A failed migration produces `LoadFailed`.
+Schema **7** accepts unversioned profiles starting at step 0. Step 1 preserves legacy data, step 2 normalizes Crystals and daily state, step 3 initializes stats, step 4 permits the optional write ID, step 5 initializes career and step 6 adds `Assisted` and `DayAlt`. Fresh matches ignore legacy Cash and equipment fields. A newer version blocks writes and House rejects the load with `SaveTooNew`. A failed migration produces `LoadFailed`.
+
+Step 7 initializes `PurchaseArchive` alongside the existing `Purchases` list. New receipts keep the latest 50 IDs in the list and move older IDs to the archive in the same write. Both places check both collections. IDs discarded before migration cannot be recovered. A new grant that would push the combined encoded history over 2 MiB is deferred to preserve the history and leave room for the rest of the profile.
 
 ### House write sequence
 
 1. [PlayerData](../src/house/server/SnowGame/PlayerData.luau) serializes loads per user. An earlier local session must leave and finish its final write before a new local session can load. Each load creates a unique lock ID, even on the same server.
-2. A session younger than 120 seconds blocks new Lobby writes and the first five House load attempts. House waits three seconds between attempts. **Attempt six can take over a fresh remote lock.** A writer that lost ownership cannot commit new changes under that lock.
+2. A foreign session younger than 120 seconds blocks new Lobby writes and **all six** House load attempts. House waits three seconds between attempts. A still-active lock yields `Kick.SessionBusy`. The same lock ID can retry immediately. At 120 seconds another session can take over and the previous owner can no longer commit new changes.
 3. [LeaderstatsServer](../src/house/server/SnowGame/LeaderstatsServer.server.luau) requests autosaves every 60 seconds. Checkpoints follow new collections, gold Crystal rewards, eligible stage or finish payouts and completed career jobs. Saves and receipts share a per-player queue.
 4. A fixed snapshot includes the pending Crystal increment and a new operation ID. `UpdateAsync` adds the increment to the stored balance. If the reply is lost, the same ID confirms the earlier write before checking lock ownership. Later earnings wait for the next snapshot. Only the latest operation ID is retained.
-5. Ordinary writes allow three attempts on errors, final writes six. A rejected lock or incompatible schema stops the write. Closing blocks new persistent grants. Concurrent final requests share the attempt. A confirmed final write releases the lock in the same update.
+5. Ordinary writes allow three attempts on errors. Final saves allow six, including when resolving a pending snapshot. A rejected lock or incompatible schema stops the write. Closing blocks new persistent grants. Concurrent final requests share the attempt. A confirmed final write releases the lock in the same update. If a departed player's final save fails, House retries after ten seconds while the profile remains loaded.
 
 Studio API access errors containing `403` can produce a zero-balance preview. In House that fallback creates no loaded save session. Do not infer persistence from a visible HUD.
 
@@ -130,14 +147,10 @@ Studio API access errors containing `403` can produce a zero-balance preview. In
 
 [MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) requires a confirmed final write before transferring a player. `MatchSaveStatus` moves from `Saving` to `Saved` or `Failed`. Players with confirmed saves can leave together. A failed player stays in House and can send `retry` for the same destination, including the same reserved replay server. Pending saves and destinations live in memory. Shutdown retries loaded sessions, including disconnected ones, with a 25-second wait budget.
 
-Transfers from House allow three attempts two seconds apart. A retryable initialization failure allows up to three further retries per player, after 15 seconds for `Flooded` or two seconds for `Failure`. A failed replay falls back to Lobby. A failed Lobby transfer can end in `Kick.TeleportFailed` after saving. See [Lobby departure](systems.md#lobby-and-departure) for the initial trip.
+Transfers from House allow three attempts two seconds apart. A retryable initialization failure allows up to three further retries per player, after 15 seconds for `Flooded` or two seconds for `Failure`. A unique `tripId` keeps a late failure from cancelling a newer attempt. A failed replay falls back to Lobby with a fresh retry budget. A failed Lobby transfer can end in `Kick.TeleportFailed` after saving. TestSave simulates a failed departure in House without teleporting or kicking the player. See [Lobby departure](systems.md#lobby-and-departure) for the initial trip.
 
 At match finish House separately submits a positive personal best for whole portions cut (`SnowCut`) to `TopMatch_v1` or `TopMatch_Studio`, keyed by the user ID string. TestSave skips submission. [LobbyRecordsServer](../src/lobby/server/LobbyRecordsServer.server.luau) reads the highest eight every 60 seconds and publishes rows with resolved names in `Lobby.TopPlayers`.
 
 ## Analytics
 
-[Analytics](../src/shared/server/Analytics.luau) prints to Output in Studio and calls AnalyticsService in published servers. The onboarding funnel records each step once per player instance. [LobbyServer](../src/lobby/server/LobbyServer.server.luau) reports steps 1–3. [AnalyticsHooks](../src/house/server/SnowGame/AnalyticsHooks.server.luau) reports steps 4–9 and classifies Cash deltas using equipment and income counters.
-
-- Cash sources include `CashPack`, `Manhole`, `TaskReward`, `Find`, `MatchEndSale` and the default `SnowMelter`. Sinks identify the tool, tool upgrade or backpack. Update the classifier when adding a source or purchase.
-- Crystal events use the match award reason, `DailyBase`, `DailyMilestone` or `Stat:<Id>`. Match credits log at award time, before save confirmation.
-- Custom events include `QuickPlay`, `MatchDuration`, `DailyClaim`, `BuyPass_<Key>` and `BuyProduct_<Key>`. A Lobby receipt replay can log an already granted Boost again. Use the receipt history for delivery checks.
+[AnalyticsHooks](../src/house/server/SnowGame/AnalyticsHooks.server.luau) classifies Cash changes from income and equipment counters. Match Crystal events log at award time. `BuyProduct_<Key>` follows a newly confirmed delivery to a connected player. Check the stored receipt history to verify a grant. See [analytics](analytics.md) for event definitions, onboarding, crew replays and Studio checks.

@@ -8,6 +8,8 @@ assert(
 local server = game:GetService("ServerScriptService"):WaitForChild("SnowGame")
 local work = require(server:WaitForChild("ZoneWork"))
 local finds = require(server:WaitForChild("FindServer"))
+local rules = require(game:GetService("ReplicatedStorage"):WaitForChild("SnowGame"):WaitForChild("Finds"))
+local piles = require(server:WaitForChild("PileServer"))
 local firstContributions = 0
 
 local function zone(stage: number, portions: number)
@@ -57,7 +59,72 @@ for id = 1, 4 do
 end
 assert(not finds.reserveLost(part, 5, false), "unearned find")
 assert(finds.reserveLost(part, 1, false) and not finds.reserveLost(part, 1, true), "personal claim")
+assert(not finds.reserveLost(part, 2, true, true) and not part:GetAttribute("DuplicatePaid"), "auto-paid duplicate")
 assert(finds.reserveLost(part, 2, true) and not finds.reserveLost(part, 3, true), "duplicate Cash")
-assert(finds.reserveLost(part, 4, false) and not finds.reserveLost(part, 2, false), "new slot after duplicate")
+assert(finds.reserveLost(part, 4, false, true) and not finds.reserveLost(part, 2, false), "new slot after duplicate")
+assert(not finds.reserveLost(part, 4, false, true), "double final claim")
 part:Destroy()
-return "Co-op checks passed"
+
+for roll = 0, 200 do
+	local chosen: { [string]: boolean } = {}
+	for _ = 1, rules.LostPerMatch do
+		local item = rules.pickLost(roll / 201, chosen)
+		assert(item and not item.Hidden and not chosen[item.Id], "repeated or hidden find")
+		chosen[item.Id] = true
+	end
+end
+
+-- The two test loads and actors are isolated beyond the map. Clean up even if an assertion fails.
+local origin, look = Vector3.new(4096, 0, 4096), Vector3.xAxis
+local function nearby(x: number, z: number): boolean
+	return math.abs(x - origin.X) < 30 and math.abs(z - origin.Z) < 30
+end
+assert(not piles.firstIn(nearby), "fixture space in use")
+local left = contributor(-71001)
+local stats: { [string]: number } = {}
+local right = (
+	{
+		UserId = -71002,
+		GetAttribute = function(_, key: string)
+			return stats[key]
+		end,
+		SetAttribute = function(_, key: string, value: number)
+			stats[key] = value
+		end,
+	} :: any
+) :: Player
+local folder = workspace:WaitForChild("SnowYard"):WaitForChild("Piles")
+local function pushed(actor: Player): number?
+	for _, load in folder:GetChildren() do
+		if load:GetAttribute("PusherId") == actor.UserId then
+			return load:GetAttribute("Portions") :: number
+		end
+	end
+	return nil
+end
+local ok, err = pcall(function()
+	local source, extra = {}, {}
+	local test = zone(1, 20)
+	work.addSource(source, test, left.UserId, 3)
+	work.addSource(extra, test, right.UserId, 4)
+	piles.push(left, origin, look, 3, source)
+	assert(not piles.push(right, origin, look, 0), "stole occupied pile")
+	piles.push(right, origin, look, 4, extra)
+	piles.push(left, origin, look, 0)
+	assert(pushed(left) == 3 and pushed(right) == 4, "merged two moving piles")
+	piles.release(left)
+	piles.push(right, origin, look, 0)
+	assert(not pushed(left) and pushed(right) == 7, "released pile did not merge")
+	piles.release(right)
+	piles.push(left, origin, look, 0)
+	assert(pushed(left) == 7 and not pushed(right), "handoff")
+	piles.release(left)
+	assert(piles.take(right, origin, look, 10, 0.5, 7) == 7, "missing portions")
+	assert(stats.MatchAssisted == 3 and test.work[right.UserId] == 3, "assist on merged cargo")
+end)
+piles.release(left)
+piles.release(right)
+piles.take(right, origin, look, 10, 0.5, 100)
+assert(not piles.firstIn(nearby), "test piles left behind")
+assert(ok, tostring(err))
+return "Co-op checks passed: stages, distinct finds, final claim, contention, merge, handoff, assist"

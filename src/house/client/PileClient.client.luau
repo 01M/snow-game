@@ -257,16 +257,12 @@ local function myPileAndFront(): (BasePart?, Vector3?, Vector3?)
 		look = aim.Unit
 	end
 	local rootPos = flat(root.Position)
-	local best, bestDist = nil, math.huge
 	for server in visuals do
-		local r = serverRadius(server)
-		local front = rootPos + look * (r + config.PilePushGap)
-		local d = (flat(server.Position) - front).Magnitude
-		if d < r + config.PileGrabDistance + DRIFT_MAX and d < bestDist then
-			best, bestDist = server, d
+		if server:GetAttribute("PusherId") == localPlayer.UserId then
+			return server, rootPos, look
 		end
 	end
-	return best, rootPos, look
+	return nil, nil, nil
 end
 
 RunService.Heartbeat:Connect(function(dt: number)

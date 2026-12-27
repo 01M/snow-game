@@ -406,34 +406,18 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
--- Та же куча, что толкает сервер (PileServer.push): ближайшая к месту перед игроком
-local function findMyPile(root: BasePart): BasePart?
+-- При встрече двух Движков ближайшей может оказаться чужая куча.
+local function findMyPile(): BasePart?
 	local folder = yard:FindFirstChild("Piles")
 	if not folder then
 		return nil
 	end
-	local look = flat(root.CFrame.LookVector)
-	if look.Magnitude < 0.05 then
-		return nil
-	end
-	look = look.Unit
-	-- Как в PileClient, не цепляем чужую кучу за спиной при развороте камеры.
-	local aim = flat(workspace.CurrentCamera.CFrame.LookVector)
-	if aim.Magnitude > 0.05 and aim:Dot(look) >= 0 then
-		look = aim.Unit
-	end
-	local best, bestDist = nil, math.huge
 	for _, part in folder:GetChildren() do
-		if part:IsA("BasePart") then
-			local radius = part.Size.X / 2
-			local front = flat(root.Position) + look * (radius + config.PilePushGap)
-			local d = (flat(part.Position) - front).Magnitude
-			if d < radius + config.PileGrabDistance and d < bestDist then
-				best, bestDist = part, d
-			end
+		if part:IsA("BasePart") and part:GetAttribute("PusherId") == localPlayer.UserId then
+			return part
 		end
 	end
-	return best
+	return nil
 end
 
 local function portionsOf(part: BasePart): number
@@ -443,7 +427,7 @@ end
 
 local function updateMyPile(holdingBlower: boolean, dt: number)
 	local root = rootOf(localPlayer)
-	local pile = if holdingBlower and root then findMyPile(root) else nil
+	local pile = if holdingBlower and root then findMyPile() else nil
 	if pile ~= myPile then
 		myPile = pile
 		myPilePortions = if pile then portionsOf(pile) else 0

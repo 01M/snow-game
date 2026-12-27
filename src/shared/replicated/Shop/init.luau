@@ -17,11 +17,11 @@ Shop.Passes = {
 }
 
 -- Cash — сколько Cash даёт пачка; BoostMinutes — личный ×2 Cash; BlizzardMinutes — ×2 Cash всем в матче.
--- MatchOnly — продаётся и выдаётся только в матче. Пачки Cash — MatchOnly: Cash живёт один матч (B1, 2026-11-09)
+-- MatchOnly — продаётся и выдаётся только в матче. Hidden снимает товар с витрины, сохраняя выдачу старых чеков.
 Shop.Products = {
 	{ Key = "CashS", Id = 3723261055, Icon = "CashS", Cash = 300, MatchOnly = true },
 	{ Key = "CashM", Id = 3723261117, Icon = "CashM", Cash = 1100, MatchOnly = true },
-	{ Key = "CashL", Id = 3723261166, Icon = "CashL", Cash = 3600, MatchOnly = true },
+	{ Key = "CashL", Id = 3723261166, Icon = "CashL", Cash = 3600, MatchOnly = true, Hidden = true },
 	{ Key = "Boost", Id = 3723261211, Icon = "Boost", BoostMinutes = 15, MatchOnly = false },
 	{ Key = "Blizzard", Id = 3723261365, Icon = "Blizzard", BlizzardMinutes = 10, MatchOnly = true },
 }
@@ -50,6 +50,19 @@ end
 
 function Shop.productById(id: number)
 	return productById[id]
+end
+
+function Shop.isOffered(product, isMatch: boolean): boolean
+	return product.Id ~= 0 and not product.Hidden and (isMatch or not product.MatchOnly)
+end
+
+-- Счётчик отдельного товара, без id чека. Меняет только сервер после подтверждённой записи.
+function Shop.deliveryAttribute(key: string): string
+	return "Delivered_" .. key
+end
+
+function Shop.deliveryCount(player: Player, key: string): number
+	return tonumber(player:GetAttribute(Shop.deliveryAttribute(key))) or 0
 end
 
 function Shop.hasPass(player: Player, key: string): boolean

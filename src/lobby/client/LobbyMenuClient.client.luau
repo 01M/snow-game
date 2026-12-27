@@ -101,7 +101,7 @@ local timer = Ui.new("Frame", {
 	Size = UDim2.fromOffset(228, 40),
 	Parent = main,
 })
-Ui.icon("Clock", {
+local timerIcon = Ui.icon("Clock", {
 	Size = UDim2.fromOffset(21, 21),
 	Position = UDim2.fromOffset(10, 9),
 	ImageColor3 = C.goldDark,
@@ -546,11 +546,11 @@ refresh = function()
 	partyHeading.Text = L("Lobby.Menu.PartyHeading")
 	settingsHeading.Text = L("Lobby.Menu.MatchSettings")
 	header.Title.Text = L("Lobby.Menu.Party", { count = #s.players, max = s.maxPlayers })
+	-- После подтверждения отсчёт остаётся только на кнопке. На корешке — номер грузовика.
+	Ui.setIcon(timerIcon, if s.phase == "setup" then "Clock" else "Map")
 	timerText.Text = if s.phase == "setup"
 		then L("Lobby.Menu.AutoStart", { n = s.timeLeft })
-		elseif s.phase == "starting" then L("Lobby.Menu.DepartsIn", { n = s.timeLeft })
-		else L("Lobby.Teleporting")
-	timerText.TextColor3 = if s.phase == "starting" then C.redDark else C.ink
+		else L("Lobby.Menu.Truck", { n = string.format("%02d", myPad) })
 	for i, slot in slots do
 		local id = s.players[i]
 		local available = i <= s.maxPlayers
@@ -617,10 +617,9 @@ refresh = function()
 	Ui.setIcon(friends:FindFirstChild("Icon"), if s.friendsOnly then "Lock" else "Invite")
 	setText(friends, L("Lobby.Menu.FriendsState", { state = L(if s.friendsOnly then "Common.On" else "Common.Off") }))
 	privacy.Text = L(
-		if s.phase == "starting"
+		if s.phase == "starting" or teleporting
 			then "Lobby.Menu.SettingsLocked"
-			elseif not edit and not teleporting then "Lobby.Menu.HostControls"
-			elseif teleporting then "Lobby.Teleporting"
+			elseif not edit then "Lobby.Menu.HostControls"
 			elseif s.friendsOnly then "Lobby.Menu.FriendsOnlyHint"
 			else "Lobby.Menu.AnyoneHint"
 	)

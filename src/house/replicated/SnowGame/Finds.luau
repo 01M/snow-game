@@ -9,7 +9,7 @@ local Finds = {
 	GoldChance = 0.6, -- шанс золотой снежинки в матче
 	GoldCash = 75, -- Cash за неё, с множителем магазина
 	GoldCrystals = 3,
-	LostPerMatch = 2, -- потерянных вещей в матче, в разных зонах
+	LostPerMatch = 2, -- разных потерянных вещей в матче, в разных зонах
 	DuplicateCash = 10, -- за вещь, которая уже есть в коллекции
 	SetCrystals = 50, -- Crystals за всю коллекцию, один раз (раньше было 1000 Cash)
 	-- Редкость: Weight — вес при выборе потерянной вещи (из суммы весов всех нескрытых вещей),
@@ -54,18 +54,18 @@ function Finds.crystalsFor(item: any): number
 	return if rarity then rarity.Crystals else 0
 end
 
--- Потерянная вещь по весам редкости; roll — число в [0, 1) (math.random() или Random:NextNumber())
-function Finds.pickLost(roll: number): any
+-- Выбор без возвращения: веса пересчитываются только по оставшимся вещам. roll в [0, 1).
+function Finds.pickLost(roll: number, excluded: { [string]: boolean }?): any
 	local total = 0
 	for _, item in Finds.Items do
-		if not item.Hidden then
+		if not item.Hidden and not (excluded and excluded[item.Id]) then
 			total += Finds.Rarity[item.Rarity].Weight
 		end
 	end
 	local at = roll * total
 	local last = nil
 	for _, item in Finds.Items do
-		if not item.Hidden then
+		if not item.Hidden and not (excluded and excluded[item.Id]) then
 			last = item
 			at -= Finds.Rarity[item.Rarity].Weight
 			if at < 0 then

@@ -5,7 +5,7 @@
 -- (MatchCache держит их при перезаходе на тот же сервер). Старые значения в сохранении остаются нетронутыми.
 -- Daily и Stats пишет только лобби (Stats здесь только читаются в атрибуты Stat_<Id>); Crystals — лобби, а матч, пока держит
 -- блокировку, добавляет к ним заработанное в матче.
--- Purchases — последние MAX_PURCHASES чеков покупок за Robux (чтобы повтор ProcessReceipt не выдал товар дважды),
+-- Purchases — последние MAX_PURCHASES чеков покупок за Robux, PurchaseArchive — более старые id.
 -- BoostUntil — конец личного буста ×2 Cash (атрибут игрока BoostUntil). Лобби пишет покупки в тот же ключ само (ShopServer).
 -- SchemaVersion — версия схемы (Shared.SaveSchema): загрузка доводит её до текущей, сохранение новее не трогаем.
 -- Session — блокировка: писать может только сервер, который загрузил игрока.
@@ -20,15 +20,15 @@ local Finds = require(game:GetService("ReplicatedStorage"):WaitForChild("SnowGam
 local Crystals = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Crystals"))
 local Career = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Career"))
 local Analytics = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("Analytics"))
+local ShopDelivery = require(ServerScriptService:WaitForChild("Shared"):WaitForChild("ShopDelivery"))
 
-local LOAD_ATTEMPTS = 6 -- последняя попытка забирает блокировку силой
+local LOAD_ATTEMPTS = 6
 local SAVE_ATTEMPTS = 3
 local FINAL_SAVE_ATTEMPTS = 6
 local RETRY_WAIT = 3
 
 local store = SaveStore.store
 local LOCK_TIMEOUT = SaveStore.LOCK_TIMEOUT
-local MAX_PURCHASES = SaveStore.MAX_PURCHASES
 local jobId = game.JobId ~= "" and game.JobId or ("studio-" .. HttpService:GenerateGUID(false))
 
 local PlayerData = {}
@@ -81,7 +81,7 @@ end
 
 -- Загружает данные и ставит блокировку.
 -- Возвращает { BoostUntil, OnboardingStep, Collection, Stats, Crystals } или nil и причину:
--- "SaveTooNew" — сохранение из более новой версии игры (не тронуто), иначе ошибка загрузки.
+-- "SaveTooNew" — более новая версия, "SessionBusy" — живой владелец, иначе ошибка загрузки.
 local function loadImpl(player)
 	local previous = loadedByUserId[player.UserId]
 	if previous and (previous.Parent or not PlayerData.save(previous, true)) then
@@ -100,7 +100,6 @@ local function loadImpl(player)
 		-- итог миграции; warn/kick только после UpdateAsync (функция может выполниться несколько раз)
 		local schemaStatus: SaveSchema.Status = "ok"
 		local schemaFrom, schemaErr = 0, nil
-		local force = attempt == LOAD_ATTEMPTS
 		local ok, result = pcall(function()
 			return store:UpdateAsync(key, function(old)
 				locked = false
@@ -109,17 +108,12 @@ local function loadImpl(player)
 				if schemaStatus ~= "ok" then
 					return nil
 				end
-				local s = old.Session
-				if
-					not force
-					and typeof(s) == "table"
-					and s.Job ~= lockId
-					and os.time() - (tonumber(s.Time) or 0) < LOCK_TIMEOUT
-				then
+				local now = os.time()
+				if SaveStore.locked(old.Session, lockId, now) then
 					locked = true
 					return nil
 				end
-				old.Session = { Job = lockId, Time = os.time() }
+				old.Session = { Job = lockId, Time = now }
 				return old
 			end)
 		end)
@@ -149,7 +143,8 @@ local function loadImpl(player)
 				print(string.format("[SaveSchema] %s: %d → %d", player.Name, schemaFrom, SaveSchema.CURRENT))
 			end
 			local data = {
-				Purchases = typeof(result.Purchases) == "table" and result.Purchases or {},
+				Purchases = result.Purchases or {},
+				PurchaseArchive = result.PurchaseArchive or {},
 				BoostUntil = toCount(result.BoostUntil),
 				OnboardingStep = toCount(result.OnboardingStep),
 				Collection = sanitizeCollection(result.Collection),
@@ -160,6 +155,7 @@ local function loadImpl(player)
 				Crystals = toCount(result.Crystals),
 				Pending = 0,
 				LockId = lockId,
+				LockTime = result.Session.Time,
 			}
 			loaded[player] = data
 			loadedByUserId[player.UserId] = player
@@ -200,7 +196,11 @@ local function loadImpl(player)
 		if not player.Parent then
 			return nil, "LoadFailed"
 		end
-		task.wait(RETRY_WAIT)
+		if attempt < LOAD_ATTEMPTS then
+			task.wait(RETRY_WAIT)
+		elseif ok and locked then
+			return nil, "SessionBusy"
+		end
 	end
 	return nil, "LoadFailed"
 end
@@ -247,12 +247,13 @@ local function withSaveLock(data, closing, callback)
 	return ok and result == true
 end
 
-local function commitWrite(player, data)
+local function commitWrite(player, data, closing)
 	local write = data.Write
 	local key = SaveStore.key(player)
-	local attempts = if write.Release then FINAL_SAVE_ATTEMPTS else SAVE_ATTEMPTS
+	local attempts = if closing or write.Release then FINAL_SAVE_ATTEMPTS else SAVE_ATTEMPTS
 	for attempt = 1, attempts do
 		local confirmedBalance
+		local lockTime = 0
 		local rejection
 		local mode = if SaveStore.TEST_SAVE then player:GetAttribute("DebugMatchSaveFailure") else nil
 		local ok, result = pcall(function()
@@ -261,6 +262,7 @@ local function commitWrite(player, data)
 			end
 			local saved = store:UpdateAsync(key, function(old)
 				confirmedBalance = nil
+				lockTime = 0
 				rejection = nil
 				if typeof(old) ~= "table" then
 					rejection = "нет сохранения"
@@ -269,6 +271,9 @@ local function commitWrite(player, data)
 				-- При ошибке ответ мог потеряться после записи. Маркер проверяем даже после снятия лока.
 				if old.MatchSaveId == write.Id then
 					confirmedBalance = toCount(old.Crystals)
+					if typeof(old.Session) == "table" and old.Session.Job == data.LockId then
+						lockTime = tonumber(old.Session.Time) or 0
+					end
 					return nil
 				end
 				if typeof(old.Session) ~= "table" or old.Session.Job ~= data.LockId then
@@ -281,13 +286,15 @@ local function commitWrite(player, data)
 					return nil
 				end
 				old.Purchases = write.Purchases
+				old.PurchaseArchive = write.PurchaseArchive
 				old.BoostUntil = write.BoostUntil
 				old.OnboardingStep = write.OnboardingStep
 				old.Collection = write.Collection
 				old.Career = write.Career
 				old.Crystals = toCount(old.Crystals) + write.Crystals
 				old.MatchSaveId = write.Id
-				old.Session = if write.Release then nil else { Job = data.LockId, Time = os.time() }
+				lockTime = os.time()
+				old.Session = if write.Release then nil else { Job = data.LockId, Time = lockTime }
 				return old
 			end)
 			if
@@ -306,6 +313,7 @@ local function commitWrite(player, data)
 			if balance ~= nil then
 				data.Pending -= write.Crystals
 				data.Crystals = balance + data.Pending
+				data.LockTime = lockTime
 				data.Write = nil
 				if player.Parent then
 					player:SetAttribute("Crystals", data.Crystals)
@@ -314,6 +322,10 @@ local function commitWrite(player, data)
 					released[player] = true
 					loaded[player] = nil
 					loadedByUserId[player.UserId] = nil
+				end
+				if write.ProductKey then
+					-- В том числе при повторе из автосейва или финальной записи после потери ответа.
+					ShopDelivery.confirm(player, write.ProductKey)
 				end
 				return true
 			end
@@ -336,11 +348,11 @@ local function commitWrite(player, data)
 	return false
 end
 
-local function saveLocked(player, data, release)
+local function saveLocked(player, data, release, productKey)
 	-- Сначала разрешаем неопределённость предыдущего снимка с тем же id. Свежие награды ждут следующей записи.
 	local previous = data.Write
 	if previous then
-		if not commitWrite(player, data) then
+		if not commitWrite(player, data, release) then
 			return false
 		end
 		if previous.Release then
@@ -350,7 +362,10 @@ local function saveLocked(player, data, release)
 	snapshot(player)
 	data.Write = {
 		Id = HttpService:GenerateGUID(false),
-		Purchases = table.clone(data.Purchases),
+		-- ShopDelivery.record заменяет историю целиком, поэтому снимок безопасно хранить до повтора.
+		Purchases = data.Purchases,
+		PurchaseArchive = data.PurchaseArchive,
+		ProductKey = productKey,
 		BoostUntil = data.BoostUntil,
 		OnboardingStep = data.OnboardingStep,
 		Collection = data.Collection,
@@ -359,7 +374,7 @@ local function saveLocked(player, data, release)
 		Crystals = data.Pending,
 		Release = release,
 	}
-	return commitWrite(player, data)
+	return commitWrite(player, data, release)
 end
 
 function PlayerData.save(player, release)
@@ -390,6 +405,17 @@ function PlayerData.save(player, release)
 	final.Result = result
 	data.Final = nil
 	return result
+end
+
+-- После обрыва связи нет кнопки повтора. Сохраняем тот же снимок ещё раз, если он остался у нас.
+function PlayerData.saveOnLeave(player)
+	if not PlayerData.save(player, true) and loaded[player] then
+		task.delay(10, function()
+			if loaded[player] and not player.Parent then
+				PlayerData.save(player, true)
+			end
+		end)
+	end
 end
 
 -- Повторяем также финальные записи уже отключившихся игроков, пока сервер закрывается.
@@ -453,22 +479,35 @@ function PlayerData.recordCareer(player: Player, kind: string, amount: number)
 	end
 end
 
--- Покупка за Robux (ProcessReceipt): apply() выдаёт товар в игре, id чека запоминается и сразу сохраняется.
--- Повтор того же чека товар второй раз не выдаёт. true — можно отвечать Roblox PurchaseGranted.
-function PlayerData.grantReceipt(player, purchaseId: string, apply: () -> ()): boolean
+-- Предыдущую запись подтверждаем до следующей выдачи. Повтор чека после сбоя не повторяет эффект.
+-- apply не должен уступать выполнение. true означает, что Roblox уже можно ответить PurchaseGranted.
+function PlayerData.grantReceipt(player, purchaseId: string, productKey: string, apply: () -> boolean): boolean
 	local data = loaded[player]
 	if not data then
 		return false
 	end
 	return withSaveLock(data, false, function()
-		if not table.find(data.Purchases, purchaseId) then
-			apply()
-			table.insert(data.Purchases, purchaseId)
-			while #data.Purchases > MAX_PURCHASES do
-				table.remove(data.Purchases, 1)
-			end
+		if data.Write and not commitWrite(player, data, false) then
+			return false
 		end
-		return saveLocked(player, data, false)
+		local history, reason = ShopDelivery.record(data, purchaseId)
+		if not history then
+			if reason == "duplicate" then
+				return true
+			end
+			warn("[PlayerData] история покупок недоступна", reason)
+			return false
+		end
+		-- После долгого сбоя другой сервер мог забрать истёкшую блокировку.
+		if os.time() - data.LockTime >= LOCK_TIMEOUT and not saveLocked(player, data, false) then
+			return false
+		end
+		if data.Closing or not player.Parent or not apply() then
+			return false
+		end
+		data.Purchases = history.Purchases
+		data.PurchaseArchive = history.PurchaseArchive
+		return saveLocked(player, data, false, productKey)
 	end)
 end
 

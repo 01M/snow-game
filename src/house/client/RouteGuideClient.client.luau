@@ -165,14 +165,15 @@ local function show(): boolean
 			continue
 		end
 		local pos = root.Position
-		if math.abs(pos.X - route.center) > 22 or pos.Z < -55 or pos.Z > 44 then
+		if math.abs(pos.X - route.center - Routes.offset(route, pos.Z)) > 22 or pos.Z < -55 or pos.Z > 44 then
 			continue
 		end
 		local mask = tonumber(zone:GetAttribute("RouteMask")) or 0
 		local progress = tonumber(zone:GetAttribute("RoutePercent")) or 0
 		local pile = zone:GetAttribute("RoutePile") == true
+		local previewZ = route.startZ + route.step * 14
 		local target = if progress == 0 and not pile
-			then Vector3.new(route.center, 1, route.startZ + route.step * 14)
+			then Vector3.new(route.center + Routes.offset(route, previewZ), 1, previewZ)
 			else gap
 		if (target - pos).Magnitude < 8 then
 			continue

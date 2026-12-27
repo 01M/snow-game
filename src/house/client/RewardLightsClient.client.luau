@@ -9,6 +9,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local zoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
+local Routes = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Routes"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local Motion = Ui.Motion
 local yard = workspace:WaitForChild("SnowYard")
@@ -22,7 +23,8 @@ local SPARKLES = 3
 local alreadyOn: { [Instance]: boolean } = {}
 local progress: { [string]: number } = {}
 
--- Перед домом фонари стоят парами. У гаража последние два встречают полностью свободный выезд.
+-- Перед домом каждый фонарь относится к участку дорожки на его высоте по Z.
+-- У гаража последние два встречают полностью свободный выезд.
 local function earned(part: Instance): boolean
 	if not part:IsA("BasePart") then
 		return false
@@ -31,7 +33,7 @@ local function earned(part: Instance): boolean
 	local n = if type(zone) == "string" then progress[zone] or 0 else 0
 	local z = math.round(part.Position.Z)
 	if zone == "Yard" then
-		local bit = if z == 20 then 1 elseif z == -2 then 2 elseif z == -24 then 4 else 0
+		local bit = 2 ^ (Routes.section(Routes.byZone.Yard, z) - 1)
 		return bit32.band(n, bit) ~= 0
 	elseif zone == "Driveway" then
 		local bit = if z == -6 then 1 elseif z == 12 then 2 else 0

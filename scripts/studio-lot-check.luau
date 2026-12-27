@@ -8,11 +8,24 @@ assert(not run:IsRunning() or (run:IsServer() and workspace:GetAttribute("TestSa
 local shared = game:GetService("ReplicatedStorage"):WaitForChild("SnowGame")
 local server = game:GetService("ServerScriptService"):WaitForChild("SnowGame")
 local config = require(shared:WaitForChild("Config")) :: any
-local zones = require(shared:WaitForChild("ZoneConfig")) :: any
+-- Studio Edit may retain a previous require result after Rojo updates the two layout modules.
+-- Keep fresh copies together off-tree so ZoneConfig uses the same Routes as the checks.
+local layout: Instance = shared
+if not run:IsRunning() then
+	layout = Instance.new("Folder")
+	for _, module in { "Routes", "ZoneConfig" } do
+		shared:WaitForChild(module):Clone().Parent = layout
+	end
+end
+local zones = require(layout:WaitForChild("ZoneConfig")) :: any
 local late = require(shared:WaitForChild("LateDrop")) :: any
-local routes = require(shared:WaitForChild("Routes")) :: any
+local routes = require(layout:WaitForChild("Routes")) :: any
+if layout ~= shared then
+	layout:Destroy()
+end
 local finds = require(shared:WaitForChild("Finds")) :: any
-local SnowField = require(server:WaitForChild("SnowField")) :: any
+local snowModule = server:WaitForChild("SnowField")
+local SnowField = require(if run:IsRunning() then snowModule else snowModule:Clone()) :: any
 local yard = workspace:WaitForChild("SnowYard")
 local block = workspace:WaitForChild("Blockout")
 local spawnPoint = workspace:WaitForChild("SpawnLocation") :: BasePart
@@ -27,6 +40,48 @@ local report: { string } = {}
 local function problem(message: string)
 	table.insert(issues, message)
 end
+-- Rojo can be current while Studio still contains a previous layout.
+local estate = workspace:FindFirstChild("AlpineEstate")
+if not estate or estate:GetAttribute("LayoutVersion") ~= 9 then
+	problem("Install AlpineEstate 9 in House Map before publishing")
+else
+	for _, name in { "Pond", "Garden", "Paving" } do
+		local group = estate:FindFirstChild(name)
+		local count = 0
+		if group then
+			for _, surface in group:GetChildren() do
+				if surface:IsA("MeshPart") then
+					count += 1
+					if not surface.Anchored or surface.CanCollide or surface.CanTouch or surface.CanQuery then
+						problem("Unsafe decorative mesh " .. surface.Name)
+					end
+				end
+			end
+		end
+		local expected = if name == "Pond" then 2 elseif name == "Garden" then 4 else 3
+		if count ~= expected then
+			problem(("%s has %d/%d meshes"):format(name, count, expected))
+		end
+	end
+	local orders: { [number]: boolean } = {}
+	for _, lamp in game:GetService("CollectionService"):GetTagged("RewardLight") do
+		if lamp:GetAttribute("Zone") == "Backyard" then
+			local order = lamp:GetAttribute("Order")
+			if type(order) == "number" then
+				if orders[order] then
+					problem("Duplicate Backyard lamp " .. order)
+				end
+				orders[order] = true
+			end
+		end
+	end
+	for order = 1, 22 do
+		if not orders[order] then
+			problem("Missing Backyard lamp " .. order)
+		end
+	end
+end
+
 local HEIGHT, WIDTH, STEP = 5, 2, 0.75
 local directions = { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis }
 local ignore: { Instance } = {}
@@ -103,6 +158,17 @@ for _, zone in zones.Zones do
 			)
 		end
 		field:fill(37)
+		if fc.Name == "SideYard" or fc.Name == "Backyard" then
+			for x = -56, (if fc.Name == "Backyard" then -26 else -33) do
+				local z = if x <= -32 then -85 else -83
+				local ix = math.round((x - field.x0) / field.res)
+				local iz = math.round((z - field.z0) / field.res)
+				local h = field:freshHeight(ix, iz, 37)
+				if h > 0.21 then
+					problem(("%s gate snow %.2f @%d,%d"):format(name, h, x, z))
+				end
+			end
+		end
 		table.insert(fields[name], field)
 		-- Cuts include snow-free surfaces such as the ice and shop thresholds.
 		for _, area in fc.Areas do
@@ -334,9 +400,10 @@ for stage = 1, #zones.Stages do
 			local gaps: { [Vector3]: boolean } = {}
 			for row = 0, route.length - 1 do
 				local z = route.startZ + row * route.step
+				local offset = routes.offset(route, z)
 				for _, track in route.tracks do
 					for x = track - route.halfWidth, track + route.halfWidth do
-						local p = Vector3.new(math.round(x), 0, z)
+						local p = Vector3.new(math.round(x + offset), 0, z)
 						if not canCut(p, distance) then
 							gaps[p] = true
 						end

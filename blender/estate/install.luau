@@ -25,7 +25,12 @@ local function restore(archive)
             if item:FindFirstChild("Home") then
                 obj.Parent = item.Home.Value
             end
-            for key, value in item:GetAttributes() do
+            local attrs = item:GetAttributes()
+            if attrs.SurfaceMaterial then
+                obj.Material = Enum.Material[attrs.SurfaceMaterial]
+                attrs.SurfaceMaterial = nil
+            end
+            for key, value in attrs do
                 obj[key] = value
             end
         end
@@ -53,6 +58,8 @@ if old then
 end
 assert(#DATA > 1000 and not workspace:FindFirstChild(worldName), "Use generated installer on a clean site")
 assert(not holes:FindFirstChild("Manhole3") and not holes:FindFirstChild("Manhole4"))
+local source = storage:FindFirstChild("SCS Chalet Grounds")
+assert(source, "Place SCS Chalet Grounds (104979332057950) in ServerStorage first")
 local archive = Instance.new("Folder")
 archive.Name = archiveName
 archive.Parent = storage
@@ -104,9 +111,54 @@ local function walker(obj, pos)
     end
 end
 
+-- The untouched source package lives in ServerStorage. Only the anchored copies are playable.
+-- The importer rotates the mesh data by half a turn around Y, including its local axes.
+local surface = {
+-- SURFACE
+}
+
+local function groundArt(root)
+    local targets = { Lake = "Pond", Floe = "Pond", Erratics = "Garden", RockCaps = "Garden",
+        Rush = "Garden", Willow = "Garden" }
+    local groups = {}
+    local palette = { Floe = "Snow", RockCaps = "Snow", Erratics = "Slate", Rush = "Grass", Willow = "Wood" }
+    for name, row in surface do
+        local src = source:FindFirstChild(name, true)
+        assert(src and src:IsA("MeshPart") and src.MeshId == row[1], "Check imported mesh "..name)
+        local mesh = src:Clone()
+        assert(not mesh:FindFirstChildWhichIsA("PackageLink"))
+        mesh.Anchored, mesh.CanCollide, mesh.CanQuery, mesh.CanTouch = true, false, false, false
+        mesh.Size = row[3]
+        mesh.CFrame = CFrame.new(row[2]) * CFrame.Angles(0, math.pi, 0)
+        if targets[name] == "Garden" then
+            -- Ground the stone beds in the snow without hiding the side view of the split logs.
+            mesh.Size *= Vector3.new(1,.73,1)
+            mesh.CFrame += Vector3.new(0,(1-row[2].Y)*.27,0)
+        end
+        mesh.Color = Color3.fromHex(row[4])
+        mesh.CastShadow = targets[name] == "Garden"
+        if name == "Lake" then
+            local finish = mesh:FindFirstChildWhichIsA("SurfaceAppearance")
+            assert(finish and finish.ColorMap ~= "" and finish.RoughnessMap ~= "", "Check ice maps")
+        else
+            local kind = palette[name] or "Limestone"
+            mesh.Material = Enum.Material[kind]
+            if kind == "Snow" then
+                mesh.MaterialVariant = "SCS Fresh Powder"
+            end
+        end
+        local key = targets[name] or "Paving"
+        groups[key] = groups[key] or plant(root, key)
+        groups[key].ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+        mesh.Parent = groups[key]
+    end
+end
+
 local function install()
     local root = added(Instance.new("Folder"))
     root.Name = worldName
+    root:SetAttribute("LayoutVersion", 9)
+    groundArt(root)
     local variants = { Wood = "SCS Valley Pine", Snow = "SCS Fresh Powder", Metal = "SCS Service Enamel" }
     local shapes = { B = Enum.PartType.Block, C = Enum.PartType.Cylinder, S = Enum.PartType.Ball }
     local group, index = nil, 0
@@ -137,22 +189,23 @@ local function install()
                 part.Name = "Footprint"
                 part.Transparency = 1
                 part:SetAttribute("SnowBlock", true)
-            elseif mat == "ice" then
-                part.Reflectance = 0.075
             elseif mat == "bulb" then
                 index += 1
                 part.Name = "Filament"
                 part:SetAttribute("Zone", "Backyard")
-                part:SetAttribute("Order", 5 + index)
-                part:SetAttribute("OnColor", Color3.fromRGB(255, 207, 135))
+                part:SetAttribute("Order", 4 + index)
+                part:SetAttribute("OnColor", Color3.fromRGB(255, 218, 164))
                 part:AddTag("RewardLight")
             end
-            if (mat == "warm" and (group.Name ~= "Bathhouse" or part.Size.X > 4))
-                or (mat == "bulb" and index % 4 == 2) then
+            if mat == "warm" and group.Name == "Bathhouse" and part.Size.X > 2 then
+                part.Color = Color3.fromRGB(211,132,69)
+            end
+            if (mat == "warm" and (group.Name ~= "Bathhouse" or part.Size.X > 2))
+                or (mat == "bulb" and index % 3 == 2) then
                 local light = Instance.new("PointLight")
                 light.Enabled = mat == "warm"
                 light.Color = Color3.fromRGB(255, 183, 109)
-                light.Brightness, light.Range = .67, 12
+                light.Brightness, light.Range = if mat == "bulb" then .74 else .58, 12
                 light.Parent = part
             end
             if a[1] == "S" and part.Size.X > part.Size.Y * 1.5 then
@@ -166,10 +219,49 @@ local function install()
         end
     end
 
+    local flue = Vector3.new(-43.8, 18.6, -134.9)
+    for _, piece in root.Bathhouse:GetChildren() do
+        if (piece.Position - flue).Magnitude < .04 then
+            local smoke = holes.Manhole1.Lid.Steam:Clone()
+            smoke.Enabled = true
+            smoke.EmissionDirection = Enum.NormalId.Right
+            smoke.Rate = 3
+            smoke.Lifetime = NumberRange.new(2.2, 3.8)
+            smoke.Speed = NumberRange.new(1.7, 2.4)
+            smoke.Acceleration = Vector3.new(1.15,.42,0)
+            smoke.Size = NumberSequence.new(1.3,5.7)
+            smoke.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, .96), NumberSequenceKeypoint.new(.24,.76),
+                NumberSequenceKeypoint.new(1,1),
+            })
+            smoke.Parent = piece
+        end
+    end
+
     local wall = fences.Perimeter_DrivewayE
     assert(math.abs(wall.Position.X - 48) < .1 and wall.CanCollide, "Verify driveway boundary")
     change(wall, "CFrame", wall.CFrame + Vector3.new(5, 0, 0))
 
+    -- Preserve the front path for undo. Its solid brick strip would cut across the new bend.
+    change(block.Decor.FrontPath, "Transparency", 1)
+    -- The ice is surrounded by compacted frost, darker than the removable snow on top.
+    local function frost(part)
+        change(part, "Color", Color3.fromHex("B2BFCA"))
+        change(part, "MaterialVariant", "")
+        -- Attributes cannot store an EnumItem. Remember its name for undo instead.
+        local v = remember(part)
+        v:SetAttribute("SurfaceMaterial", part.Material.Name)
+        part.Material = Enum.Material.Snow
+        part.MaterialVariant = "SCS Fresh Powder"
+    end
+    frost(block.Zones.Zone4_Backyard)
+    for _, part in block.ZoneLawnFill:GetChildren() do
+        if part.Name:match("^Backyard_") then
+            frost(part)
+        end
+    end
+    walker(holes.Manhole2.Lid, Vector3.new(11,1.09,-12))
+    local lights = { {9.3,27}, {-9.3,27}, {-4.3,3}, {8.4,-5}, {4.65,-22}, {-8.66,-30} }
     -- Keep access lanes through the two main gates free.
     for _, obj in block.Props:GetChildren() do
         local hit = obj:FindFirstChild("Collision")
@@ -185,16 +277,11 @@ local function install()
             walker(hit, Vector3.new(-26, hit.Position.Y, 14))
         elseif hit and obj.Name == "Bush" and math.abs(hit.Position.X - 36.5) < .1 then
             walker(hit, Vector3.new(34.54, hit.Position.Y, 16))
-        elseif obj.Name == "Stone" and obj.Position.X < -40 and obj.Position.Z >= -82 then
-            local z = obj.Position.Z
-            local x = -46 + 2.6 * math.sin((z + 24) / 10.75)
-            if math.abs(z + 24) < 3 then
-                change(obj, "Transparency", 1)
-            else
-                change(obj, "CFrame", CFrame.new(x, .76, z) * CFrame.Angles(0, .23 * math.cos(z/11), 0))
-                change(obj, "Size", Vector3.new(3.88 + .62 * math.sin(z), .6, 3.55 + .3 * math.cos(z)))
-                change(obj, "Color", Color3.fromHex("817B70"))
-            end
+        elseif obj.Name == "Stone" and obj.Position.X < -40 and obj.Position.Z >= -92 then
+            change(obj, "Transparency", 1)
+        elseif obj.Name == "GardenLamp" and obj.Light:GetAttribute("Zone") == "Yard" then
+            local spot = lights[obj.Light:GetAttribute("Order")]
+            walker(obj.Light, Vector3.new(spot[1],obj.Light.Position.Y,spot[2]))
         end
     end
 
@@ -312,7 +399,8 @@ local function install()
         {-55,23,.46,.88}, {-57,18,.28,1}, {-38,-45,.34,4}, {-39,-42,.21,2},
         {-56,-70,.48,.35}, {-49,-137,.43,.78}, {-29,-137,.52,.7}, {-26,-138,.33,1.3},
         {37,-137,.68,.44}, {42,-136,.39,.2}, {55,-102,.56,2},
-        {-24.6,22,.31,.52}, {-21.5,23,.17,2}, {24,21,.36,1.3}, {27,21,.2,.77},
+        {-24.6,22,.31,.52}, {-21.5,23,.17,2}, {24,21,.33,1.3}, {27,21,.2,.77},
+        {23,-14,.27,.54}, {20,-13,.17,2.4}, {-54,-92,.27,2.3}, {-37,-90,.15,1.2},
     } do
         fir(unpack(spec))
     end
@@ -320,10 +408,23 @@ local function install()
     local originalContacts = workspace:GetAttribute("YardSnowContacts")
     local contacts = http:JSONDecode(originalContacts)
     archive:SetAttribute("OldContacts", originalContacts)
+    -- Replace the two soft contact marks that used to sit under each paired lamp.
+    for i = #contacts, 1, -1 do
+        local c = contacts[i]
+        if math.abs(c[1]) <= 6.61 and c[2] >= -24.41 and c[3] <= 2.25 then
+            table.remove(contacts, i)
+        end
+    end
+    for _, spot in lights do
+        table.insert(contacts, {spot[1],spot[2],2.25,.36})
+        table.insert(contacts, {spot[1]-1.1,spot[2]-.4,2.2,.16})
+    end
     for _, spot in {
         {-26,14,4,.28}, {-18.1,26.66,2,.35}, {34.54,16,3,.24}, {49,-44,4,.28},
         {-55,-14,4,.33}, {-55,-19,4,.33}, {-55,-24,4,.33}, {-55,-28,4,.33},
-        {-36,-127,4,.32}, {-42,-129,4,.33}, {-24,-127.3,2,.32}, {19,-128.8,2,.32},
+        {-36,-127,4,.32}, {-42,-129,4,.33}, {-21.7,-126.9,2,.32}, {17.95,-126.65,2,.32},
+        {-3.35,-128.8,2,.32}, {21.5,-106.75,2,.32},
+        {-8,27,2,.24}, {8,27,2,.24}, {-52,-88,2,.25}, {-39.5,-88,2,.25},
         {12.57,-118.2,1.9,.27}, {12.57,-111.8,1.9,.27}, {-8,-97,4,.25}, {8,-97,4,.25},
         {-55,-60,4,.3}, {-52,-120,4,.3}, {50,-128,4,.3}, {-22,-135,5,.3},
     } do

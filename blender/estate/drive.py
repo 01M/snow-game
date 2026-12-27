@@ -40,24 +40,23 @@ def build(box, rod, oval):
             box("iron", (x, 1.34, z), (0.36, 0.71, 0.36))
     for row in range(5):
         y = 1.65 + 0.625 * row
-        box("green", (49.55, y, -42.42), (4.35, 0.54, 0.18))
-        box("green", (51.85, y, -43.975), (0.18, 0.54, 2.91))
+        box("oak", (49.55, y, -42.42), (4.35, 0.54, 0.18))
+        box("oak", (51.85, y, -43.975), (0.18, 0.54, 2.91))
     box("board", (49.55, 4.65, -42.40), (5.02, 0.22, 0.48))
     box("board", (51.85, 4.65, -44.18), (0.48, 0.22, 3.08))
     oval("snow", (49.94, 4.78, -42.4), (4.36, 0.33, 0.59))
     oval("snow", (51.85, 4.76, -43.78), (0.5, 0.23, 2.64))
 
-    # Red snow stakes in permanent sockets. The two enamel sleeves stay
-    # above the shoulder even before the first pass with the snowblower.
-    for z in (-10.75, 17.25):
+    # Tall paired markers at the street end. Keep the bands above the snow.
+    for x in (36, 50.8):
         def shaft(material, lo, hi, diameter):
-            rod(material, (51.44, lo, z), (51.44, hi, z), diameter)
+            rod(material, (x, lo, 17.25), (x, hi, 17.25), diameter)
 
         shaft("zinc", 0.95, 1.91, 0.30)
-        shaft("red", 1.85, 6.65, 0.14)
-        shaft("ivory", 4.93, 5.24, 0.15)
-        shaft("ivory", 5.94, 6.25, 0.15)
-        shaft("iron", 6.64, 6.74, 0.19)
+        shaft("board", 1.85, 7.61, 0.22)
+        shaft("red", 5.07, 7.42, 0.24)
+        shaft("ivory", 5.54, 6.01, 0.26)
+        shaft("ivory", 6.48, 6.95, 0.26)
 
     # Six removable slotted grates. The upper faces sit within 0.055 stud
     # of grade so the starter snow hides the metal until the lane is cleared.

@@ -25,6 +25,9 @@ local QUANT = config.SnowHeightQuant
 local Y_LIFT = 0.02 -- чтобы пустое место не мерцало с землёй
 local SKIRT_BOTTOM = -0.25 -- низ «юбки» по краям поля, ниже уровня земли
 local UV_SCALE = 1 / 8
+local DRIVEWAY_TEXTURE = "rbxassetid://113290905895954" -- blender/estate/track.mjs
+local PATH_TEXTURE = "rbxassetid://124270257290999" -- blender/estate/surface.py
+local PATH_FIELDS = { Yard = true, SideYard = true, Backyard = true }
 local MIN_VISIBLE_HEIGHT = 0.12 -- тонкий остаток должен быть заметен над поверхностью
 local FROST_HEIGHT = 0.064 -- иней у печки ниже любого собираемого слоя
 local HIDDEN_Y = SKIRT_BOTTOM
@@ -150,8 +153,16 @@ for stageIndex, sc in zoneConfig.Stages do
 			fieldStates[field] = state
 		end
 	end
+	-- У этапа общий MeshPart. Отдельная карта протектора годится только для этапа с одним полем.
+	local texture = ""
+	if sc.Name == "Driveway" and #sc.Fields == 1 then
+		texture = DRIVEWAY_TEXTURE
+	elseif PATH_FIELDS[sc.Name] then
+		texture = PATH_TEXTURE
+	end
 	stages[stageIndex] = {
 		config = sc,
+		texture = texture,
 		states = states,
 		fields = {},
 		em = nil,
@@ -223,6 +234,8 @@ local function buildField(fieldIndex: number)
 	-- Он принадлежит мешу этапа, поэтому исчезнет вместе с ним, не изменяя карту сбора.
 	local frost = {}
 	local route = Routes.byZone[zc.Name]
+	local stage = stages[zc.Stage]
+	local driveway = zc.Name == "Driveway"
 	local tracks = {}
 	local frostEdge = 1 + res / math.max(LateDrop.WarmRadius.X, LateDrop.WarmRadius.Y)
 	for ix = 0, nx - 1 do
@@ -233,6 +246,13 @@ local function buildField(fieldIndex: number)
 			if route and depth > 0 then
 				local weight = Routes.imprint(route, wx, wz)
 				if weight > 0 then
+					if driveway then
+						-- Рельеф непрерывный. Мелкий рисунок шашек задаёт текстура, не шаг сетки.
+						weight = 0.78 + 0.18 * math.noise(wx * 0.21, wz * 0.17)
+					elseif stage.texture ~= "" then
+						-- Под рисунком камней оставляем неглубокий след вдоль маршрута.
+						weight *= 0.2
+					end
 					tracks[ix * nz + iz + 1] = weight
 				end
 			end
@@ -244,10 +264,10 @@ local function buildField(fieldIndex: number)
 		end
 	end
 
-	local stage = stages[zc.Stage]
 	local ground = stage.config.Fields[1]
 	local z = {
 		zc = zc,
+		driveway = driveway,
 		stage = stage,
 		-- Начало координат меша этапа — центр его первого поля на уровне земли
 		offset = Vector3.new(
@@ -309,6 +329,26 @@ local function fillMesh(z, mesh)
 	-- Вершины поверхности + автонормали + UV
 	local uvs = {}
 	local normals = {}
+	local textured = z.stage.texture ~= ""
+	local road = z.driveway and Routes.byZone.Driveway
+	local function surfaceUV(x: number, zz: number): Vector2
+		if not textured then
+			return Vector2.new((x + halfX) * UV_SCALE, (zz + halfZ) * UV_SCALE)
+		end
+		local wx, wz = z.zc.Center.X + x, z.zc.Center.Z + zz
+		if road then
+			-- Центры шин на 1/3 и 2/3 ширины. По длине оставлен запас в один stud с каждого края.
+			local width = (road.tracks[2] - road.tracks[1]) * 3
+			local u = 0.5 + (wx - road.center) / width
+			local v = ((wz - road.startZ) * road.step + 1) / (road.length + 2)
+			return Vector2.new(math.clamp(u, 0, 1), math.clamp(v, 0, 1))
+		end
+		if PATH_FIELDS[z.zc.Name] then
+			-- Единый вид сверху. Север участка соответствует верхнему краю PNG.
+			return Vector2.new((wx + 64) / 128, (wz + 144) / 192)
+		end
+		return Vector2.new(1 / 64, 1 / 64) -- веранда, ступени и сарай берут чистый угол карты
+	end
 	local function addVertex(i: number)
 		if verts[i] then
 			return
@@ -316,7 +356,7 @@ local function fillMesh(z, mesh)
 		local x, zz = z.localXZ(i)
 		verts[i] = em:AddVertex(z.offset + Vector3.new(x, 0, zz))
 		normals[i] = em:AddNormal()
-		uvs[i] = em:AddUV(Vector2.new((x + halfX) * UV_SCALE, (zz + halfZ) * UV_SCALE))
+		uvs[i] = em:AddUV(surfaceUV(x, zz))
 		colors[i] = em:AddColor(COLOR_FRESH, 1)
 	end
 
@@ -371,7 +411,7 @@ local function fillMesh(z, mesh)
 		local x, zz = z.localXZ(ring[k])
 		bottomV[k] = em:AddVertex(z.offset + Vector3.new(x, SKIRT_BOTTOM, zz))
 		bottomN[k] = em:AddNormal()
-		bottomUV[k] = em:AddUV(Vector2.new((x + halfX) * UV_SCALE, (zz + halfZ) * UV_SCALE + 0.1))
+		bottomUV[k] = if textured then uvs[ring[k]] else em:AddUV(surfaceUV(x, zz) + Vector2.new(0, 0.1))
 	end
 	for k = 1, #ring do
 		local k2 = k % #ring + 1
@@ -441,7 +481,7 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	if track and shown > 0 then
 		local pressure = track * math.clamp(h / 0.38, 0, 1)
 		y = math.max(minimum, y - pressure * 0.23)
-		color = color:Lerp(COLOR_TRAMPLED, pressure * 0.85)
+		color = color:Lerp(COLOR_TRAMPLED, pressure * (if z.driveway then 0.32 else 0.85))
 	end
 	if shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
@@ -687,6 +727,9 @@ local function showMesh(stage, stride: number)
 	part.CanQuery = false
 	part.Material = Enum.Material.Snow
 	part.Color = Color3.fromRGB(255, 255, 255) -- цвет задают вершины
+	if stage.texture ~= "" then
+		part.TextureID = stage.texture
+	end
 	-- Вершины рисуются относительно начала координат меша (а не центра габаритов):
 	-- y = 0 в меше — это поверхность земли (проверено в play mode 2026-10-14)
 	local ground = stage.config.Fields[1]

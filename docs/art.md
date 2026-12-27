@@ -47,15 +47,25 @@ blender -b --factory-startup --python-exit-code 1 -P blender/shovel.py -- "$out/
 
 ### AlpineEstate
 
-[build.py](../blender/estate/build.py) собирает участок House в Blender и подставляет палитру и геометрию в [шаблон установки](../blender/estate/install.luau). [drive.py](../blender/estate/drive.py) отвечает за вентиляционную решётку гаража, водосток, ограждение баков, вешки и дорожный слив. Для этого набора одна единица Blender соответствует одному stud. Команда использует папку `$out` из раздела «Модели».
+Участок House версии 9 собирается в Blender 5.3.1 и Node.js 22+. Используйте папку `$out` из раздела «Модели». Сначала запустите [surface.py](../blender/estate/surface.py). Следующий скрипт читает `surface.json` из того же каталога.
 
 ```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/estate/surface.py -- "$out/estate"
 blender -b --factory-startup --python-exit-code 1 -P blender/estate/build.py -- "$out/estate"
+node blender/estate/track.mjs "$out/estate"
 ```
 
-Сохраните вместе `Estate.blend` и сгенерированный `$out/estate/install.luau`. Для установки в House Map в режиме Edit выполните **сгенерированный файл**. Шаблон в репозитории не содержит геометрии. Установщик собирает детали Roblox, применяет имеющиеся варианты дерева, снега и эмали и копирует меши елей из карты. Загрузка новых ассетов не требуется.
+| Источник | Результат |
+| --- | --- |
+| `surface.py` | `Surface.blend`, `Grounds.glb` с девятью мешами, `surface.json` с центрами и размерами в studs. У каждого меша своя опора в центре. При экспорте используется 0,28 м на stud. Лёд использует `SkateCuts.png` для цвета и `SkateGloss.png` для шероховатости и металличности (каналы G и B). Рисунок камней для снега пишется отдельно в `Paths.png`. |
+| [build.py](../blender/estate/build.py) | `Estate.blend` с деталями участка в масштабе 1 единица на stud и `install.luau` из [шаблона](../blender/estate/install.luau). [carpentry.py](../blender/estate/carpentry.py) строит баню и дровяник, [gates.py](../blender/estate/gates.py) — открытые ворота, [drive.py](../blender/estate/drive.py) — отделку гаража, ограждение баков, вешки и слив. |
+| [track.mjs](../blender/estate/track.mjs) | `DrivewayTread.png`, отпечаток шин на снегу. Скрипту хватает встроенных модулей Node.js. |
 
-Повторный запуск при наличии установки возвращает `Already installed`. Для замены сначала сверьте [архив и порядок отката](studio-world.md#alpineestate). Изменения размещения согласуйте с `ZoneConfig` и масками снега. При правке боковой тропы сохраните общий изгиб камней в установщике и снега в `sideProfile`.
+**Установка в House Map.** В Edit проверьте наличие исходного пакета `ServerStorage.SCS Chalet Grounds` и совпадение `MeshId` с таблицей `mesh_ids` в `build.py`. При замене версии сначала проверьте [архив и порядок отката](studio-world.md#alpineestate). Выполните **сгенерированный** `$out/estate/install.luau` с `REMOVE = false`. Установщик клонирует меши, компенсирует разворот импорта на 180° вокруг Y у каждой опоры и уменьшает высоту группы `Garden` до 73% относительно Y = 1. Сохраняйте исходный пакет без правок.
+
+При изменении геометрии `Grounds.glb` сверьте новый импорт с JSON из той же сборки, обновите `mesh_ids` и заново выполните `build.py`. При замене рисунков снега обновите [ID текстур](studio-world.md#свет-и-материалы) в [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). Изгиб камней и отпечатков в `surface.py` должен совпадать с [Routes](../src/house/replicated/SnowGame/Routes.luau) и профилями `yardProfile` и `sideProfile` в [ZoneConfig](../src/house/replicated/SnowGame/ZoneConfig.luau). Сохраните просвет у третьего люка.
+
+В локальной рабочей папке проекта референсы Flow лежат в `review/estate-8/Flow/Flow`, результаты сборки версии 9 — в `review/estate-9/model`. Эти каталоги находятся за пределами репозитория.
 
 ### Техника и снег
 

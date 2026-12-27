@@ -37,23 +37,29 @@ Rojo управляет деревьями скриптов из [house.project.
 - Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel` и `BillboardGui`. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
 - Выезд автомобиля зависит от `Blockout.Props.Car.Collision` и передних секций `Blockout.FenceModel.Picket`. [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) отбирает секции по положению `Trim` возле Z = 31,5. Декоративной накладке нужно отдельное имя.
 - Атрибут `YardSnowContacts` на `Workspace` хранит JSON со списком областей `[X, Z, радиус, сила затемнения]`. [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) применяет их ко всем полям с `GroundTopY = 1`. После переноса столбов, лавок или плавилки проверь примыкание снега. Игровую маску задают `Cuts` и детали с атрибутом `SnowBlock`.
-- Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 15. В последнюю группу входят 11 ламп `AlpineEstate.Festoon.Filament` с `Order` от 6 до 16 и цветом `OnColor`.
+- Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 22. В Backyard к четырём фонарям добавлены три пролёта по шесть ламп `AlpineEstate.Festoon.Filament`. У них `Order` от 5 до 22 и `OnColor = RGB(255, 218, 164)`. Шесть ламп несут `PointLight`, изначально выключенные. Свет окна бани и фонаря дровяника включён независимо от наград.
 
 ### AlpineEstate
 
-Под `Workspace.AlpineEstate` собраны модели участка. Размеры ниже даны в плоскости XZ. [Генератор](art.md#alpineestate) также меняет отдельные объекты за пределами этой папки.
+В House Map в Edit установлена версия 9. Проверь атрибут `LayoutVersion` папки `Workspace.AlpineEstate`. Размеры ниже даны в плоскости XZ. [Генератор](art.md#alpineestate) также меняет отдельные объекты за пределами этой папки.
 
 | Место | Модели и привязки |
 | --- | --- |
-| Yard, Veranda | `Porch` — почтовый ящик, подпорные стенки и лыжи у входа. На дорожке X от −3 до 3 снега меньше. Перед лавкой и ступенями нужен свободный проход. |
-| Driveway | `MotorCourt` — детали гаража и водостока, ограждение баков, вешки и дорожный слив. Полоса X от 38 до 47 включает обе колеи. Восточная граница `Perimeter_DrivewayE` проходит при X = 53. |
-| SideYard | `Cordwood` — дровяник. Вырез в поле X от −60 до −53, Z от −29 до −12. Камни и полоса тонкого снега шириной 9 studs идут по одной извилистой линии через третий люк. |
-| Backyard | `Bathhouse` — баня с вырезом X от −47 до −31, Z от −140 до −129. `Pond` — каток 40 × 22 с центром в (−4, −115). `Goal` и `Festoon` — хоккейные ворота и гирлянда. Снег над льдом входит в объём уборки. |
+| Yard, Veranda | `ArrivalGate` — открытые створки на столбах (±8, 27). В `Porch` собраны почтовый ящик и лыжи. Старый `Blockout.Decor.FrontPath` скрыт. От входа до ступеней снег тоньше в пределах 3 studs от изгиба [Routes.offset](../src/house/replicated/SnowGame/Routes.luau). Шесть фонарей Yard расставлены вдоль пути. |
+| Driveway | `MotorCourt` — гараж, водосток, ограждение баков, слив и вешки (36, 17.25) и (50.8, 17.25). Полоса X от 38 до 47 включает обе колеи по X = 40,5 и 44,5. Восточная граница `Perimeter_DrivewayE` проходит при X = 53. |
+| SideYard | `Cordwood` — дровяник с открытым торцом и колодой у поленницы. Вырез в поле X от −60 до −53, Z от −29 до −12. Вдоль тропы шириной 9 studs уложены камни с просветом у третьего люка. |
+| Backyard | Открытая калитка `GardenGate` при Z = −88 стоит за игровыми воротами `Gate_Backyard`. У `ArrivalGate` и `GardenGate` коллизии выключены. `Bathhouse` — баня с вырезом X от −47 до −31, Z от −140 до −129. Дым из трубы использует копию `SnowYard.Manholes.Manhole1.Lid.Steam`. |
+| Лёд | `Pond.Lake` с неровным краем и снежным обрамлением `Floe`. Габариты льда около 42,42 × 23,77, верх при Y = 1,117. В `backyardProfile` участок более тонкого снега над прудом занимает 40 × 22 с центром (−4, −115). Снег входит в объём уборки. `Goal` и `Festoon` — хоккейные ворота и гирлянда. |
+| Дорожки и посадки | `Paving` — камни из трёх мешей `PathShale`, `PathSandstone` и `PathGranite`. `Footpaths` — плиты у коротких проходов и скамья за льдом. В `Garden` входят валуны `Erratics`, снег `RockCaps`, ветки `Willow` и стебли `Rush`. |
 | По периметру | `Needles` содержит копии мешей ели из `Blockout.Trees` без коллизий. |
+
+В моделях `Pond`, `Paving` и `Garden` с режимом стриминга `Atomic` находятся девять копий MeshPart из [исходного пакета](#пакеты-и-старые-копии). Все закреплены, с выключенными `CanCollide`, `CanQuery` и `CanTouch`. При замене проверь совмещение камней с [рисунком снега](#свет-и-материалы) и высоту посадок у дровяника.
 
 У бани и дровяника невидимые основания `Footprint` с `SnowBlock` удерживают игрока и кучи снаружи. Тег `SnowPileBarrier` для расчёта [движения куч](systems.md#piles-deposits-and-credit) назначает сервер при запуске. Для проверки проходов от спавна используй [проверку участка](../scripts/studio-lot-check.luau) в Edit или в начале TestSave. Она применяет сетку с шагом один stud без прыжков.
 
-Для отката сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. Сначала сверь правки, сделанные после установки. Запусти сгенерированный установщик в Edit с `REMOVE = true`. Простое удаление `AlpineEstate` оставит изменения оград, люков и старого декора. При возврате старой карты отдельно согласуй версию `ZoneConfig` в Rojo.
+Для отката сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. У изменённых плит имя прежнего материала записано в атрибуте `SurfaceMaterial` на ссылке `Original`.
+
+Повторная установка поверх существующей возвращает `Already installed` даже при смене версии. Сначала сверь правки, сделанные после установки. Запусти сгенерированный установщик в Edit с `REMOVE = true` и проверь результат `Restored` перед [новой установкой](art.md#alpineestate). Простое удаление `AlpineEstate` оставит изменения оград, люков, фонарей и покрытия. При возврате старой карты отдельно согласуй версии `ZoneConfig`, `Routes` и `SnowMeshClient` в Rojo.
 
 ### Сдача снега и покупки
 
@@ -61,7 +67,7 @@ Rojo управляет деревьями скриптов из [house.project.
 | --- | --- |
 | Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Для вывески нужны `IndustrialNameplate.Melter_Enamel` и резервный `MelterBillboard` под `SellZone`. |
 | Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). Шесть мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
-| Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (15, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Постоянные `ManholeBillboard` выключены. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
+| Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (11, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Постоянные `ManholeBillboard` выключены. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
 | Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque`, `ShopBillboard`, `UpgradePrompt` с дистанцией 12. |
 
 Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. [PassShowcaseClient](../src/house/client/PassShowcaseClient.client.luau) поддерживает прежнюю расстановку при откате.
@@ -117,7 +123,9 @@ Rojo управляет деревьями скриптов из [house.project.
 
 ## Свет и материалы
 
-В обеих картах у `Workspace` установлен атрибут `DayShift = true`. [WinterLight](../src/shared/replicated/WinterLight.luau) при этом пропускает старый пресет сумерек. Время и небо задаёт каждое место. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) выбирает дневную частоту снега. [WinterYard](../src/house/server/WinterYard.server.luau) при старте задаёт цвет газона в Yard, SideYard и Backyard как `RGB(116, 121, 106)`.
+В обеих картах у `Workspace` установлен атрибут `DayShift = true`. [WinterLight](../src/shared/replicated/WinterLight.luau) при этом пропускает старый пресет сумерек. Время и небо задаёт каждое место. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) выбирает дневную частоту снега.
+
+В House [WinterYard](../src/house/server/WinterYard.server.luau) при старте задаёт газону Yard и SideYard цвет `RGB(116, 121, 106)`. Для Backyard перекраска действует только при материале `Grass`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
 
 Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. Выключены `SunRays` и `DepthOfField`. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
 
@@ -157,6 +165,12 @@ Rojo управляет деревьями скриптов из [house.project.
 | `SCS Valley Pine` | Wood | 10 | `107045404166745` | `136478657629198` | `95936829565164` |
 | `SCS Fresh Powder` | Snow | 16 | `92394447951786` | `139382094214409` | `116135094239358` |
 
+| Покрытие House | Текстуры и привязка |
+| --- | --- |
+| `AlpineEstate.Pond.Lake` | У `SurfaceAppearance` льда ColorMap `81167735050988`, RoughnessMap `94028242309353`, MetalnessMap `89422944502202`. Царапины влияют на цвет и блеск. |
+| `Paths.png` · `124270257290999` | Вид сверху, 1024 × 1536 px. Общая проекция для Yard, SideYard и Backyard охватывает X от −64 до 64 и Z от −144 до 48. Север сверху. Для веранды, ступеней и сарая берётся чистый угол текстуры. |
+| `DrivewayTread.png` · `113290905895954` | Две колеи, 256 × 1024 px на 12 × 52 studs. Клиент применяет рисунок для Driveway с одним полем. На каждом конце оставлен 1 stud чистого снега. |
+
 В Lobby видимое покрытие — `Thaw.ApronSurface`. У него `MeshId = 84574649791785`, материал Asphalt, коллизии выключены. На `SurfaceAppearance` с режимом Overlay стоят ColorMap `107496197460844`, NormalMap `78624966526815`, RoughnessMap `130244207770525` и MetalnessMap `137943439036350`.
 
 </details>
@@ -172,6 +186,7 @@ Rojo управляет деревьями скриптов из [house.project.
 | `102254115640440` | Обе карты, `ServerStorage.FestivalKits.SCS Snow Day Helper` |
 | `125498268351522` / `79641625364170` | House, движок и снегоуборщик, на полках и в `ServerStorage.SnowTools` |
 | `140344362253654` | House, `ServerStorage.SCS Valley Tool Workshop` |
+| `104979332057950` | House, `ServerStorage.SCS Chalet Grounds`. Исходник `Grounds.glb` с девятью мешами хранится без правок. В [AlpineEstate](#alpineestate) стоят копии его деталей. Их общие габариты после установки равны 90,68 × 3,56 × 161,45 studs (XYZ), всего 22 548 треугольников. |
 | `80920324194926` | House, `ServerStorage.FestivalKits.SCS Alpine Tool Workshop` |
 | `110345426374737` | House, `ServerStorage._BeforeThaw.ChaletDetails` |
 | `125128501349716` / `120478316514040` | Lobby, `ServerStorage.SCS Valley Service Fleet` / `SCS Motor Pool Apron` |

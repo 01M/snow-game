@@ -17,7 +17,10 @@ end
 local zones = root:FindFirstChild("Zones")
 paint(yard, "YardPlatform", sage)
 paint(zones, "Zone3_SideYard", sage)
-paint(zones, "Zone4_Backyard", sage)
+local garden = zones and zones:FindFirstChild("Zone4_Backyard")
+if garden and garden:IsA("BasePart") and garden.Material == Enum.Material.Grass then
+	garden.Color = sage
+end
 paint(root, "LawnBase", rgb(96, 111, 94))
 paint(root:FindFirstChild("Decor"), "FrontPath", rgb(152, 99, 81))
 local drive = paint(zones, "Zone2_Driveway", rgb(59, 64, 73))

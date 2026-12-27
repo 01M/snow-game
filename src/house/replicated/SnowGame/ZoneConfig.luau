@@ -12,6 +12,8 @@
 -- Gate — имя ворот в Workspace.Blockout.Fences (и их снега <Gate>_Snow в Blockout.SnowCaps), которые исчезают, когда зона открывается.
 -- Число порций зоны = весь снег зоны / Config.SnowPortionVolume, BlowServer кладёт его в IntValue Total зоны.
 
+local Routes = require(script.Parent:WaitForChild("Routes"))
+
 local function inRect(r, x: number, z: number): boolean
 	return x >= r.X0 and x <= r.X1 and z >= r.Z0 and z <= r.Z1
 end
@@ -51,6 +53,7 @@ local function makeField(name: string, groundY: number, areas, options)
 		Areas = areas,
 		Cuts = options and options.Cuts or {},
 		Profile = options and options.Profile,
+		HeightLimit = options and options.HeightLimit,
 		KeepDrift = options and options.KeepDrift or {},
 		Drift = options and options.Drift or 1,
 		-- Прямоугольник, в который вписана форма: по нему строится сетка точек
@@ -67,7 +70,7 @@ local function yardProfile(x: number, z: number): number
 	if x <= -25 and z < -52 then
 		return 0.86
 	end
-	if side <= 3 and z >= -43 and z <= 31 then
+	if z >= -43 and z <= 31 and math.abs(x - Routes.offset(Routes.byZone.Yard, z)) <= 3 then
 		return 0.66
 	end
 	return if side >= 15 and side <= 24 and z >= -27 and z <= 26 then 1.1 else 1
@@ -82,6 +85,14 @@ local function drivewayProfile(x: number, z: number): number
 		return 0.79
 	end
 	return if x >= 33 and x <= 51 and z >= -39 and z <= 26 then 1.16 else 1
+end
+
+-- По обе стороны садовой калитки снег плавно сходит к порогу. Основной вход на Z=-85,
+-- короткий проход за домом на Z=-83. Ограничиваем высоту после добавления краевого сугроба.
+local function gardenThreshold(x: number, z: number): number
+	local gate = math.abs(z + 85) + math.max(0, x + 32)
+	local shortcut = math.abs(z + 83) + math.max(0, -32 - x, x + 25)
+	return 0.2 + math.min(gate, shortcut) * (0.18 + 0.05 * math.noise(x / 4, z / 5))
 end
 
 -- Тропа шириной 9 studs проходит через люк у дровяника. Ближе к дальней печи обочины ниже.
@@ -193,6 +204,7 @@ local ZoneConfig = {
 			Fields = {
 				makeField("SideYard", 1.0, { rect(-60, -32, -85, 31) }, {
 					Profile = sideProfile,
+					HeightLimit = gardenThreshold,
 					Cuts = { rect(-60, -53, -29, -12) }, -- дровяник
 					KeepDrift = { rect(-60, -51, -31, -10), rect(-37, -32, -69, -59) },
 				}),
@@ -212,6 +224,7 @@ local ZoneConfig = {
 					rect(-25, 52, -85, -82), -- до задней стены дома и гаража
 				}, {
 					Profile = backyardProfile,
+					HeightLimit = gardenThreshold,
 					Cuts = {
 						rect(-3, 3, -85, -82), -- заднее крыльцо
 						rect(-47, -31, -140, -129), -- баня

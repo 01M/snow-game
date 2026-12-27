@@ -203,7 +203,12 @@ function SnowField:freshHeight(ix: number, iz: number, seed: number): number
 		local wobble = 0.75 + 0.5 * (math.noise(wx / 6, wz / 6, seed + 3.1) + 0.5)
 		h += self.zc.Drift * t * t * cfg.SnowDriftHeight * wobble
 	end
-	return math.clamp(h * self.depth[i], 0.2, 255 * cfg.SnowHeightQuant)
+	local limit = self.zc.HeightLimit
+	local height = h * self.depth[i]
+	if limit then
+		height = math.min(height, limit(wx, wz))
+	end
+	return math.clamp(height, 0.2, 255 * cfg.SnowHeightQuant)
 end
 
 -- Свежий снег для всего поля. Возвращает массив целевых высот (для постепенной регенерации)

@@ -2195,9 +2195,21 @@ local function pileHint(zoneName, full, autoSell)
 	local character = player.Character
 	local tool = character and character:FindFirstChildOfClass("Tool")
 	local id = tool and tool:GetAttribute("SnowToolId") or "Hand"
-	-- Люки находятся только в первом дворе. Движок может толкать кучу и с полным рюкзаком.
-	if id == "Blower" and zoneName == "Yard" then
-		return L("Hud.Pile.Push")
+	-- Движок может сдавать кучи даже с полным рюкзаком, но только в своей открытой зоне.
+	if id == "Blower" then
+		local yard = workspace:FindFirstChild("SnowYard")
+		local folder = yard and yard:FindFirstChild(zoneName)
+		local state = folder and folder:FindFirstChild("State")
+		local holes = yard and yard:FindFirstChild("Manholes")
+		if holes and state and state:IsA("StringValue") and state.Value ~= "locked" then
+			for _, model in holes:GetChildren() do
+				local lid = model:IsA("Model") and model.PrimaryPart
+				local area = lid and zoneConfig.zoneAt(lid.Position.X, lid.Position.Z)
+				if area and area.Name == zoneName then
+					return L("Hud.Pile.Push")
+				end
+			end
+		end
 	end
 	if full then
 		return L(if autoSell then "Hud.AutoSelling" else "Hud.Pile.Sell")

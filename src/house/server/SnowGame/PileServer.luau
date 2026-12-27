@@ -8,6 +8,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
+local PilePath = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("PilePath"))
+local ZoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -19,6 +21,72 @@ pileFolder.Parent = yard
 local manholeFolder = yard:FindFirstChild("Manholes")
 
 local PileServer = {}
+local path = PilePath.watch()
+
+function PileServer.configure(obstacles: { BasePart })
+	for _, part in obstacles do
+		part:AddTag(PilePath.tag)
+	end
+	local blockout = workspace:FindFirstChild("Blockout")
+	local props = blockout and blockout:FindFirstChild("Props")
+	local car = props and props:FindFirstChild("Car")
+	local collider = car and car:FindFirstChild("Collision")
+	if collider and collider:IsA("BasePart") then
+		collider:AddTag(PilePath.tag)
+		-- DrivewayExit убирает коллизию после сигнала. Маска остаётся для поля
+		-- снега, но пустое парковочное место больше не задерживает кучи.
+		collider:GetPropertyChangedSignal("CanCollide"):Connect(function()
+			if not collider.CanCollide then
+				collider:RemoveTag(PilePath.tag)
+				for _, part in obstacles do
+					if part.Name == "UnderCar" then
+						part:RemoveTag(PilePath.tag)
+					end
+				end
+			end
+		end)
+	end
+	-- Стены дома и мастерской ограничивают кучи. Низкие ступени и пол остаются проходимыми.
+	local function walls(folder: Instance?)
+		if not folder then
+			return
+		end
+		for _, part in folder:GetChildren() do
+			if
+				part:IsA("BasePart")
+				and part.CanCollide
+				and part.Size.Y >= 4
+				and part.Position.Y - part.Size.Y * 0.5 <= 1.6
+			then
+				part:AddTag(PilePath.tag)
+			end
+		end
+	end
+	local house = blockout and blockout:FindFirstChild("HouseModel")
+	local shed = workspace:FindFirstChild("ToolShop")
+	walls(house and house:FindFirstChild("Collision"))
+	walls(shed and shed:FindFirstChild("Structure"))
+	local fences = blockout and blockout:FindFirstChild("Fences")
+	if fences then
+		for _, part in fences:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide then
+				part:AddTag(PilePath.tag)
+			end
+		end
+	end
+	local function receiver(drop: Instance)
+		if drop.Name == "LateSnowDrop" then
+			local body = drop:FindFirstChild("ReceiverBody")
+			if body then
+				body:AddTag(PilePath.tag)
+			end
+		end
+	end
+	yard.ChildAdded:Connect(receiver)
+	for _, child in yard:GetChildren() do
+		receiver(child)
+	end
+end
 
 type Pile = { part: Part, portions: number, pusher: Player?, sources: ZoneWork.Sources }
 
@@ -111,7 +179,9 @@ local function getManholes()
 	for _, m in manholeFolder:GetChildren() do
 		local lid = m:IsA("Model") and m.PrimaryPart
 		if lid then
+			local area = ZoneConfig.zoneAt(lid.Position.X, lid.Position.Z)
 			table.insert(list, {
+				zone = area and area.Name,
 				pos = flat(lid.Position),
 				radius = lid.Size.Y / 2, -- цилиндр лежит: диаметр по Y/Z
 				steam = lid:FindFirstChild("Steam"),
@@ -183,8 +253,12 @@ local function checkManholes(pile: Pile)
 	local r = PileServer.radius(pile.portions)
 	for _, m in manholes do
 		if (pos - m.pos).Magnitude < m.radius + r * 0.5 then
-			melt(pile, m)
-			return
+			local folder = m.zone and yard:FindFirstChild(m.zone)
+			local state = folder and folder:FindFirstChild("State")
+			if state and state.Value ~= "locked" and path.clear(pos, m.pos) then
+				melt(pile, m)
+				return
+			end
 		end
 	end
 end
@@ -195,7 +269,11 @@ local function mergeInto(pile: Pile)
 	local r = PileServer.radius(pile.portions)
 	for i = #piles, 1, -1 do
 		local q = piles[i]
-		if not q.pusher and (pilePos(q) - pos).Magnitude < (r + PileServer.radius(q.portions)) * 0.7 then
+		if
+			not q.pusher
+			and (pilePos(q) - pos).Magnitude < (r + PileServer.radius(q.portions)) * 0.7
+			and path.clear(pos, pilePos(q))
+		then
 			pile.portions += q.portions
 			ZoneWork.merge(pile.sources, q.sources)
 			destroyPile(q)
@@ -212,17 +290,21 @@ function PileServer.push(
 	portions: number,
 	sources: ZoneWork.Sources?
 ): Vector3?
-	local root = flat(rootPos)
+	local root = path.outside(flat(rootPos))
 	local pile = attached[player]
 	local function frontFor(p: number): Vector3
-		return root + look * (PileServer.radius(p) + config.PilePushGap)
+		local r = PileServer.radius(p)
+		return path.clip(root, root + look * (r + config.PilePushGap), r)
 	end
 
 	-- Куча уже далеко (игрок отошёл или отвернулся) — отцепляем
 	if
 		pile
-		and (pilePos(pile) - frontFor(pile.portions)).Magnitude
-			> PileServer.radius(pile.portions) + config.PileGrabDistance
+		and (
+			not path.clear(root, pilePos(pile))
+			or (pilePos(pile) - frontFor(pile.portions)).Magnitude
+				> PileServer.radius(pile.portions) + config.PileGrabDistance
+		)
 	then
 		pile = nil
 	end
@@ -233,8 +315,18 @@ function PileServer.push(
 			if q.pusher then
 				continue
 			end
+			if
+				(pilePos(q) - root).Magnitude
+				> config.PilePushGap + 2 * config.PileMaxRadius + config.PileGrabDistance
+			then
+				continue
+			end
 			local d = (pilePos(q) - frontFor(q.portions)).Magnitude
-			if d < PileServer.radius(q.portions) + config.PileGrabDistance and d < bestDist then
+			if
+				d < PileServer.radius(q.portions) + config.PileGrabDistance
+				and d < bestDist
+				and path.clear(root, pilePos(q))
+			then
 				best, bestDist = q, d
 			end
 		end
@@ -253,13 +345,8 @@ function PileServer.push(
 		ZoneWork.merge(pile.sources, sources)
 	end
 
-	-- Толкаем, но не тянем: если куча дальше своего места перед игроком, она стоит
-	local front = frontFor(pile.portions)
-	local along = (pilePos(pile) - root):Dot(look)
-	local target = pilePos(pile)
-	if along <= (front - root).Magnitude + 0.3 then
-		target = front
-	end
+	local radius = PileServer.radius(pile.portions)
+	local target = path.push(pilePos(pile), root, look, radius + config.PilePushGap, radius)
 	place(pile, target)
 	mergeInto(pile)
 	place(pile, pilePos(pile))
@@ -302,7 +389,7 @@ function PileServer.take(
 			local lateral = math.abs(off.X * look.Z - off.Z * look.X)
 			inCone = off:Dot(look) > 0 and lateral < r
 		end
-		if inReach and inCone then
+		if inReach and inCone and path.clear(o, pilePos(pile)) then
 			local original = pile.portions
 			local got = math.min(original, maxPortions - taken)
 			pile.portions -= got

@@ -3,6 +3,7 @@
 -- Поле лежит на одной высоте GroundTopY. Его форма — объединение прямоугольников Areas минус Cuts, края включены,
 -- поэтому снег доходит до стен и заборов, а веранда и ступени — отдельные поля на своей высоте.
 -- Depth — толщина снега в прямоугольнике относительно Config.SnowBaseDepth, Drift — сила сугробов у краёв формы.
+-- Profile — местный множитель толщины. SnowField сглаживает переходы на 3 studs до добавления шума и сугробов.
 -- Первое поле зоны — самое большое (по нему стоит ZoneBounds). Соседние поля делят общую линию под забором или воротами.
 -- Stage — этап: зоны этапа открываются вместе и рисуются одним мешем (SnowMeshClient), поэтому веранда и сарай
 -- не тратят бюджет мешей. Первый этап открыт сразу, следующий — когда очищены все зоны предыдущего.
@@ -28,6 +29,9 @@ local function depthAt(field, x: number, z: number): number
 			depth = area.Depth
 		end
 	end
+	if depth > 0 and field.Profile then
+		return depth * field.Profile(x, z)
+	end
 	return depth
 end
 
@@ -46,6 +50,7 @@ local function makeField(name: string, groundY: number, areas, options)
 		GroundTopY = groundY,
 		Areas = areas,
 		Cuts = options and options.Cuts or {},
+		Profile = options and options.Profile,
 		KeepDrift = options and options.KeepDrift or {},
 		Drift = options and options.Drift or 1,
 		-- Прямоугольник, в который вписана форма: по нему строится сетка точек
@@ -54,6 +59,55 @@ local function makeField(name: string, groundY: number, areas, options)
 		SizeZ = z1 - z0,
 		depthAt = depthAt,
 	}
+end
+
+-- От тротуара к ступеням. Валики по сторонам лужайки не заходят под крыльцо и на задний проход.
+local function yardProfile(x: number, z: number): number
+	local side = math.abs(x)
+	if x <= -25 and z < -52 then
+		return 0.86
+	end
+	if side <= 3 and z >= -43 and z <= 31 then
+		return 0.66
+	end
+	return if side >= 15 and side <= 24 and z >= -27 and z <= 26 then 1.1 else 1
+end
+
+-- Обе колеи Routes.Driveway лежат внутри полосы. У ворот гаража и на выезде валы сходят на нет.
+local function drivewayProfile(x: number, z: number): number
+	if x <= 36 and z >= -43 and z <= -35 then
+		return 0.57 -- калитка у гаража
+	end
+	if x >= 38 and x <= 47 then
+		return 0.79
+	end
+	return if x >= 33 and x <= 51 and z >= -39 and z <= 26 then 1.16 else 1
+end
+
+-- Тропа шириной 9 studs проходит через люк у дровяника. Ближе к дальней печи обочины ниже.
+local function sideProfile(x: number, z: number): number
+	if x >= -37 and z >= -68 and z <= -60 then
+		return 0.52 -- дорожка к проходу за мастерскую
+	end
+	local center = -46 + 2.6 * math.sin((z + 24) / 10.75)
+	local side = math.abs(x - center)
+	if side <= 4.5 then
+		return 0.7
+	end
+	return if side <= 13 and z >= -73 and z <= 24 then 1.22 else 1
+end
+
+-- На льду остаётся снег для уборки. Два наноса смещены друг относительно друга вдоль бортов.
+local function backyardProfile(x: number, z: number): number
+	if x >= -32 and x <= -25 and z >= -89 then
+		return 0.56 -- примыкание к проходу вдоль дома
+	end
+	if x >= -24 and x <= 16 and z >= -126 and z <= -104 then
+		return 0.7
+	end
+	local west = x >= -46 and x < -24 and z >= -125 and z <= -96
+	local east = x > 16 and x <= 45 and z >= -132 and z <= -100
+	return if west or east then 1.23 else 1
 end
 
 -- Верх пола: земля 1.0, веранда 2.4, ступени 1.93 и 1.47, пол сарая 1.4, заднее крыльцо 2.1
@@ -72,14 +126,19 @@ local ZoneConfig = {
 					rect(-32, 32, 31, 43, 0.5), -- бордюр и тротуар до снежного вала у дороги
 					rect(-32, 32, -52, -30, 0.6), -- площадка у дома
 					rect(-32, -25, -83, -52, 0.7), -- проход между домом и забором
-					rect(25, 28, -58, -52, 0.7), -- угол между домом и гаражом
 				}, {
+					Profile = yardProfile,
 					Cuts = {
 						rect(-11, 11, -52, -45), -- веранда
 						rect(-4, 4, -45, -43), -- ступени
-						rect(-27, -12, -51, -42), -- сарай
+						rect(-27, -12, -52, -42), -- сарай и зазор до стены дома
+						rect(-32, -31, -30, -21), -- шов прилавка рюкзаков с западным забором
 					},
-					KeepDrift = { rect(-12, 12, -52, -41), rect(-32, -19, -33, -18) }, -- веранда и лавка
+					KeepDrift = {
+						rect(-12, 12, -52, -41),
+						rect(-32, -19, -33, -18),
+						rect(-32, -25, -83, -52),
+					},
 				}),
 			},
 		},
@@ -118,7 +177,10 @@ local ZoneConfig = {
 			RegenDuration = 8,
 			Gate = "Gate_Driveway",
 			Fields = {
-				makeField("Driveway", 1.0, { rect(32, 52, -52, 31) }),
+				makeField("Driveway", 1.0, { rect(32, 52, -52, 31) }, {
+					Profile = drivewayProfile,
+					KeepDrift = { rect(32, 36, -44, -34) },
+				}),
 			},
 		},
 		{
@@ -129,7 +191,11 @@ local ZoneConfig = {
 			RegenDuration = 8,
 			Gate = "Gate_SideYard",
 			Fields = {
-				makeField("SideYard", 1.0, { rect(-60, -32, -85, 31) }),
+				makeField("SideYard", 1.0, { rect(-60, -32, -85, 31) }, {
+					Profile = sideProfile,
+					Cuts = { rect(-60, -53, -29, -12) }, -- дровяник
+					KeepDrift = { rect(-60, -51, -31, -10), rect(-37, -32, -69, -59) },
+				}),
 			},
 		},
 		{
@@ -144,9 +210,13 @@ local ZoneConfig = {
 					rect(-60, 60, -140, -85),
 					rect(-32, -25, -85, -83), -- до забора, закрывающего проход у дома
 					rect(-25, 52, -85, -82), -- до задней стены дома и гаража
-					rect(25, 28, -82, -76, 0.7), -- угол между домом и гаражом
 				}, {
-					Cuts = { rect(-3, 3, -85, -82) }, -- заднее крыльцо
+					Profile = backyardProfile,
+					Cuts = {
+						rect(-3, 3, -85, -82), -- заднее крыльцо
+						rect(-47, -31, -140, -129), -- баня
+					},
+					KeepDrift = { rect(-49, -29, -140, -127), rect(-32, -25, -90, -83) },
 				}),
 				makeField("BackStoop", 2.1, { rect(-3, 3, -85, -82, 0.4) }, { Drift = 0 }),
 			},

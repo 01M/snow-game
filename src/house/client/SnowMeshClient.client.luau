@@ -72,7 +72,7 @@ end
 local depthScale = readDepthScale()
 
 -- Сугробы растут вместе со снегом и засыпают забор и машину, кроме прямоугольников ZoneConfig KeepDrift
--- (витрина пассов, веранда). Там выше DRIFT_CAP (× толщину снега в этом месте) — уже сугроб: добавка
+-- (калитки, веранда, навесы). Там выше DRIFT_CAP (× толщину снега в этом месте) — уже сугроб: добавка
 -- от depthScale плавно сходит на нет на такой же высоте над ним, поэтому на стыке нет ни ступеньки, ни провала.
 -- keep — 0..1, насколько точка внутри KeepDrift (на KEEP_BLEND studs вокруг прямоугольника плавный переход)
 local DRIFT_CAP = config.SnowBaseDepth + config.SnowNoiseAmp
@@ -168,7 +168,7 @@ end
 local function contactShade(field, nx: number, nz: number, res: number): { [number]: number }
 	local result: { [number]: number } = {}
 	local data = workspace:GetAttribute("YardSnowContacts")
-	if field.Name ~= "Yard" or type(data) ~= "string" then
+	if type(data) ~= "string" or field.GroundTopY ~= 1 then
 		return result
 	end
 	local ok, spots = pcall(function()

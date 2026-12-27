@@ -1,6 +1,6 @@
 # Мир в Roblox Studio
 
-Проверено 27 декабря 2026 года в открытых копиях House Map и Lobby в режиме **Edit**. Обе входят в один experience `10769386775`. Параметры ниже описывают состояние редактора. Опубликованные серверы могут отличаться.
+House Map и Lobby входят в один experience `10769386775`. Параметры ниже относятся к картам в режиме **Edit**. Изменения во время матча описаны отдельно в [механиках игры](systems.md).
 
 | Задача | Где искать |
 | --- | --- |
@@ -34,10 +34,26 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Blockout.Zones.Zone4_Backyard` | `0, 0.5, -113` | `120 × 1 × 54` |
 
 - Веранда и сарай относятся к первому этапу. Для настила веранды смотри `Blockout.PorchHub.PorchGround`, для мастерской — `ToolShop.Structure`. Условия раннего открытия проезда и остановки на 99% описаны в [механиках матча](systems.md#house-map-and-stage-gates).
-- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel` и `BillboardGui`. Для открытия сервер также ищет парный объект `Blockout.SnowCaps.<имя ворот>_Snow`. Проверяй обе части при переносе.
-- Выезд автомобиля зависит от `Blockout.Props.Car.Collision` и передних секций `Blockout.FenceModel.Picket`. В Edit все 83 секции `Picket` имеют `Trim`. [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) отбирает секции возле Z = 31,5 по этому имени. Декоративной накладке нужно отдельное имя.
-- У `Workspace` есть атрибут `YardSnowContacts` со списком из 49 контактных областей. Его читает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). После переноса столбов, лавок или плавилки проверь примыкание снега.
-- В мире 51 объект с тегом `RewardLight`. По атрибуту `Zone` распределение такое — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 4. Проверяй тег и атрибуты на объектах, в том числе за пределами папки `RewardLights`.
+- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel` и `BillboardGui`. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
+- Выезд автомобиля зависит от `Blockout.Props.Car.Collision` и передних секций `Blockout.FenceModel.Picket`. [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) отбирает секции по положению `Trim` возле Z = 31,5. Декоративной накладке нужно отдельное имя.
+- Атрибут `YardSnowContacts` на `Workspace` хранит JSON со списком областей `[X, Z, радиус, сила затемнения]`. [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) применяет их ко всем полям с `GroundTopY = 1`. После переноса столбов, лавок или плавилки проверь примыкание снега. Игровую маску задают `Cuts` и детали с атрибутом `SnowBlock`.
+- Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 15. В последнюю группу входят 11 ламп `AlpineEstate.Festoon.Filament` с `Order` от 6 до 16 и цветом `OnColor`.
+
+### AlpineEstate
+
+Под `Workspace.AlpineEstate` собраны модели участка. Размеры ниже даны в плоскости XZ. [Генератор](art.md#alpineestate) также меняет отдельные объекты за пределами этой папки.
+
+| Место | Модели и привязки |
+| --- | --- |
+| Yard, Veranda | `Porch` — почтовый ящик, подпорные стенки и лыжи у входа. На дорожке X от −3 до 3 снега меньше. Перед лавкой и ступенями нужен свободный проход. |
+| Driveway | `MotorCourt` — детали гаража и водостока, ограждение баков, вешки и дорожный слив. Полоса X от 38 до 47 включает обе колеи. Восточная граница `Perimeter_DrivewayE` проходит при X = 53. |
+| SideYard | `Cordwood` — дровяник. Вырез в поле X от −60 до −53, Z от −29 до −12. Камни и полоса тонкого снега шириной 9 studs идут по одной извилистой линии через третий люк. |
+| Backyard | `Bathhouse` — баня с вырезом X от −47 до −31, Z от −140 до −129. `Pond` — каток 40 × 22 с центром в (−4, −115). `Goal` и `Festoon` — хоккейные ворота и гирлянда. Снег над льдом входит в объём уборки. |
+| По периметру | `Needles` содержит копии мешей ели из `Blockout.Trees` без коллизий. |
+
+У бани и дровяника невидимые основания `Footprint` с `SnowBlock` удерживают игрока и кучи снаружи. Тег `SnowPileBarrier` для расчёта [движения куч](systems.md#piles-deposits-and-credit) назначает сервер при запуске. Для проверки проходов от спавна используй [проверку участка](../scripts/studio-lot-check.luau) в Edit или в начале TestSave. Она применяет сетку с шагом один stud без прыжков.
+
+Для отката сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. Сначала сверь правки, сделанные после установки. Запусти сгенерированный установщик в Edit с `REMOVE = true`. Простое удаление `AlpineEstate` оставит изменения оград, люков и старого декора. При возврате старой карты отдельно согласуй версию `ZoneConfig` в Rojo.
 
 ### Сдача снега и покупки
 
@@ -45,12 +61,12 @@ Rojo управляет деревьями скриптов из [house.project.
 | --- | --- |
 | Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Для вывески нужны `IndustrialNameplate.Melter_Enamel` и резервный `MelterBillboard` под `SellZone`. |
 | Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). Шесть мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
-| Люки | `SnowYard.Manholes.Manhole1` и `Manhole2` в `-14, 1.09, 8` и `15, 1.09, -12`. В каждой модели есть `Lid`, `Rim`, `WetRing`. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
+| Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (15, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Постоянные `ManholeBillboard` выключены. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
 | Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque`, `ShopBillboard`, `UpgradePrompt` с дистанцией 12. |
 
 Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. [PassShowcaseClient](../src/house/client/PassShowcaseClient.client.luau) поддерживает прежнюю расстановку при откате.
 
-[Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Для возврата исходной расстановки до дальнейших правок выполни тот же скрипт с `undo = true`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
+[Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Если возвращаешь обе расстановки, сначала откати `AlpineEstate`, затем выполни скрипт лавки с `undo = true`. Оба меняют `YardSnowContacts`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
 
 ### Инструменты
 
@@ -101,7 +117,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 ## Свет и материалы
 
-В обеих картах у `Workspace` установлен атрибут `DayShift = true`. [WinterLight](../src/shared/replicated/WinterLight.luau) при этом пропускает старый пресет сумерек. Время и небо задаёт каждое место. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) выбирает дневную частоту снега. [WinterYard](../src/house/server/WinterYard.server.luau) при старте всё ещё корректирует цвета земли.
+В обеих картах у `Workspace` установлен атрибут `DayShift = true`. [WinterLight](../src/shared/replicated/WinterLight.luau) при этом пропускает старый пресет сумерек. Время и небо задаёт каждое место. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) выбирает дневную частоту снега. [WinterYard](../src/house/server/WinterYard.server.luau) при старте задаёт цвет газона в Yard, SideYard и Backyard как `RGB(116, 121, 106)`.
 
 Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. Выключены `SunRays` и `DepthOfField`. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
 
@@ -171,5 +187,4 @@ Rojo управляет деревьями скриптов из [house.project.
 2. Проверить пути и классы по файлам проектов, включая `Shared` в каждом месте. Сравнить `Source` с текстом Luau после нормализации CRLF в LF.
 3. Сверить `TextureId`, `PackageLink.PackageId`, материалы и координаты с объектами в Edit. Для видимости учитывать `Transparency` у самих деталей.
 4. Изменения, которые вносит сервер во время матча, проверять по [коду систем](systems.md) и при необходимости отдельным [прогоном TestSave](../CLAUDE.md#saves-and-testsave).
-
-В этой ревизии совпали SHA-256 исходников 83 скриптов House и 40 скриптов Lobby. В эти числа дважды входят 19 общих скриптов. Также совпали пути и классы 15 объектов `RemoteEvent` и `RemoteFunction`, `PileMound` и `LateDropModel`. У моделей дополнительно проверены ID меша кучи и шести мешей второй плавилки. Это сверка с [исходным коммитом](https://github.com/01M/snow-game/tree/c7b41fcac115298ab15c911a3570817d4e353144), без запуска Play и без публикации.
+5. Проверить пути и классы `RemoteEvent` и `RemoteFunction`, ID мешей `PileMound` и `LateDropModel`. После правок участка проверить маски снега, люки, калитки и обе точки сдачи по [таблице сценариев](../CLAUDE.md#focused-checks).

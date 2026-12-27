@@ -32,10 +32,12 @@ While waiting, players can throw snowballs or use the slide. `SnowballServer` ch
 | --- | --- | --- |
 | 1 | Yard, Veranda, Shed | All three open together. Veranda includes both steps. The group earns stage credit when the last zone finishes. |
 | 2 | Driveway | Normally follows stage 1. Returning crews may open it early via the front path. |
-| 3 | SideYard | Both earlier stages must finish. The second melter becomes available. |
-| 4 | Backyard | Includes BackStoop. Clearing the last zone ends the match. |
+| 3 | SideYard | Both earlier stages must finish. The second melter and the manhole by the wood store become available. |
+| 4 | Backyard | Includes BackStoop, the snow-covered rink and the eastern manhole. Clearing the last zone ends the match. |
 
 A **field** is one height grid at a specific ground elevation. A **zone** owns one or more fields and one score. A **stage** groups zones for gates, rewards and rendering. Keep their IDs and ordering distinct. `ZoneConfig.Fields` supplies the field indices on both sides of the network.
+
+Each later stage opens two passages. [BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) disables the `Gate_<zone>` collider, its snow cap and the matching `Shortcut_<zone>` in the same call. The extra path follows the main gate even when Driveway opens early. The [lot check](../scripts/studio-lot-check.luau) samples access from spawn at each stage using a one-stud grid without jumps.
 
 ### Why progress can stop at 99%
 
@@ -50,6 +52,8 @@ With at most 5% of the field snow left, the server publishes `CleanupTarget` and
 ### Server simulation
 
 [SnowField](../src/house/server/SnowGame/SnowField.luau) samples the areas and cutouts in `ZoneConfig` on a one-stud grid. At setup the server masks parts marked `SnowBlock`, clears warm areas around manholes and applies the Side Yard melter footprint before counting snow or placing finds. Each zone rounds its initial volume divided by `Config.SnowPortionVolume` to a whole number of portions, with a minimum of one. The actual portion size is the initial volume divided by that count.
+
+[ZoneConfig](../src/house/replicated/SnowGame/ZoneConfig.luau) applies each field's `Profile` to its base depth before three-stud smoothing, noise and edge drifts. The front path, tire lanes, winding side path and rink carry less snow than the banks beside them. The wood store and bathhouse footprints are cut out. The rink remains part of the Backyard score. Veranda and Shed keep their own floor heights and snow depths. `KeepDrift` only limits visual amplification near buildings.
 
 [ToolClient](../src/house/client/ToolClient.client.luau) sends `ToolClick` for taps and repeats `BlowState` with aim while held. `BlowServer` checks the character, tool, mode and request rate. It processes held tools at up to 15 ticks per second and expires a hold after 0.5 seconds without an update. Opening a game window, losing focus or releasing the control ends local use.
 
@@ -75,6 +79,8 @@ With at most 5% of the field snow left, the server publishes `CleanupTarget` and
 
 `PusherId` identifies the active pusher. Two players cannot steer the same pile or merge separately controlled piles. Releasing it allows handoff, and a teammate can scoop from it while it moves. `PileServer` moves piles forward, merges nearby piles and preserves the source zone and cutter of each share. `PileClient` smooths remote piles and predicts the local pusher's pile near the scraper. The server decides the position used for scoring and delivery.
 
+[PilePath](../src/house/replicated/SnowGame/PilePath.luau) checks the entire movement segment in the horizontal plane. Both sides use the replicated `SnowPileBarrier` tag. The server tags snow blockers, solid fences, house and tool shed walls, the parked car and the late receiver. A pile stops at first contact with a box or cylinder, accounting for its radius. It can slide along the edge or retreat as it grows. Grabbing, merging and scooping require a clear line. Opening a gate removes its collision. When the car leaves, the server removes the car and `UnderCar` barrier tags while retaining the snow mask.
+
 | State | Meaning |
 | --- | --- |
 | `Score` and `TeamSnow` | The zone score comes from removed height. The match snapshots the combined score at the end, including work by departed players. |
@@ -82,7 +88,9 @@ With at most 5% of the field snow left, the server publishes `CleanupTarget` and
 | `MatchAssisted` | Whole portions delivered from another player's pile shares. Partial pickup consumes the shares proportionally and credits help to the original zones. |
 | `SnowCollected` and `SnowSold` | Cargo collected and sold. Melting a pile on a manhole counts toward both, even without carrying it. |
 
-[MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) tests the character root inside the front `Snowmelter.SellZone` or the later `LateSnowDrop`. The latter exists while SideYard is active or finished. See [Cash payouts](progression.md#cash-payouts) for the shared cooldown and AutoSell rules. Manholes settle separately through `PileServer` for the pile owner. At the end of a match, `MatchServer` records the final load in `MatchEndSold` so a forced sale cannot advance the onboarding sale counter.
+[MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) tests the character root inside the front `Snowmelter.SellZone` or the later `LateSnowDrop`. The latter exists while SideYard is active or finished. In the passage behind the tool shed, [Guidance](../src/house/replicated/SnowGame/Guidance.luau) considers the open side wicket when choosing the shorter return to a melter. See [Cash payouts](progression.md#cash-payouts) for the shared cooldown and AutoSell rules. At the end of a match, `MatchServer` records the final load in `MatchEndSold` so a forced sale cannot advance the onboarding sale counter.
+
+[PileServer](../src/house/server/SnowGame/PileServer.luau) pays the active pusher at any of the four manholes when the lid's zone is unlocked and the pile has a clear line to its center. The trigger distance is the lid radius plus half the pile radius. Yard has two lids, SideYard and Backyard one each. Driveway has none.
 
 Buying a tool requires its shed prompt. Tool upgrades use `BuyToolUpgrade`. Backpack upgrades use `BuyUpgrade` or the stall prompt. A journal target only affects guidance. [Progression](progression.md) covers costs, rewards and server checks.
 
@@ -95,7 +103,7 @@ Buying a tool requires its shed prompt. Tool upgrades use `BuyToolUpgrade`. Back
 - `RouteMask` is a three-bit field. A value of 7 completes the route once. `RoutePercent` uses cleared rows and stays below 100 until the mask is complete. `RouteGap` and `RoutePile` drive the next marker.
 - When a profile with a previous qualifying finish loads, `LeaderstatsServer` enables `Workspace.PorchShortcut` for the crew. Completing the Yard path while stage 1 is active can open Driveway early. SideYard still waits for all open work.
 - Finishing the tire tracks starts `DrivewayExit`. It opens the decorative street gate and sets `DepartureAt`. After the two-second warning the collider switches off. `DrivewayClient` follows the shared `DrivePath` while the server schedules removal of the vehicle.
-- At completion the server records route credit for players present with at least one portion of work in that zone. `RewardLightsClient` reads the route masks in front and the Backyard score in 20% increments up to 80%. `BackyardLights` handles the final fence display.
+- At completion the server records route credit for players present with at least one portion of work in that zone. `RewardLightsClient` reads the route masks in front and the Backyard score in 20% increments up to 80%. The 11 festoon bulbs use orders 6–16 and join the wave when Backyard finishes. `BackyardLights` handles the final fence display.
 
 ### Weather
 
@@ -132,7 +140,7 @@ Hold costs 6 Cash. If bought before the Shovel in the same match, that amount co
 | Journal | Tab | Y |
 | Shop | B | L2 |
 
-Touch players use `ToolTouchGui.UseGroup.UseTool` and the HUD buttons. [Guidance](../src/house/replicated/SnowGame/Guidance.luau) supplies the current equipment goal and selects a melter using the gates and approach distances. [SellPointerClient](../src/house/client/SellPointerClient.client.luau) prioritizes a manhole for the pile being pushed, then a deposit, then a shelf. Without AutoSell, a deposit hint appears at 90% capacity or when carrying enough to finish the active sale task. The route marker yields to a full bag.
+Touch players use `ToolTouchGui.UseGroup.UseTool` and the HUD buttons. [Guidance](../src/house/replicated/SnowGame/Guidance.luau) supplies the current equipment goal and selects a melter using the gates and approach distances. [SellPointerClient](../src/house/client/SellPointerClient.client.luau) first looks for the nearest lid in the pushed pile's own unlocked zone, then considers a deposit or shelf. Without AutoSell, a deposit hint appears at 90% capacity or when carrying enough to finish the active sale task. The route marker yields to a full bag.
 
 ## Presentation and sound
 

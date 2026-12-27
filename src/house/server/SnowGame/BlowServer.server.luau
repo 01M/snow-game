@@ -70,6 +70,9 @@ local function openGate(gateName: string?)
 	local fences = blockout:FindFirstChild("Fences")
 	local caps = blockout:FindFirstChild("SnowCaps")
 	table.insert(parts, fences and fences:FindFirstChild(gateName))
+	-- Боковая калитка открывается с главными воротами и даёт обратный путь по участку.
+	local shortcut = string.gsub(gateName, "^Gate_", "Shortcut_")
+	table.insert(parts, fences and fences:FindFirstChild(shortcut))
 	table.insert(parts, caps and caps:FindFirstChild(gateName .. "_Snow"))
 	for _, p in parts do
 		if p and p:IsA("BasePart") then
@@ -94,6 +97,7 @@ end
 local zones = {}
 local allFields = {} -- в порядке ZoneConfig.Fields: индекс — номер поля в SnowSync
 local obstacles = collectObstacles()
+PileServer.configure(obstacles)
 local manholeParts = PileServer.manholeParts()
 local snowSeed = math.random() * 1000 -- общий для всех полей: снег совпадает на общих линиях
 

@@ -1,0 +1,50 @@
+--!strict
+-- House server in Studio. Private geometry, no live piles, players or world changes.
+local run = game:GetService("RunService")
+assert(run:IsStudio() and run:IsServer(), "Use a Studio server")
+local snow = game:GetService("ReplicatedStorage"):WaitForChild("SnowGame")
+local PilePath = require(snow:WaitForChild("PilePath"))
+local path = PilePath.new()
+local v = Vector3.new
+local wall = Instance.new("Part")
+wall.Size = v(0.2, 4, 12)
+wall.CFrame = CFrame.new(5, 2, 0)
+wall.CanCollide = false
+wall:SetAttribute("SnowBlock", true)
+path.add(wall)
+
+local a, b = Vector3.zero, v(12, 0, 0)
+local clipped = path.clip(a, b, 2)
+assert(clipped.X > 2.8 and clipped.X < 2.91, "Thin wall or pile radius")
+assert(not path.clear(a, b) and not path.clear(b, a), "Grab or merge through wall")
+assert(path.clear(a, clipped), "Own side blocked")
+assert(path.clip(clipped, a, 2) == a, "Retreat blocked")
+local slide = clipped + v(0, 0, 3)
+assert(path.clip(clipped, slide, 4) == slide, "Growth must allow sliding")
+assert(path.push(clipped, a, Vector3.xAxis, 8.8, 4).X < 1, "Growth crossed wall")
+local outside = path.outside(v(5, 0, 0))
+assert(math.abs(outside.X - 5) > 0.1, "Pile born inside a foundation")
+wall:SetAttribute("SnowBlock", nil)
+assert(path.clear(a, b), "Open gate blocks piles")
+wall.CanCollide = true
+wall.CFrame *= CFrame.Angles(0, math.rad(37), 0)
+assert(not path.clear(a, b), "Rotated wall")
+wall.CFrame = CFrame.new(5, 2, 20)
+assert(path.clear(a, b), "Moved blocker retained its old position")
+path.remove(wall)
+wall:Destroy()
+
+local receiver = Instance.new("Part")
+receiver.Shape = Enum.PartType.Cylinder
+receiver.Size = v(4, 3, 3)
+receiver.CFrame = CFrame.new(6, 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+path.add(receiver)
+local hit = path.clip(a, b, 1)
+assert(hit.X > 3.4 and hit.X < 3.5, "Receiver radius")
+assert(path.clear(v(0, 0, 2), v(12, 0, 2)), "Near miss")
+assert(not path.clear(a, b), "Receiver crossed")
+path.remove(receiver)
+receiver:Destroy()
+assert(path.push(b, a, Vector3.xAxis, 7, 2) == b, "Pulling a released pile")
+assert(path.push(a, a, Vector3.xAxis, 7, 2) == v(7, 0, 0), "Free push")
+return "OK: thin, rotated and moving blockers, radius, growth, gate, cylinder, free push, no pull"

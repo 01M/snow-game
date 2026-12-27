@@ -2,7 +2,7 @@
 
 [Карта объектов и ID в Studio](studio-world.md) · [Механики и интерфейс](systems.md) · [Правила разработки](../CLAUDE.md)
 
-Здесь собраны исходники и способы их пересборки. На 27 декабря 2026 года имена моделей и точки привязки сверены с обеими картами в Edit. У старых FBX, RBXM и кадров своя дата. Внутри них могут оставаться прежние цвета, цены и варианты геометрии.
+Здесь собраны исходники и способы их пересборки. Имена моделей и точки привязки сверяйте с нужной картой в Edit. В старых FBX, RBXM и кадрах могут оставаться прежние цвета, цены и варианты геометрии.
 
 ## Что менять
 
@@ -11,10 +11,11 @@
 | Изменить рисунок кнопки, билета или марки | [assets/ui](../assets/ui/) | [Ui](../src/shared/replicated/Ui/init.luau) в обоих местах |
 | Заменить иконку инструмента | [tools.cjs](../assets/ui/tools.cjs) | `Ui.Images` и `ServerStorage.SnowTools` в House Map |
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
+| Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
 | Найти старый макет и его ракурс | [Экспорты](../blender/exports/) и [альбомы](../blender/renders/) | Датированный JSON или README рядом с файлами |
 
-Rojo переносит игровой код. Графика попадает в карту через отдельный импорт и настройку экземпляров. GitHub Actions проверяет исходники игры и собирает Rojo-проекты. Повторная генерация графики, публикация ассетов и публикация мест в эту проверку не входят.
+Rojo переносит игровой код. Графику добавляют в Studio через импорт или сборку из деталей на месте. GitHub Actions проверяет исходники игры и собирает Rojo-проекты. Повторная генерация графики, публикация ассетов и публикация мест в эту проверку не входят.
 
 ## Модели
 
@@ -43,6 +44,18 @@ blender -b --factory-startup --python-exit-code 1 -P blender/shovel.py -- "$out/
 | [day_workshop.py](../blender/day_workshop.py) | Дневная мастерская, `day.glb` и `day.json`. Скрипт извлекает части [festival_workshop.py](../blender/festival_workshop.py) по текстовым границам. При изменении исходной версии проверьте обе сборки. В House Map прежние меши AlpineWorkshop скрыты. |
 | [day_fleet.py](../blender/day_fleet.py) | Детали машин `truck.glb` и `manifest.json`. Используется часть исходника [lobby.py](../blender/lobby.py). Точка привязки — `Pad.CFrame * CFrame.new(0, -2.47, 0)`. В сцене под `Truck` сосуществуют `ThawFleet` и детали [festival_depot.py](../blender/festival_depot.py). |
 | [festival_tree.py](../blender/festival_tree.py), [festival_snowman.py](../blender/festival_snowman.py) | Праздничное оформление. У ели сохраняйте основание, коллизию и свет. У снеговика голова и нос имеют свои центры. Меши снеговиков в дневных сценах скрыты. |
+
+### AlpineEstate
+
+[build.py](../blender/estate/build.py) собирает участок House в Blender и подставляет палитру и геометрию в [шаблон установки](../blender/estate/install.luau). [drive.py](../blender/estate/drive.py) отвечает за вентиляционную решётку гаража, водосток, ограждение баков, вешки и дорожный слив. Для этого набора одна единица Blender соответствует одному stud. Команда использует папку `$out` из раздела «Модели».
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/estate/build.py -- "$out/estate"
+```
+
+Сохраните вместе `Estate.blend` и сгенерированный `$out/estate/install.luau`. Для установки в House Map в режиме Edit выполните **сгенерированный файл**. Шаблон в репозитории не содержит геометрии. Установщик собирает детали Roblox, применяет имеющиеся варианты дерева, снега и эмали и копирует меши елей из карты. Загрузка новых ассетов не требуется.
+
+Повторный запуск при наличии установки возвращает `Already installed`. Для замены сначала сверьте [архив и порядок отката](studio-world.md#alpineestate). Изменения размещения согласуйте с `ZoneConfig` и масками снега. При правке боковой тропы сохраните общий изгиб камней в установщике и снега в `sideProfile`.
 
 ### Техника и снег
 

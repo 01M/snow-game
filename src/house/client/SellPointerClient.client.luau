@@ -123,13 +123,15 @@ local function pileDestination(): BasePart?
 		local pos = pile.Position
 		local area = ZoneConfig.zoneAt(pos.X, pos.Z)
 		local holes = yard and yard:FindFirstChild("Manholes")
-		-- Не ведём к люку через ограду из другой зоны или по дальнему проходу за домом.
-		if area and area.Name == "Yard" and holes then
+		-- Проверяем и зону кучи, и зону крышки. Ближайший по прямой люк может быть за забором.
+		local folder = area and yard and yard:FindFirstChild(area.Name)
+		local state = folder and folder:FindFirstChild("State")
+		if area and state and state:IsA("StringValue") and state.Value ~= "locked" and holes then
 			local nearest: BasePart? = nil
-			local best = 60
+			local best = math.huge
 			for _, model in holes:GetChildren() do
 				local lid = model:IsA("Model") and model.PrimaryPart
-				if lid then
+				if lid and ZoneConfig.zoneAt(lid.Position.X, lid.Position.Z) == area then
 					local distance = (lid.Position - pos).Magnitude
 					if distance < best then
 						nearest, best = lid, distance

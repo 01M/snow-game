@@ -94,6 +94,23 @@ function Guidance.sellZone(position: Vector3): BasePart?
 	if backGate and backGate:IsA("BasePart") and position.Z < backGate.Position.Z then
 		return late
 	end
+	-- За мастерской появился короткий поперечный проход. Сравниваем путь через него
+	-- с нижней оценкой пути к фасаду, не ведём через запертую калитку или сквозь дом.
+	local shortcut = fences and fences:FindFirstChild("Shortcut_SideYard")
+	if
+		shortcut
+		and shortcut:IsA("BasePart")
+		and not shortcut.CanCollide
+		and position.X >= shortcut.Position.X
+		and position.X <= -25
+		and position.Z <= -52
+	then
+		local viaShortcut = horizontalDistance(position, shortcut.Position)
+			+ horizontalDistance(shortcut.Position, late.Position)
+		if viaShortcut < horizontalDistance(position, front.Position) then
+			return late
+		end
+	end
 	if sideGate and sideGate:IsA("BasePart") and position.X < sideGate.Position.X then
 		local viaGate = horizontalDistance(position, sideGate.Position)
 			+ horizontalDistance(sideGate.Position, front.Position)

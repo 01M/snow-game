@@ -3,7 +3,7 @@
 local rgb = Color3.fromRGB
 local root = workspace:WaitForChild("Blockout")
 local yard = workspace:WaitForChild("SnowYard")
-local sage = rgb(111, 126, 104)
+local sage = rgb(116, 121, 106) -- газон после заморозков
 
 local function paint(group: Instance?, name: string, color: Color3): BasePart?
 	local part = group and group:FindFirstChild(name)

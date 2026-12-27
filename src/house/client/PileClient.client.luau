@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config")) :: any
 local toolUse = require(snowGame:WaitForChild("ToolUse")) :: any
+local path = require(snowGame:WaitForChild("PilePath")).watch()
 
 local localPlayer = Players.LocalPlayer
 local yard = workspace:WaitForChild("SnowYard")
@@ -219,7 +220,7 @@ local function removePile(server: Instance)
 	local best, bestDist = nil, math.huge
 	for _, other in visuals do
 		local d = (other.pos - vis.pos).Magnitude
-		if d < (vis.radius + other.radius) * 0.7 + MERGE_SLACK and d < bestDist then
+		if d < (vis.radius + other.radius) * 0.7 + MERGE_SLACK and d < bestDist and path.clear(vis.pos, other.pos) then
 			best, bestDist = other, d
 		end
 	end
@@ -227,7 +228,7 @@ local function removePile(server: Instance)
 		vis.goal = best.pos
 	else
 		local lid = manholeNear(vis.pos, vis.radius)
-		if lid then
+		if lid and path.clear(vis.pos, lid) then
 			vis.goal = lid
 			vis.sink = vis.radius * MANHOLE_SINK
 		end
@@ -274,10 +275,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		-- Предсказание своей кучи: толкаем, но не тянем (как в PileServer.push)
 		local predicted: Vector3? = nil
 		if server == mine and rootPos and look then
-			local frontDist = r + config.PilePushGap
-			local front = rootPos + look * frontDist
-			local along = (serverPos - rootPos):Dot(look)
-			local p = if along <= frontDist + 0.3 then front else serverPos
+			local p = path.push(serverPos, path.outside(rootPos), look, r + config.PilePushGap, r)
 			if (p - serverPos).Magnitude <= DRIFT_MAX then
 				predicted = p
 			end
@@ -285,7 +283,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		vis.blend += ((if predicted then 1 else 0) - vis.blend) * ease(BLEND_K, dt)
 		local target = if predicted then serverPos:Lerp(predicted, vis.blend) else serverPos
 		local k = POS_K + (PREDICT_POS_K - POS_K) * vis.blend
-		vis.pos += (target - vis.pos) * ease(k, dt)
+		-- При пропуске сетевого кадра хорда между снимками может срезать угол.
+		-- Коррекция по серверу не даёт застрять на другой стороне перегородки.
+		if (target - vis.pos).Magnitude > 0.01 and not path.clear(vis.pos, target) then
+			vis.pos = serverPos
+			vis.lastPos = serverPos
+		else
+			vis.pos += (target - vis.pos) * ease(k, dt)
+		end
 		vis.radius += (r - vis.radius) * ease(SIZE_K, dt)
 		-- Длинная ось — по движению; сугроб симметричен, поэтому угол по модулю π (без разворота при отъезде)
 		local move = vis.pos - vis.lastPos

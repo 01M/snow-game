@@ -328,13 +328,13 @@ local useButton = Ui.new("ImageButton", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0, 55),
 	Size = UDim2.fromOffset(110, 110),
-	BackgroundColor3 = Ui.Color.gold,
+	BackgroundColor3 = Ui.Color.paper,
 	AutoButtonColor = false,
 	ScaleType = Enum.ScaleType.Fit,
 	Parent = useGroup,
 }, {
 	Ui.corner("full"),
-	Ui.border(Ui.Stroke.window),
+	Ui.border(3, Ui.Color.wood),
 	Ui.new("UIPadding", {
 		PaddingTop = UDim.new(0, 12),
 		PaddingBottom = UDim.new(0, 12),
@@ -357,8 +357,8 @@ local useLabel = Ui.label({
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Parent = useGroup,
 }, {
-	Ui.corner("full"),
-	Ui.border(Ui.Stroke.chip),
+	Ui.corner(Ui.Radius.button),
+	Ui.border(Ui.Stroke.chip, Ui.Color.woodLight),
 	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
 })
 

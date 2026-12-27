@@ -25,18 +25,21 @@ local marker = Ui.new("BillboardGui", {
 	Size = UDim2.fromOffset(226, 64),
 	Parent = gui,
 })
-local card = Ui.new("Frame", {
+local card = Ui.pill({
 	Name = "Order",
 	Size = UDim2.new(1, -8, 0, 43),
 	Position = UDim2.fromOffset(4, 4),
-	BackgroundColor3 = Ui.Color.card,
+	BackgroundColor3 = Ui.Color.night,
 	Parent = marker,
-}, { Ui.corner(13), Ui.border(2) })
-Ui.icon("Map", { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(32, 32), Parent = card })
+})
+Ui.icon(
+	"Map",
+	{ ImageColor3 = Ui.Color.gold, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(26, 26), Parent = card }
+)
 local title = Ui.label({
 	Name = "Action",
 	Text = "",
-	TextColor3 = Ui.Color.ink,
+	TextColor3 = Ui.Color.text,
 	TextScaled = true,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Position = UDim2.fromOffset(40, 3),
@@ -49,7 +52,7 @@ for n = 1, 3 do
 		Name = "Segment" .. n,
 		Position = UDim2.fromOffset(42 + (n - 1) * 56, 30),
 		Size = UDim2.fromOffset(52, 6),
-		BackgroundColor3 = Ui.Color.surfaceLine,
+		BackgroundColor3 = Ui.Color.blue,
 		Parent = card,
 	}, { Ui.corner(3) })
 end
@@ -58,7 +61,7 @@ Ui.new("Frame", {
 	Position = UDim2.new(0.5, -5, 0, 50),
 	Size = UDim2.fromOffset(10, 10),
 	Rotation = 45,
-	BackgroundColor3 = Ui.Color.blue,
+	BackgroundColor3 = Ui.Color.gold,
 	BorderSizePixel = 0,
 	Parent = marker,
 }, { Ui.corner(2), Ui.border(1) })
@@ -146,9 +149,9 @@ local function show(): boolean
 		point.WorldPosition = target + Vector3.new(0, if aboveCar then 7.5 else 4.4, 0)
 		for i, bar in bars do
 			local span = if compact then 25 else 56
-			bar.Size = UDim2.fromOffset(span - 4, if compact then 10 else 6)
-			bar.Position = UDim2.fromOffset(42 + (i - 1) * span, if compact then 17 else 30)
-			bar.BackgroundColor3 = if bit32.btest(mask, 2 ^ (i - 1)) then Ui.Color.green else Ui.Color.surfaceLine
+			bar.Size = UDim2.fromOffset(span - 4, if compact then 7 else 4)
+			bar.Position = UDim2.fromOffset(42 + (i - 1) * span, if compact then 18 else 31)
+			bar.BackgroundColor3 = if bit32.btest(mask, 2 ^ (i - 1)) then Ui.Color.gold else Ui.Color.blue
 		end
 		return true
 	end

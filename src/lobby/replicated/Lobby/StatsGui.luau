@@ -99,25 +99,23 @@ local function refresh()
 			if isSelected then "selected" elseif not price and isLoaded then "done" else "normal"
 		)
 		if not price and isLoaded then
-			card.frame.BackgroundColor3 = C.goldLight
 			local border = card.frame:FindFirstChild("Border") :: UIStroke
 			border.Color = if isSelected then C.outline else C.goldDark
 		end
+		local accent = if not price and isLoaded then C.goldDark elseif isSelected then C.greenDark else C.blue
 		card.title.Text = L("Stat." .. stat.Id .. ".Name")
 		card.desc.Text = L("Stat." .. stat.Id .. ".Desc")
 		card.level.Text = if isLoaded then L("Stats.Level", { n = level, max = max }) else L("Stats.Loading")
-		card.level.TextColor3 = if not price and isLoaded then C.ink else C.inkSoft
+		card.level.TextColor3 = accent
 		for i, pip in card.pips do
-			pip.BackgroundColor3 = if isLoaded and i <= level then C.blue else C.white
-			local border = pip:FindFirstChildOfClass("UIStroke") :: UIStroke
-			border.Color = if isLoaded and i <= level then C.outline else C.grayDark
+			pip.BackgroundColor3 = if isLoaded and i <= level then accent else C.surfaceLine
 		end
 		card.current.Text = if isLoaded then effectText(stat, level) else ""
 		card.next.Text = if not isLoaded
 			then ""
 			elseif price then "→ " .. effectText(stat, level + 1)
 			else L("Stats.FullyUpgraded")
-		card.next.TextColor3 = if price then C.greenDark else C.ink
+		card.next.TextColor3 = if price then C.greenDark else C.goldDark
 		if not isLoaded then
 			card.price.set("locked", L("Stats.Loading"))
 		elseif not price then
@@ -198,45 +196,44 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 	frame.Selectable = false
 	local iconHolder = Ui.new("Frame", {
 		Name = "IconHolder",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(56, 56),
+		Position = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(44, 44),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
 	local iconScale = Ui.new("UIScale", { Parent = iconHolder })
-	local icon = Ui.icon(stat.Icon, { Name = "Icon", Size = UDim2.fromScale(1, 1), Parent = iconHolder })
+	local icon = Ui.icon(stat.Icon .. "Art", { Name = "Icon", Size = UDim2.fromScale(1, 1), Parent = iconHolder })
 	local title = Ui.label({
 		Name = "Name",
 		Position = UDim2.fromOffset(8, 72),
-		Size = UDim2.new(1, -16, 0, 46),
+		Size = UDim2.new(1, -24, 0, 46),
 		Text = "",
 		TextSize = 20,
 		TextColor3 = C.ink,
 		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
 		Parent = frame,
 	})
 	local desc = Ui.label({
 		Name = "Desc",
 		Position = UDim2.fromOffset(8, 120),
-		Size = UDim2.new(1, -16, 0, 38),
+		Size = UDim2.new(1, -24, 0, 38),
 		Text = "",
+		FontFace = Ui.Font.medium,
 		TextSize = 16,
 		TextColor3 = C.inkSoft,
 		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = frame,
 	})
 	local level = Ui.label({
 		Name = "Level",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 166),
-		Size = UDim2.new(1, -16, 0, 22),
+		Size = UDim2.new(1, -24, 0, 22),
 		Text = "",
 		TextSize = 16,
 		TextColor3 = C.inkSoft,
-		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
 	})
 	local levelScale = Ui.new("UIScale", { Parent = level })
@@ -244,27 +241,29 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 		Name = "Levels",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 194),
-		Size = UDim2.fromOffset(144, 12),
+		Size = UDim2.new(1, -24, 0, 6),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	}, {
 		Ui.new("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, 6),
+			Padding = UDim.new(0, 4),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 	local pips = {}
-	for i = 1, Crystals.maxLevel(stat) do
+	local steps = Crystals.maxLevel(stat)
+	for i = 1, steps do
 		table.insert(
 			pips,
 			Ui.new("Frame", {
 				Name = "Level" .. i,
-				Size = UDim2.fromOffset(24, 12),
+				Size = UDim2.new(1 / steps, -4 * (steps - 1) / steps, 1, 0),
 				LayoutOrder = i,
-				BackgroundColor3 = C.white,
+				BackgroundColor3 = C.surfaceLine,
+				BorderSizePixel = 0,
 				Parent = pipRow,
-			}, { Ui.corner(4), Ui.border(2, C.grayDark) })
+			}, { Ui.corner(2) })
 		)
 	end
 	local current = Ui.label({
@@ -272,21 +271,20 @@ local function makeCard(parent: Instance, index: number, stat: Crystals.Stat): C
 		Position = UDim2.fromOffset(8, 216),
 		Size = UDim2.new(1, -16, 0, 22),
 		Text = "",
+		FontFace = Ui.Font.medium,
 		TextSize = 16,
 		TextColor3 = C.inkSoft,
-		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
 	})
 	local nextEffect = Ui.label({
 		Name = "Next",
 		Position = UDim2.fromOffset(8, 238),
-		Size = UDim2.new(1, -16, 0, 26),
+		Size = UDim2.new(1, -24, 0, 26),
 		Text = "",
-		TextSize = 18,
+		TextScaled = true,
 		TextColor3 = C.greenDark,
-		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 14 }) })
 	local price = Ui.priceButton("Gem", {
 		Name = "Buy",
 		Text = "",
@@ -359,6 +357,7 @@ local function build()
 		Position = UDim2.fromOffset(24, 8),
 		Size = UDim2.new(1, -224, 0, 40),
 		Text = L("Stats.Hint"),
+		FontFace = Ui.Font.medium,
 		TextSize = 16,
 		TextWrapped = true,
 		TextColor3 = C.inkSoft,
@@ -435,19 +434,19 @@ local function build()
 		for _, card in cards do
 			card.frame.Size = UDim2.fromOffset(180, height)
 			local holder = card.icon.Parent :: Frame
-			local iconSize = if normal then 56 elseif narrow then 40 else 48
+			local iconSize = if normal then 56 elseif narrow then 38 else 46
 			holder.Size = UDim2.fromOffset(iconSize, iconSize)
-			holder.Position = UDim2.new(0.5, 0, 0, if normal then 10 else 8)
-			card.title.Position = UDim2.fromOffset(8, if normal then 72 elseif narrow then 50 else 58)
-			card.title.Size = UDim2.new(1, -16, 0, if narrow then 40 else 46)
-			card.desc.Position = UDim2.fromOffset(8, if normal then 120 elseif narrow then 92 else 106)
-			card.desc.Size = UDim2.new(1, -16, 0, if narrow then 36 else 38)
+			holder.Position = UDim2.fromOffset(12, 7)
+			card.title.Position = UDim2.fromOffset(12, if normal then 62 elseif narrow then 45 else 52)
+			card.title.Size = UDim2.new(1, -24, 0, if narrow then 40 else 44)
+			card.desc.Position = UDim2.fromOffset(12, if normal then 112 elseif narrow then 90 else 100)
+			card.desc.Size = UDim2.new(1, -24, 0, 38)
 			card.level.Position = UDim2.new(0.5, 0, 0, if normal then 166 elseif narrow then 130 else 146)
 			card.pipRow.Position = UDim2.new(0.5, 0, 0, if normal then 194 elseif narrow then 154 else 170)
-			card.current.Position = UDim2.fromOffset(8, if normal then 216 elseif narrow then 170 else 186)
-			card.current.Size = UDim2.new(1, -16, 0, if normal then 22 else 20)
-			card.next.Position = UDim2.fromOffset(8, if normal then 238 elseif narrow then 190 else 206)
-			card.next.Size = UDim2.new(1, -16, 0, if normal then 26 else 24)
+			card.current.Position = UDim2.fromOffset(12, if normal then 212 elseif narrow then 168 else 184)
+			card.current.Size = UDim2.new(1, -24, 0, if normal then 22 else 20)
+			card.next.Position = UDim2.fromOffset(12, if normal then 234 elseif narrow then 188 else 204)
+			card.next.Size = UDim2.new(1, -24, 0, if normal then 26 else 24)
 		end
 		task.defer(function()
 			for _, card in cards do

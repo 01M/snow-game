@@ -1,14 +1,5 @@
 --!strict
--- Ui: общий вид интерфейса обоих мест (стиль «Снежная служба»; палитра — из набора иконок, план 2026-11-11).
--- Тёмно-синие плашки HUD поверх снега, кнопки с синим контуром, нижней «губой» и снежной шапкой, иконки из атласа.
--- Иконки — один PNG 1024x1024 (assets/ui/icons.svg → icons.png), клетка 128 px, номер клетки — Ui.Icons.
--- Шрифт с кириллицей: Nunito.
--- Общий модуль Lobby и House Map (src/shared/replicated/Ui → ReplicatedStorage.Shared.Ui).
--- Design system parts (plan 2026-11-11): Ui.Motion (standard animations), Ui.Sound (UI sounds, silent while
--- the ids are 0), button kinds (Ui.button Kind, Ui.setKind), Ui.toasts (toast stack), Ui.currencyPill, Ui.badge,
--- Ui.tabs, Ui.window (dim, scale rule with layouts, open/close animation, one window at a time, gamepad),
--- Ui.card (card with states), Ui.priceButton (buy button with states), Ui.preloadIcons.
--- Text rule: on gold, text below 24 is navy without an outline (white with an outline blurs at small sizes).
+-- Shared alpine interface for the yard and depot.
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -19,62 +10,59 @@ local UserInputService = game:GetService("UserInputService")
 
 local Ui = {}
 
--- Theme tokens (design system plan 2026-11-11, approved by Oleg). Colours are the palette of the icon set
--- (art/icons/svg): navy outline #1B2A5C, blue, gold, green, red, steel, wood. blueDark and the night shades are
--- own steps. Old names stay (amber = gold, paper = window body, ice = light blue) so screens keep working.
 Ui.Color = {
-	outline = Color3.fromRGB(27, 42, 92), -- #1B2A5C: every stroke and text outline
-	night = Color3.fromRGB(27, 42, 92), -- window headers
-	nightRaised = Color3.fromRGB(38, 57, 122), -- HUD pill fill: lighter than the outline, so the outline shows
-	nightDeep = Color3.fromRGB(18, 29, 66), -- bar background, lip of dark buttons
-	surface = Color3.fromRGB(227, 234, 242), -- window body (cool tint)
-	card = Color3.new(1, 1, 1), -- cards on a window
-	surfaceLine = Color3.fromRGB(169, 184, 204), -- dividers, empty level dots
-	paper = Color3.fromRGB(227, 234, 242), -- = surface
-	paperShade = Color3.fromRGB(169, 184, 204),
-	paperLine = Color3.fromRGB(169, 184, 204),
-	ink = Color3.fromRGB(27, 42, 92), -- text on light surfaces
-	inkSoft = Color3.fromRGB(107, 124, 150),
-	text = Color3.new(1, 1, 1), -- text on dark surfaces
-	textSoft = Color3.fromRGB(169, 184, 204),
-	gold = Color3.fromRGB(255, 200, 61),
-	goldDark = Color3.fromRGB(224, 138, 0),
-	goldLight = Color3.fromRGB(255, 242, 168),
-	amber = Color3.fromRGB(255, 200, 61), -- = gold
-	amberDark = Color3.fromRGB(224, 138, 0),
-	green = Color3.fromRGB(95, 211, 95),
-	greenDark = Color3.fromRGB(46, 158, 68),
-	greenLight = Color3.fromRGB(201, 247, 165),
-	red = Color3.fromRGB(255, 107, 92),
-	redDark = Color3.fromRGB(201, 59, 59),
-	redLight = Color3.fromRGB(255, 179, 168),
-	blue = Color3.fromRGB(42, 127, 214),
-	blueDark = Color3.fromRGB(31, 95, 168),
-	blueLight = Color3.fromRGB(92, 200, 255),
-	ice = Color3.fromRGB(92, 200, 255), -- = blueLight
-	iceDark = Color3.fromRGB(42, 127, 214),
-	gray = Color3.fromRGB(169, 184, 204),
-	grayDark = Color3.fromRGB(107, 124, 150),
-	wood = Color3.fromRGB(185, 122, 74), -- journal clipboard only
-	woodDark = Color3.fromRGB(122, 74, 42),
-	woodLight = Color3.fromRGB(232, 185, 138),
-	white = Color3.new(1, 1, 1),
+	outline = Color3.fromHex("162F37"),
+	night = Color3.fromHex("16373F"),
+	nightRaised = Color3.fromHex("20454C"),
+	nightDeep = Color3.fromHex("0F2934"),
+	surface = Color3.fromHex("F3EDDC"),
+	card = Color3.fromHex("FFFCF2"),
+	surfaceLine = Color3.fromHex("CEC5AE"),
+	paper = Color3.fromHex("F3EDDC"),
+	paperShade = Color3.fromHex("DED5C0"),
+	paperLine = Color3.fromHex("C9BFA7"),
+	ink = Color3.fromHex("193841"),
+	inkSoft = Color3.fromHex("50656A"),
+	text = Color3.fromHex("FFFCF0"),
+	textSoft = Color3.fromHex("C2DADA"),
+	gold = Color3.fromHex("FFBD50"),
+	goldDark = Color3.fromHex("90540F"),
+	goldLight = Color3.fromHex("FFE5A5"),
+	amber = Color3.fromHex("FFBD50"),
+	amberDark = Color3.fromHex("A05817"),
+	green = Color3.fromHex("23765F"),
+	greenDark = Color3.fromHex("165241"),
+	greenLight = Color3.fromHex("D0E8D8"),
+	red = Color3.fromHex("C44036"),
+	redDark = Color3.fromHex("822C27"),
+	redLight = Color3.fromHex("FFB8A0"),
+	blue = Color3.fromHex("2A6487"),
+	blueDark = Color3.fromHex("1B4661"),
+	blueLight = Color3.fromHex("95D5F5"),
+	ice = Color3.fromHex("95D5F5"),
+	iceDark = Color3.fromHex("27668C"),
+	gray = Color3.fromHex("D1D7D1"),
+	grayDark = Color3.fromHex("52656A"),
+	wood = Color3.fromHex("B67547"),
+	woodDark = Color3.fromHex("75432C"),
+	woodLight = Color3.fromHex("E8BD85"),
+	white = Color3.fromHex("FFFFFF"),
 }
 
--- Sizes are design pixels, before scaling (scale rule: text is at least 12 px on screen at the 0.75 floor)
-Ui.Radius = { window = 24, card = 16, button = 14, tag = 8 }
-Ui.Stroke = { window = 4, card = 3, button = 3, chip = 2, text = 2 }
+Ui.Radius = { window = 16, card = 10, button = 10, tag = 6 }
+Ui.Stroke = { window = 2, card = 1, button = 1, chip = 1, text = 1 }
 Ui.TextSize = { title = 32, heading = 24, body = 20, caption = 16 }
 
-local NUNITO = "rbxasset://fonts/families/Nunito.json"
 Ui.Font = {
-	heavy = Font.new(NUNITO, Enum.FontWeight.Heavy), -- titles and numbers
-	bold = Font.new(NUNITO, Enum.FontWeight.ExtraBold), -- body
+	heavy = Font.fromEnum(Enum.Font.BuilderSansExtraBold),
+	bold = Font.fromEnum(Enum.Font.BuilderSansBold),
+	medium = Font.fromEnum(Enum.Font.BuilderSansMedium),
+	numbers = Font.fromEnum(Enum.Font.BuilderSansBold),
 }
 
-Ui.ATLAS = "rbxassetid://101963241650337"
+Ui.ATLAS = "rbxassetid://122998183955792"
 Ui.CELL = 128
--- Номер клетки атласа; порядок как в assets/ui/icons.svg
+-- Cell numbers match assets/ui/dispatch.svg. Robux uses its original standalone artwork.
 Ui.Icons = {
 	Cash = 0,
 	Backpack = 1,
@@ -123,10 +111,30 @@ Ui.Icons = {
 	Gem = 43, -- валюта Crystals
 	Gift = 44, -- ежедневная награда
 	Boots = 45, -- стат Snow Boots
+	DeepPockets = 46,
+	StrongArms = 47,
+	TipJar = 48,
+	CrystalSense = 49,
+	Leave = 50,
+	ToolSnowPusher = 51,
+	ToolSnowblower = 52,
+	Daily = 53,
+	ArrowRight = 54,
+	ArrowLeft = 55,
+	Players = 56,
+	Mountain = 57,
+	Flag = 58,
+	Minus = 59,
+	Pause = 60,
+	Wrench = 61,
+	ChevronDown = 62,
+	Home = 63,
+	SnowBoots = 45,
+	ToolHand = 14,
+	ToolShovel = 5,
 }
--- Отдельные картинки (исходники в art/icons/svg, имя файла — в комментарии): имя иконки → id Image.
--- Одна строка на иконку: чтобы заменить картинку, достаточно поменять id здесь. Если id есть и не 0,
--- Ui.setIcon берёт картинку вместо клетки атласа; 0 или нет записи — остаётся клетка атласа.
+
+-- Full colour artwork for inventory, keepsakes and selected large illustrations.
 Ui.Images = {
 	-- first set
 	Gem = 133085172126638, -- crystal
@@ -187,38 +195,20 @@ Ui.Images = {
 	Trumpet = 104035019236525, -- trumpet
 	Snowman = 96390519370066, -- snowman
 } :: { [string]: number }
--- Имена без своей клетки в атласе: какую клетку показать, если картинки нет
-local ATLAS_FALLBACK: { [string]: string } = {
-	DeepPockets = "Backpack",
-	SnowBoots = "Boots",
-	StrongArms = "Hand",
-	TipJar = "Cash",
-	CrystalSense = "Gem",
-	Leave = "Upgrade",
-	ToolHand = "Hand",
-	ToolShovel = "Shovel",
-	ToolSnowPusher = "Shovel",
-	ToolSnowblower = "Shovel",
-}
--- Снежные шапки в строке 6 атласа: широкая и короткая
-local SNOW_CAP_WIDE = { Vector2.new(0, 768), Vector2.new(512, 128) }
-local SNOW_CAP_SHORT = { Vector2.new(512, 768), Vector2.new(256, 128) }
-
--- Цвета кнопок: лицо и «губа»
 local BUTTON_COLORS = {
-	green = { Ui.Color.green, Ui.Color.greenDark, Ui.Color.white },
-	amber = { Ui.Color.amber, Ui.Color.amberDark, Ui.Color.white },
-	red = { Ui.Color.red, Ui.Color.redDark, Ui.Color.white },
-	blue = { Ui.Color.blue, Ui.Color.blueDark, Ui.Color.white },
+	green = { Ui.Color.green, Ui.Color.greenDark, Ui.Color.text },
+	amber = { Ui.Color.amber, Ui.Color.amberDark, Ui.Color.ink },
+	red = { Ui.Color.red, Ui.Color.redDark, Ui.Color.text },
+	blue = { Ui.Color.blue, Ui.Color.blueDark, Ui.Color.text },
 	paper = { Ui.Color.card, Ui.Color.surfaceLine, Ui.Color.ink },
-	gray = { Ui.Color.gray, Ui.Color.grayDark, Ui.Color.white },
+	gray = { Ui.Color.gray, Ui.Color.grayDark, Ui.Color.inkSoft },
 	night = { Ui.Color.nightRaised, Ui.Color.nightDeep, Ui.Color.text },
 }
 export type ButtonColor = "green" | "amber" | "red" | "blue" | "paper" | "gray" | "night"
 -- Button kinds by meaning; "disabled" does not press and answers with the error sound
 export type ButtonKind = "primary" | "secondary" | "danger" | "reward" | "neutral" | "disabled"
 local KIND_COLORS: { [string]: ButtonColor } = {
-	primary = "green",
+	primary = "red",
 	secondary = "blue",
 	danger = "red",
 	reward = "amber",
@@ -385,17 +375,8 @@ end
 function Ui.border(thickness: number?, color: Color3?): Instance
 	return Ui.new("UIStroke", {
 		Color = color or Ui.Color.outline,
-		Thickness = thickness or 3,
+		Thickness = thickness or 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Round,
-	})
-end
-
--- Тёмная обводка текста (для надписей поверх мира и на цветных кнопках)
-function Ui.textStroke(thickness: number?): Instance
-	return Ui.new("UIStroke", {
-		Color = Ui.Color.outline,
-		Thickness = thickness or 2,
 		LineJoinMode = Enum.LineJoinMode.Round,
 	})
 end
@@ -408,20 +389,76 @@ function Ui.label(props: { [string]: any }, children: { any }?): TextLabel
 	return Ui.new("TextLabel", props, children)
 end
 
--- Иконка: отдельная картинка из Ui.Images, иначе клетка атласа
+-- Colour illustrations use an Art suffix. Keep marks readable when a price changes
+-- from full-colour Robux to a one-colour lock, or a hidden find is revealed.
+local function inkFor(parent: Instance?): Color3
+	while parent and parent:IsA("GuiObject") do
+		if parent.BackgroundTransparency < 0.8 then
+			local c = parent.BackgroundColor3
+			return if c.R * 0.3 + c.G * 0.6 + c.B * 0.1 > 0.6 then Ui.Color.ink else Ui.Color.text
+		end
+		parent = parent.Parent
+	end
+	return Ui.Color.ink
+end
+
+-- Artwork only. All lettering, prices and counters remain localised in Luau.
+-- For the layout including the sampling gutters see assets/ui/postcard.cjs.
+local POSTCARD = "rbxassetid://91813477787016"
+local prints: { [string]: { number } } = {
+	StampShop = { 0, 0 },
+	StampUpgrades = { 256, 0 },
+	StampDaily = { 512, 0 },
+	StampInvite = { 768, 0 },
+	BackpackArt = { 0, 256 },
+	JournalArt = { 256, 256 },
+	ShopArt = { 512, 256 },
+	CashArt = { 768, 256 },
+	Ticket = { 0, 512, 640, 224 },
+	GemArt = { 640, 512, 192, 224 },
+	StarArt = { 832, 512, 192, 224 },
+	Valley = { 8, 776, 1008, 240 },
+}
+
+local function setPrint(image: ImageLabel, rect: { number })
+	image.Image = POSTCARD
+	image.ImageColor3 = Ui.Color.white
+	image.ImageRectOffset = Vector2.new(rect[1], rect[2])
+	image.ImageRectSize = Vector2.new(rect[3] or 256, rect[4] or 256)
+end
+
+function Ui.art(name: string, props: { [string]: any }): ImageLabel
+	props.BackgroundTransparency = 1
+	props.ScaleType = Enum.ScaleType.Fit
+	local image: ImageLabel = Ui.new("ImageLabel", props)
+	setPrint(image, prints[name])
+	return image
+end
+
 function Ui.setIcon(image: any, name: string)
-	local id = Ui.Images[name]
-	if id and id ~= 0 then
-		image.Image = "rbxassetid://" .. id
-		image.ImageRectOffset = Vector2.zero
-		image.ImageRectSize = Vector2.zero
-		image.ScaleType = Enum.ScaleType.Fit
+	if prints[name] then
+		setPrint(image, prints[name])
 		return
 	end
-	local index = Ui.Icons[ATLAS_FALLBACK[name] or name]
+	local icons: { [string]: number } = Ui.Icons
+	local index = icons[name]
+	local art = string.match(name, "^(.+)Art$")
+	if art or name == "Robux" or (index and index >= 32 and index <= 40) then
+		local id = Ui.Images[art or name]
+		if id then
+			image.Image = "rbxassetid://" .. id
+			image.ImageColor3 = Ui.Color.white
+			image.ImageRectOffset = Vector2.zero
+			image.ImageRectSize = Vector2.zero
+			return
+		end
+	end
 	if index == nil then
 		warn("[Ui] нет иконки " .. name)
 		index = Ui.Icons.Question
+	end
+	if image.Image ~= Ui.ATLAS then
+		image.ImageColor3 = inkFor(image.Parent)
 	end
 	image.Image = Ui.ATLAS
 	image.ImageRectOffset = Vector2.new((index % 8) * Ui.CELL, (index // 8) * Ui.CELL)
@@ -434,68 +471,42 @@ function Ui.icon(name: string, props: { [string]: any }?): ImageLabel
 	p.ScaleType = Enum.ScaleType.Fit
 	local image = Ui.new("ImageLabel", p)
 	Ui.setIcon(image, name)
+	if p.ImageColor3 then
+		image.ImageColor3 = p.ImageColor3
+	end
 	return image
 end
 
--- Снежная шапка поверх верхнего края объекта (ZIndex выше, без кликов)
-function Ui.snowCap(parent: GuiObject, short: boolean?, height: number?): ImageLabel
-	local rect = if short then SNOW_CAP_SHORT else SNOW_CAP_WIDE
-	local h = height or 22
-	return Ui.new("ImageLabel", {
-		Name = "SnowCap",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, -math.floor(h * 0.62)),
-		Size = UDim2.new(1, 8, 0, h),
-		BackgroundTransparency = 1,
-		Image = Ui.ATLAS,
-		ImageRectOffset = rect[1],
-		ImageRectSize = rect[2],
-		ScaleType = Enum.ScaleType.Stretch,
-		ZIndex = parent.ZIndex + 2,
-		Active = false,
-		Parent = parent,
-	})
-end
-
--- «Губа» снизу: тёмная полоса через градиент (без лишних Frame)
-local function lipColors(face: Color3, dark: Color3, share: number): ColorSequence
-	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, face),
-		ColorSequenceKeypoint.new(1 - share - 0.001, face),
-		ColorSequenceKeypoint.new(1 - share, dark),
-		ColorSequenceKeypoint.new(1, dark),
-	})
-end
-
-local function lip(face: Color3, dark: Color3, share: number): UIGradient
-	return Ui.new("UIGradient", { Rotation = 90, Color = lipColors(face, dark, share) })
-end
-
--- Цвет текста кнопки: на золотой мелкий текст (меньше 24) — тёмно-синий без обводки, иначе цвет из таблицы
-local function buttonTextColor(color: ButtonColor, textSize: number): Color3
-	if color == "amber" and textSize < 24 then
-		return Ui.Color.ink
+-- A four-point highlight, sized in design pixels and clear of the input layer.
+function Ui.spark(parent: GuiObject, position: UDim2, size: number, color: Color3)
+	for _, fraction in { Vector2.new(0.16, 1), Vector2.new(0.78, 0.16), Vector2.new(0.4, 0.4) } do
+		Ui.new("Frame", {
+			Name = "Glint",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Rotation = if fraction.X == fraction.Y then 45 else 0,
+			Size = UDim2.fromOffset(math.max(1, size * fraction.X), math.max(1, size * fraction.Y)),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Parent = parent,
+		})
 	end
-	return BUTTON_COLORS[color][3]
 end
 
--- Перекрасить кнопку (например, «Купить» → «Куплено»)
 function Ui.paint(button: GuiObject, color: ButtonColor)
 	local c = BUTTON_COLORS[color]
-	button.BackgroundColor3 = Ui.Color.white
-	local gradient = button:FindFirstChild("Lip") :: UIGradient?
-	if gradient then
-		local share = (gradient:GetAttribute("Share") :: number?) or 0.12
-		gradient.Color = lipColors(c[1], c[2], share)
-	end
+	button.BackgroundColor3 = c[1]
 	local text = button:FindFirstChild("Text") :: TextLabel?
 	if text then
-		local textColor = buttonTextColor(color, text.TextSize)
-		text.TextColor3 = textColor
-		local s = text:FindFirstChildOfClass("UIStroke")
-		if s then
-			s.Enabled = textColor == Ui.Color.white
-		end
+		text.TextColor3 = c[3]
+	end
+	local icon = button:FindFirstChild("Icon") :: ImageLabel?
+	if icon and icon.Image == Ui.ATLAS then
+		icon.ImageColor3 = c[3]
+	end
+	local edge = button:FindFirstChildOfClass("UIStroke")
+	if edge then
+		edge.Color = c[2]
 	end
 end
 
@@ -513,7 +524,6 @@ export type ButtonProps = {
 	TextSize: number?,
 	Icon: string?,
 	IconSize: number?,
-	Snow: boolean?,
 	Radius: number?,
 	Size: UDim2,
 	Position: UDim2?,
@@ -522,10 +532,9 @@ export type ButtonProps = {
 	Parent: Instance?,
 }
 
--- Кнопка: лицо + губа + контур, иконка слева или по центру, текст; при нажатии слегка «проседает» (Motion.press),
--- под мышью чуть растёт, на нажатие — звук click (у disabled — error). Вид: Kind (по смыслу) или Color (старый способ)
+-- Visible labels and glyphs share a single foreground colour.
 function Ui.button(p: ButtonProps): TextButton
-	local color: ButtonColor = p.Color or (if p.Kind then KIND_COLORS[p.Kind] else "green")
+	local color: ButtonColor = p.Color or (if p.Kind then KIND_COLORS[p.Kind] else "red")
 	local c = BUTTON_COLORS[color]
 	local button = Ui.new("TextButton", {
 		Name = p.Name or "Button",
@@ -533,15 +542,11 @@ function Ui.button(p: ButtonProps): TextButton
 		Position = p.Position or UDim2.new(),
 		AnchorPoint = p.AnchorPoint or Vector2.zero,
 		LayoutOrder = p.LayoutOrder or 0,
-		BackgroundColor3 = Ui.Color.white,
+		BackgroundColor3 = c[1],
 		AutoButtonColor = false,
 		Text = "",
 		Parent = p.Parent,
-	}, { Ui.corner(p.Radius or Ui.Radius.button), Ui.border(Ui.Stroke.button) })
-	local gradient = lip(c[1], c[2], 0.12)
-	gradient.Name = "Lip"
-	gradient:SetAttribute("Share", 0.12)
-	gradient.Parent = button
+	}, { Ui.corner(p.Radius or Ui.Radius.button), Ui.border(Ui.Stroke.button, c[2]) })
 	local scale = Ui.new("UIScale", { Parent = button })
 
 	local iconSize = p.IconSize or 0
@@ -550,7 +555,7 @@ function Ui.button(p: ButtonProps): TextButton
 		Ui.icon(p.Icon, {
 			Name = "Icon",
 			AnchorPoint = Vector2.new(if onlyIcon then 0.5 else 0, 0.5),
-			Position = if onlyIcon then UDim2.new(0.5, 0, 0.5, -2) else UDim2.new(0, 10, 0.5, -2),
+			Position = if onlyIcon then UDim2.new(0.5, 0, 0.5, 0) else UDim2.new(0, 12, 0.5, 0),
 			Size = if iconSize > 0 then UDim2.fromOffset(iconSize, iconSize) else UDim2.fromScale(0.7, 0.7),
 			SizeConstraint = if iconSize > 0 then Enum.SizeConstraint.RelativeXY else Enum.SizeConstraint.RelativeYY,
 			Parent = button,
@@ -560,28 +565,21 @@ function Ui.button(p: ButtonProps): TextButton
 		local left = if p.Icon then (if iconSize > 0 then iconSize + 14 else 0) else 10
 		local text = Ui.label({
 			Name = "Text",
-			Position = UDim2.new(0, left, 0, -2),
+			Position = UDim2.new(0, left, 0, 0),
 			Size = UDim2.new(1, -left - 10, 1, 0),
 			Text = p.Text,
 			TextSize = p.TextSize or 22,
-			TextColor3 = buttonTextColor(color, p.TextSize or 22),
+			TextColor3 = c[3],
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextWrapped = true,
 			Parent = button,
-		}, { Ui.textStroke(2) })
-		local s = text:FindFirstChildOfClass("UIStroke")
-		if s then
-			s.Enabled = text.TextColor3 == Ui.Color.white
-		end
+		})
 		-- Иконка без заданного размера: квадрат по высоте, текст справа от неё
 		if p.Icon and iconSize == 0 then
-			text.Position = UDim2.new(0, 0, 0, -2)
+			text.Position = UDim2.new()
 			text.Size = UDim2.new(1, -10, 1, 0)
 			Ui.new("UIPadding", { PaddingLeft = UDim.new(0.7, 0), Parent = text })
 		end
-	end
-	if p.Snow then
-		Ui.snowCap(button, true)
 	end
 
 	if p.Kind == "disabled" then
@@ -621,13 +619,12 @@ function Ui.button(p: ButtonProps): TextButton
 	return button
 end
 
--- Тёмная плашка HUD (полупрозрачная, со скруглением «таблеткой»)
 function Ui.pill(props: { [string]: any }, children: { any }?): Frame
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.Color.nightRaised
 	props.BackgroundTransparency = props.BackgroundTransparency or 0.1
 	local frame = Ui.new("Frame", props, children)
-	Ui.corner("full").Parent = frame
-	Ui.border(3).Parent = frame
+	Ui.corner(Ui.Radius.button).Parent = frame
+	Ui.border(1).Parent = frame
 	return frame
 end
 
@@ -653,25 +650,18 @@ end
 -- Полоса прогресса: возвращает рамку и функцию set(доля, цвет?)
 function Ui.bar(props: { [string]: any }): (Frame, (number, Color3?) -> ())
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.Color.nightDeep
-	local frame = Ui.new("Frame", props, { Ui.corner("full"), Ui.border(2) })
+	local frame = Ui.new("Frame", props, { Ui.corner(3) })
 	local fill = Ui.new("Frame", {
 		Name = "Fill",
 		Size = UDim2.fromScale(0, 1),
 		BackgroundColor3 = Ui.Color.white,
 		Parent = frame,
-	}, { Ui.corner("full") })
-	local gradient = lip(Ui.Color.ice, Ui.Color.iceDark, 0.3)
-	gradient.Parent = fill
+	}, { Ui.corner(3) })
 	local function set(share: number, color: Color3?)
 		share = math.clamp(share, 0, 1)
 		fill.Visible = share > 0
 		fill.Size = UDim2.fromScale(share, 1)
-		local face = color or Ui.Color.ice
-		local dark = if face == Ui.Color.amber
-			then Ui.Color.amberDark
-			elseif face == Ui.Color.green then Ui.Color.greenDark
-			else Ui.Color.iceDark
-		gradient.Color = lipColors(face, dark, 0.3)
+		fill.BackgroundColor3 = color or Ui.Color.gold
 	end
 	return frame, set
 end
@@ -732,20 +722,25 @@ function Ui.currencyPill(icon: string, props: { [string]: any }): CurrencyPill
 		Parent = frame,
 	})
 	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 16), Parent = frame })
-	local iconSize = math.floor(height * 0.74)
-	Ui.icon(icon, { Name = "Icon", Size = UDim2.fromOffset(iconSize, iconSize), LayoutOrder = 1, Parent = frame })
+	local iconSize = math.floor(height * 0.59)
+	Ui.icon(
+		if Ui.Images[icon] then icon .. "Art" else icon,
+		{ Name = "Icon", Size = UDim2.fromOffset(iconSize, iconSize), LayoutOrder = 1, Parent = frame }
+	)
 	local amount = Ui.label({
 		Name = "Amount",
+		FontFace = Ui.Font.numbers,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromOffset(0, height),
 		AutomaticSize = Enum.AutomaticSize.X,
 		Text = "...",
 		TextSize = math.floor(height * 0.5),
 		LayoutOrder = 2,
 		Parent = frame,
-	})
+	}, { Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 2) }) })
 	local tag = Ui.label({
 		Name = "Tag",
-		Size = UDim2.fromOffset(0, math.floor(height * 0.4)),
+		Size = UDim2.fromOffset(0, math.floor(height * 0.44)),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 0,
 		BackgroundColor3 = Ui.Color.amber,
@@ -827,7 +822,7 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 	): (Frame, TextLabel, UIScale)
 		local style = TOAST_STYLE[kind]
 		local height = if big then 66 else 50
-		local iconSize = if big then 54 else 36
+		local iconSize = if big then 40 else 28
 		local frame = Ui.pill({
 			Name = "Toast",
 			LayoutOrder = order,
@@ -845,7 +840,7 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 			Parent = frame,
 		})
 		Ui.new("UIPadding", {
-			PaddingLeft = UDim.new(0, if icon then 8 else 20),
+			PaddingLeft = UDim.new(0, if icon then 14 else 20),
 			PaddingRight = UDim.new(0, 20),
 			Parent = frame,
 		})
@@ -867,9 +862,6 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 			LayoutOrder = 2,
 			Parent = frame,
 		})
-		if style[2] == Ui.Color.white then
-			Ui.textStroke(2).Parent = label
-		end
 		local scale: UIScale = Ui.new("UIScale", { Parent = frame })
 		Motion.pop(scale)
 		return frame, label, scale
@@ -1006,12 +998,12 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 			Parent = frame,
 		})
 		if item.Icon then
-			Ui.icon(item.Icon, { Name = "Icon", Size = UDim2.fromOffset(40, 40), Parent = button })
+			Ui.icon(item.Icon, { Name = "Icon", Size = UDim2.fromOffset(28, 28), Parent = button })
 		end
 		Ui.label({
 			Name = "Label",
-			Position = UDim2.new(0, if item.Icon then 62 else 14, 0, -2),
-			Size = UDim2.new(1, if item.Icon then -72 else -28, 1, 0),
+			Position = UDim2.new(0, if item.Icon then 50 else 14, 0, -2),
+			Size = UDim2.new(1, if item.Icon then -60 else -28, 1, 0),
 			Text = item.Text,
 			TextScaled = true,
 			TextColor3 = Ui.Color.ink,
@@ -1127,8 +1119,10 @@ function Ui.preloadIcons()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	iconCache = gui
+	Ui.icon("Snow", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
+	Ui.art("Ticket", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
 	for name, id in Ui.Images do
-		if id ~= 0 then
+		if id ~= 0 and not prints[name .. "Art"] then
 			Ui.new("ImageLabel", {
 				Name = name,
 				Size = UDim2.fromOffset(2, 2),
@@ -1232,7 +1226,7 @@ function Ui.window(p: WindowProps): Window
 			Size = UDim2.new(1, 0, 0, 68),
 			BackgroundColor3 = Ui.Color.night,
 			Parent = root,
-		}, { Ui.corner(Ui.Radius.window - 4) })
+		}, { Ui.corner(Ui.Radius.window) })
 		-- the header's lower corners are square
 		Ui.new("Frame", {
 			AnchorPoint = Vector2.new(0, 1),
@@ -1243,8 +1237,23 @@ function Ui.window(p: WindowProps): Window
 			Parent = header,
 		})
 		if p.Icon then
-			Ui.icon(p.Icon, { Position = UDim2.fromOffset(18, 10), Size = UDim2.fromOffset(46, 46), Parent = header })
+			Ui.icon(p.Icon, {
+				Name = "HeaderIcon",
+				Position = UDim2.fromOffset(20, 16),
+				Size = UDim2.fromOffset(36, 36),
+				ImageColor3 = Ui.Color.gold,
+				Parent = header,
+			})
 		end
+		local landscape = Ui.art("Valley", {
+			Name = "Valley",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.fromScale(0.44, 1),
+			Parent = header,
+		})
+		landscape.ScaleType = Enum.ScaleType.Stretch
+		Ui.corner(Ui.Radius.window).Parent = landscape
 		Ui.label({
 			Name = "Title",
 			Position = UDim2.fromOffset(if p.Icon then 74 else 22, 0),
@@ -1253,7 +1262,7 @@ function Ui.window(p: WindowProps): Window
 			TextScaled = true,
 			Parent = header,
 		}, { Ui.new("UITextSizeConstraint", { MaxTextSize = Ui.TextSize.title, MinTextSize = Ui.TextSize.caption }) })
-		Ui.snowCap(root, false, 30)
+
 		body = Ui.new("Frame", {
 			Name = "Body",
 			Position = UDim2.fromOffset(0, 68),
@@ -1264,12 +1273,13 @@ function Ui.window(p: WindowProps): Window
 	end
 	local closeButton = Ui.button({
 		Name = "Close",
-		Kind = "danger",
+		Color = "red",
 		Icon = "Close",
+		IconSize = 24,
 		Radius = Ui.Radius.card,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -8, 0, 8),
-		Size = UDim2.fromOffset(60, 60),
+		Position = UDim2.new(1, -36, 0, 34),
+		Size = UDim2.fromOffset(48, 48),
 		Parent = root,
 	})
 	closeButton.ZIndex = 6

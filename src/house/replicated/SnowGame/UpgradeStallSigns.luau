@@ -77,15 +77,15 @@ function Signs.upgrade(anchor: BasePart): (number, number?, boolean) -> ()
 	local gui = surface(anchor, anchor, "CounterPlaque", "Counter_CreamEnamel", Vector2.new(784, 156))
 	local title = Ui.label({
 		Name = "Title",
-		Position = UDim2.fromOffset(40, -4),
-		Size = UDim2.fromOffset(704, 80),
+		Position = UDim2.fromOffset(40, 0),
+		Size = UDim2.fromOffset(704, 76),
 		FontFace = Ui.Font.bold,
 		Text = "",
-		TextSize = 76,
+		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = gui,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 68 }) })
 	Ui.new("Frame", {
 		Name = "PrintedRule",
 		Position = UDim2.fromOffset(40, 78),
@@ -97,21 +97,22 @@ function Signs.upgrade(anchor: BasePart): (number, number?, boolean) -> ()
 	})
 	local cashIcon = Ui.icon(
 		"CashS",
-		{ Name = "Cash", Position = UDim2.fromOffset(30, 78), Size = UDim2.fromOffset(76, 76), Parent = gui }
+		{ Name = "Cash", Position = UDim2.fromOffset(36, 85), Size = UDim2.fromOffset(64, 64), Parent = gui }
 	)
+	cashIcon.ImageColor3 = Ui.Color.ink
 	local price = Ui.label({
 		Name = "Price",
-		Position = UDim2.fromOffset(112, 72),
-		Size = UDim2.fromOffset(250, 86),
+		Position = UDim2.fromOffset(112, 78),
+		Size = UDim2.fromOffset(250, 76),
 		Text = "",
-		TextSize = 84,
+		FontFace = Ui.Font.numbers,
 		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		Parent = gui,
-	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 52, MaxTextSize = 84 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 68 }) })
 	local state = Ui.new("Frame", {
 		Name = "State",
-		Position = UDim2.fromOffset(418, 80),
+		Position = UDim2.fromOffset(418, 85),
 		Size = UDim2.fromOffset(326, 64),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -123,13 +124,13 @@ function Signs.upgrade(anchor: BasePart): (number, number?, boolean) -> ()
 		Size = UDim2.fromOffset(262, 64),
 		FontFace = Ui.Font.bold,
 		Text = "",
-		TextSize = 44,
+		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		Parent = state,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 44 }) })
 	local maximum = Ui.label({
 		Name = "Maximum",
-		Position = UDim2.fromOffset(40, 80),
+		Position = UDim2.fromOffset(40, 85),
 		Size = UDim2.fromOffset(704, 64),
 		FontFace = Ui.Font.bold,
 		Text = "",
@@ -174,7 +175,7 @@ function Signs.productTag(anchor: BasePart): WorldUi.Sign
 		TextColor3 = Ui.Color.ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
-	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 34, MaxTextSize = 42 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 42 }) })
 	Ui.new("Frame", {
 		Name = "PrintedRule",
 		Position = UDim2.fromOffset(18, 125),
@@ -198,7 +199,7 @@ function Signs.productTag(anchor: BasePart): WorldUi.Sign
 		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		Parent = frame,
-	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 28, MaxTextSize = 40 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 40 }) })
 	local status = Ui.label({ Name = "Status", Text = "", Visible = false, Parent = frame })
 	return { frame = frame, title = title, detail = detail, status = status, mark = mark }
 end

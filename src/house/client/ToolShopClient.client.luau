@@ -49,14 +49,15 @@ local function consider(inst: Instance)
 			local title = inst:WaitForChild("TextLabel", 5)
 			if title then
 				title.FontFace = Ui.Font.heavy
-				title.TextColor3 = Ui.Color.goldLight
-				title.BackgroundColor3 = Ui.Color.night
+				title.TextScaled = true
+				title.TextColor3 = Ui.Color.text
+				title.BackgroundColor3 = Ui.Color.nightRaised
 				title.BackgroundTransparency = 0
 				title.TextStrokeTransparency = 1
 				title.Text = L("Shop.ToolsSign")
 				for _, child in title:GetChildren() do
 					if child:IsA("UIStroke") then
-						child.Color = Ui.Color.outline
+						child.Enabled = false
 					end
 				end
 			end

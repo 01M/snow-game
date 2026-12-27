@@ -20,9 +20,7 @@ type Card = {
 	mark: ImageLabel,
 	status: TextLabel,
 	ring: UIStroke,
-	attention: UIScale,
 	pop: UIScale,
-	today: boolean,
 }
 local window: Ui.Window? = nil
 local cards: { Card } = {}
@@ -49,7 +47,8 @@ local function formatTime(seconds: number): string
 	return string.format("%02d:%02d:%02d", seconds // 3600, (seconds // 60) % 60, seconds % 60)
 end
 local function updateStatus()
-	if not statusLabel or not timerLabel or not statusIcon then
+	local icon = statusIcon
+	if not statusLabel or not timerLabel or not icon then
 		return
 	end
 	if notice and notice.expires <= os.clock() then
@@ -62,7 +61,8 @@ local function updateStatus()
 		elseif ready() then L("Daily.Ready")
 		else L("Daily.Already")
 	statusLabel.TextColor3 = if notice then notice.color else C.ink
-	Ui.setIcon(statusIcon, if notice then notice.icon elseif ready() then "Gift" else "Clock")
+	Ui.setIcon(icon, if notice then notice.icon elseif ready() then "Gift" else "Clock")
+	icon.ImageColor3 = if notice then notice.color elseif ready() then C.goldDark else C.inkSoft
 	timerLabel.Text = if not loaded()
 		then ""
 		elseif ready() then L("Daily.ResetHint")
@@ -82,24 +82,26 @@ local function refresh()
 		local isClaimed = Daily.isClaimed(claimed, day)
 		local missed = day < n and not isClaimed
 		local isToday = day == n
+		local active = isToday and ready() and not isClaimed
 		Ui.setCardState(card.frame, if isClaimed then "done" elseif missed then "locked" else "normal")
-		if milestone and not missed then
-			card.frame.BackgroundColor3 = C.goldLight
-		end
-		if isToday and ready() then
+		if active then
+			card.frame.BackgroundColor3 = C.red
+			card.ring.Color = C.redDark
+		elseif isClaimed then
 			card.frame.BackgroundColor3 = C.greenLight
-			card.ring.Color = C.greenDark
+		elseif milestone and not missed then
+			card.ring.Color = C.goldDark
 		end
-		card.ring.Thickness = if isToday then 3 else 2
 		card.title.Text = L("Daily.Day", { n = day })
-		card.title.TextColor3 = if missed then C.inkSoft else C.ink
+		card.title.TextColor3 = if active then C.text elseif missed then C.inkSoft else C.ink
 		if celebratingDay ~= day then
 			card.amount.Text = "+" .. Ui.number(Daily.rewardFor(day))
 		end
-		card.amount.TextColor3 = if missed then C.inkSoft else C.ink
-		Ui.setIcon(card.icon, if milestone then "Gift" else "Gem")
+		card.amount.TextColor3 = if active then C.text elseif missed then C.inkSoft else C.ink
+		Ui.setIcon(card.icon, if milestone then "GiftArt" else "GemArt")
 		card.icon.ImageTransparency = if missed then 0.6 elseif isClaimed then 0.2 else 0
 		card.star.Visible = milestone
+		card.star.ImageColor3 = if active then C.gold else C.goldDark
 		card.star.ImageTransparency = if missed then 0.6 else 0
 		card.status.Text = L(
 			if isClaimed
@@ -108,13 +110,13 @@ local function refresh()
 				elseif isToday then "Daily.Today"
 				else "Daily.Upcoming"
 		)
-		card.status.TextColor3 = if isClaimed or (isToday and ready()) then C.greenDark else C.inkSoft
+		card.status.TextColor3 = if active then C.text elseif isClaimed then C.greenDark else C.inkSoft
 		Ui.setIcon(
 			card.mark,
 			if isClaimed then "Check" elseif missed then "Close" elseif isToday then "Clock" else "Lock"
 		)
+		card.mark.ImageColor3 = card.status.TextColor3
 		card.mark.ImageTransparency = if missed then 0.3 else 0
-		card.today = isToday and ready()
 	end
 	local text = claimButton:FindFirstChild("Text") :: TextLabel
 	text.Text = if claiming
@@ -196,7 +198,7 @@ local function makeCard(parent: Instance, index: number): Card
 		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.new(1, -44, 0, 26),
 		Text = "",
-		TextSize = 20,
+		TextSize = 17,
 		TextColor3 = C.ink,
 		Parent = frame,
 	})
@@ -204,41 +206,38 @@ local function makeCard(parent: Instance, index: number): Card
 		Name = "Bonus",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -10, 0, 9),
-		Size = UDim2.fromOffset(20, 20),
+		Size = UDim2.fromOffset(18, 18),
 		Parent = frame,
 	})
 	local reward = Ui.new("Frame", {
 		Name = "Reward",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.51),
-		Size = UDim2.fromOffset(136, 48),
+		Size = UDim2.new(1, -24, 0, 40),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
 	local pop = Ui.new("UIScale", { Parent = reward })
-	local iconHolder = Ui.new("Frame", {
-		Name = "IconHolder",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(28, 24),
-		Size = UDim2.fromOffset(48, 48),
-		BackgroundTransparency = 1,
+	local icon = Ui.icon("Gem", {
+		Name = "Icon",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(40, 40),
 		Parent = reward,
 	})
-	local attention = Ui.new("UIScale", { Parent = iconHolder })
-	local icon = Ui.icon("Gem", { Name = "Icon", Size = UDim2.fromScale(1, 1), Parent = iconHolder })
 	local amount = Ui.label({
 		Name = "Amount",
-		Position = UDim2.fromOffset(58, 0),
-		Size = UDim2.fromOffset(78, 48),
+		Position = UDim2.fromOffset(43, 0),
+		Size = UDim2.new(1, -43, 1, 0),
 		Text = "",
-		TextSize = 28,
+		FontFace = Ui.Font.numbers,
+		TextSize = 29,
 		TextColor3 = C.ink,
 		Parent = reward,
 	})
 	local state = Ui.new("Frame", {
 		Name = "State",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -7),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -7),
 		Size = UDim2.fromOffset(0, 22),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
@@ -255,6 +254,7 @@ local function makeCard(parent: Instance, index: number): Card
 	local status = Ui.label({
 		Name = "Status",
 		Size = UDim2.fromOffset(0, 22),
+		FontFace = Ui.Font.medium,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Text = "",
 		TextSize = 16,
@@ -271,9 +271,7 @@ local function makeCard(parent: Instance, index: number): Card
 		mark = mark,
 		status = status,
 		ring = frame:FindFirstChild("Border") :: UIStroke,
-		attention = attention,
 		pop = pop,
-		today = false,
 	}
 end
 local function build()
@@ -300,6 +298,7 @@ local function build()
 		Position = UDim2.fromOffset(20, 8),
 		Size = UDim2.new(1, -220, 0, 40),
 		Text = L("Daily.Hint"),
+		FontFace = Ui.Font.medium,
 		TextSize = 16,
 		TextColor3 = C.inkSoft,
 		TextWrapped = true,
@@ -351,6 +350,7 @@ local function build()
 	})
 	timerLabel = Ui.label({
 		Name = "Timer",
+		FontFace = Ui.Font.medium,
 		Position = UDim2.fromOffset(0, 30),
 		Size = UDim2.new(1, -320, 0, 24),
 		Text = "",
@@ -387,20 +387,12 @@ local function build()
 	for _, name in { "DailyDay", "DailyClaimed", "DailyReady" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
-	local elapsed, tickTime = 0, 0
+	local tickTime = 0
 	RunService.Heartbeat:Connect(function(dt)
 		if not currentWindow.isOpen() then
 			return
 		end
-		elapsed += dt
 		tickTime += dt
-		for _, card in cards do
-			card.attention.Scale = if card.today
-					and not claiming
-					and not Ui.Motion.reduced()
-				then 1 + 0.04 * math.sin(elapsed * 3)
-				else 1
-		end
 		if tickTime >= 1 then
 			tickTime = 0
 			updateStatus()

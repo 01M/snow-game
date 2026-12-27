@@ -63,11 +63,11 @@ local function makeEntry(parent: Instance, item: any, isPass: boolean, order: nu
 	local card = Ui.card({ Name = item.Key, LayoutOrder = order, Parent = parent })
 	local tile: Frame = Ui.new("Frame", {
 		Name = "IconTile",
-		BackgroundColor3 = Ui.Color.nightRaised,
+		BackgroundColor3 = if isPass then Ui.Color.goldLight else Ui.Color.greenLight,
 		Parent = card,
-	}, { Ui.corner(Ui.Radius.card), Ui.border(2) })
+	}, { Ui.corner(Ui.Radius.card), Ui.border(1, Ui.Color.surfaceLine) })
 	Ui.icon(
-		item.Icon,
+		item.Icon .. "Art",
 		{ Name = "Icon", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = tile }
 	)
 	local title = Ui.label({
@@ -124,7 +124,7 @@ local function makeEntry(parent: Instance, item: any, isPass: boolean, order: nu
 		AutomaticSize = Enum.AutomaticSize.X,
 		LayoutOrder = 1,
 		Parent = button,
-	}, { Ui.textStroke(2) })
+	})
 	Ui.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -202,7 +202,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	})
 	local root = window.root
 	local header = root:FindFirstChild("Header") :: Frame
-	local snow = root:FindFirstChild("SnowCap") :: ImageLabel
+
 	local body = window.body
 	local panel: Frame = Ui.new("Frame", {
 		Name = "Panel",
@@ -226,10 +226,10 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	end
 	root.BackgroundTransparency = 1
 	panel.Parent = root
-	snow.Position = UDim2.new(0.5, 0, 0, -8)
-	snow.Size = UDim2.new(1, 8, 0, 22)
+
 	local headerTitle = header:FindFirstChild("Title") :: TextLabel
-	local headerIcon = header:FindFirstChildOfClass("ImageLabel") :: ImageLabel
+	local headerIcon = header:FindFirstChild("HeaderIcon") :: ImageLabel
+	local landscape = header:FindFirstChild("Valley") :: ImageLabel
 	local previewTag = Ui.label({
 		Name = "Preview",
 		Text = L("Shop.PreviewShort"),
@@ -440,9 +440,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		local mode = window.layout()
 		local p = PROFILE[mode]
 		local desktop = mode == "normal"
-		-- Mobile tabs occupy the header: keep the snow above its edge instead of over their tops.
-		snow.Position = UDim2.new(0.5, 0, 0, if desktop then -8 else -14)
-		snow.Size = UDim2.new(1, 8, 0, if desktop then 22 else 14)
+
 		local selected: { Entry } = {}
 		for _, entry in entries do
 			if entry.isPass == (active == "Passes") then
@@ -498,6 +496,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		local panelH = math.min(p.maxH, headerH + navH + contentH + FOOTER)
 		panel.Size = UDim2.fromOffset(width, panelH)
 		header.Size = UDim2.new(1, 0, 0, headerH)
+		landscape.Visible = desktop
 		headerIcon.Position = UDim2.fromOffset(16, (headerH - 44) / 2)
 		headerIcon.Size = UDim2.fromOffset(44, 44)
 		headerTitle.Position = UDim2.fromOffset(72, 0)
@@ -512,7 +511,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		previewTag.AnchorPoint = Vector2.new(if desktop then 1 else 0, 0.5)
 		previewTag.Size = UDim2.fromOffset(if desktop then 186 else 132, if desktop then 26 else 38)
 		previewTag.TextWrapped = true
-		window.closeButton.Size = UDim2.fromOffset(64, 64)
+		window.closeButton.Size = UDim2.fromOffset(48, 48)
 		window.closeButton.Position = UDim2.new(1, -40, 0, headerH / 2)
 		body.Position = UDim2.fromOffset(0, headerH)
 		body.Size = UDim2.new(1, 0, 1, -headerH)
@@ -632,8 +631,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			Ui.setKind(button, "disabled")
 		end
 		entry.action.TextColor3 = text.TextColor3
-		local actionStroke = entry.action:FindFirstChildOfClass("UIStroke") :: UIStroke
-		actionStroke.Enabled = text.TextColor3 == Ui.Color.white
+
 		-- Owned/unavailable states remain focusable so controller users can read and scroll every card.
 		-- The Shop controller guards every activation; a disabled state never issues a payment request.
 		button.Selectable = true
@@ -650,6 +648,9 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			elseif kind == "reward" then Ui.Color.gold
 			else Ui.Color.nightRaised
 		messageText.TextColor3 = if kind == "idle" or kind == "reward" then Ui.Color.ink else Ui.Color.white
+		if messageIcon.Image == Ui.ATLAS then
+			messageIcon.ImageColor3 = messageText.TextColor3
+		end
 		if text ~= lastMessage then
 			lastMessage = text
 			if kind ~= "idle" then

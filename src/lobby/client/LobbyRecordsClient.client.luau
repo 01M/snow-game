@@ -64,7 +64,7 @@ local function draw(board: Print, rows: { any })
 	for index, row in board.rows do
 		local entry = rows[index]
 		local valid = typeof(entry) == "table" and typeof(entry.n) == "string" and typeof(entry.c) == "number"
-		row.rank.Text = if valid then tostring(index) else ""
+		row.rank.Text = if valid then string.format("%02d", index) else ""
 		row.name.Text = if valid then entry.n else ""
 		row.snow.Text = if valid then Ui.number(math.floor(entry.c)) else ""
 		if valid then
@@ -95,7 +95,7 @@ local function build(board: Instance)
 	local start, step = 0.275, 0.082
 	local left, center, right = Enum.TextXAlignment.Left, Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 	local ink, muted = Ui.Color.ink, Ui.Color.inkSoft
-	local title = label(panel, "Title", UDim2.fromScale(0.06, 0.027), UDim2.fromScale(0.88, 0.126), 46, center, ink)
+	local title = label(panel, "Title", UDim2.fromScale(0.064, 0.025), UDim2.fromScale(0.87, 0.126), 42, left, ink)
 	local player =
 		label(panel, "PlayerColumn", UDim2.fromScale(0.165, 0.170), UDim2.fromScale(0.48, 0.071), 23, left, muted)
 	local portions =
@@ -121,10 +121,12 @@ local function build(board: Instance)
 			BackgroundTransparency = if i % 2 == 1 then 0.945 else 1,
 			Parent = panel,
 		})
-		local rank = label(row, "Rank", UDim2.fromScale(0.006, 0), UDim2.fromScale(0.08, 1), 30, center, ink)
+		local rank = label(row, "Rank", UDim2.fromScale(0.006, 0), UDim2.fromScale(0.08, 1), 27, center, muted)
+		rank.FontFace = Ui.Font.numbers
 		local name = label(row, "PlayerName", UDim2.fromScale(0.116, 0), UDim2.fromScale(0.56, 1), 30, left, ink)
-		name.FontFace = Ui.Font.bold
+		name.FontFace = Ui.Font.medium
 		local snow = label(row, "Snow", UDim2.fromScale(0.70, 0), UDim2.fromScale(0.293, 1), 30, right, ink)
+		snow.FontFace = Ui.Font.numbers
 		table.insert(rows, { rank = rank, name = name, snow = snow })
 	end
 	local empty = label(panel, "Empty", UDim2.fromScale(0.07, 0.46), UDim2.fromScale(0.86, 0.12), 30, center, muted)

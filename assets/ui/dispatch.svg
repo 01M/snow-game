@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 192 192"
+     fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <title>Dispatch · winter service</title>
+  <desc>Monochrome interface signs in 8 columns of 128 px cells. RGB tint supplied by the UI. Cell 21 is reserved for the platform currency.</desc>
+
+  <g id="Cash">
+    <rect x="2" y="5" width="20" height="14" rx="2"/>
+    <circle cx="12" cy="12" r="3.2"/>
+    <path d="M5.5 12h.2m12.6 0h.2"/>
+  </g>
+  <g id="Backpack" transform="translate(24 0)">
+    <path d="M5 10a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v9q0 2-2 2H7q-2 0-2-2ZM10 5V3q0-1 1-1h2q1 0 1 1v2M2 12v5m20-5v5"/>
+    <path d="M9 9h6m-6 8v-4h6v4"/>
+  </g>
+  <g id="Snow" transform="translate(48 0)">
+    <path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9.5 3.6 12 6l2.5-2.4M3.5 10l3.3-1-.82-3.36M3.5 14l3.3 1-.82 3.36M9.5 20.4 12 18l2.5 2.4M20.5 14l-3.3 1 .82 3.36M20.5 10l-3.3-1 .82-3.36"/>
+  </g>
+  <g id="Shop" transform="translate(72 0)">
+    <path d="M4 12v8h16v-8M5 4h14l3 6a3.4 3.4 0 0 1-6.67 0 3.4 3.4 0 0 1-6.66 0A3.4 3.4 0 0 1 2 10ZM9 20v-4h5v4M8.67 10l.9-6m5.76 6-.9-6"/>
+  </g>
+  <g id="Journal" transform="translate(96 0)">
+    <rect x="5" y="3" width="15" height="18" rx="2"/>
+    <path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h3"/>
+  </g>
+  <g id="Shovel" transform="translate(120 0)">
+    <path d="m3 15 4-4 6 6-4 4H3Zm7-1 6.5-6.5m-2-2L17 3l4 4-2.5 2.5h-2l-2-2Z"/>
+  </g>
+  <g id="Boost" transform="translate(144 0)">
+    <path fill="#fff" stroke-width="1.4" d="M13.6 2h4.1l-4.4 7.6H20L8.9 22l1.7-9.1H4Z"/>
+  </g>
+  <g id="Vip" transform="translate(168 0)">
+    <path d="m2.5 6.5 5.6 4L12 4l3.9 6.5 5.6-4-2 10h-15ZM6 20h12"/>
+  </g>
+
+  <g id="Clock" transform="translate(0 24)">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 6.5V12l3.5 2.2"/>
+  </g>
+  <g id="Invite" transform="translate(24 24)">
+    <circle cx="9" cy="7.4" r="4"/>
+    <path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m3-13v6m-3-3h6"/>
+  </g>
+  <g id="Music" transform="translate(48 24)">
+    <path d="M9 17V6l11-3v11M9 10l11-3"/>
+    <path fill="#fff" stroke="none" d="M10 17c0 2.5-1.9 4.3-4.7 4.3a3.1 3.1 0 0 1-3.3-3C2 15.6 5 14 8 14.7l2 .4Zm11-3c0 2.5-1.9 4.3-4.7 4.3a3.1 3.1 0 0 1-3.3-3c0-2.7 3-4.3 6-3.6l2 .4Z"/>
+  </g>
+  <g id="Close" transform="translate(72 24)">
+    <path stroke-width="2.6" d="m5 5 14 14M19 5 5 19"/>
+  </g>
+  <g id="Check" transform="translate(96 24)">
+    <path stroke-width="2.7" d="m3.5 12 5.6 5.7L20.5 6.4"/>
+  </g>
+  <g id="Lock" transform="translate(120 24)">
+    <rect x="4" y="10" width="16" height="11" rx="2"/>
+    <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/>
+  </g>
+  <g id="Hand" transform="translate(144 24)">
+    <path d="M7 13V5a1.75 1.75 0 0 1 3.5 0v5-6.5a1.75 1.75 0 0 1 3.5 0V10 5a1.75 1.75 0 0 1 3.5 0v6-3.1a1.75 1.75 0 0 1 3.5 0V14a7.5 7.5 0 0 1-7.5 7.5h-.8a7 7 0 0 1-5.5-2.6l-4.5-5.5a1.86 1.86 0 0 1 2.6-2.6Z"/>
+  </g>
+  <g id="AutoSell" transform="translate(168 24)">
+    <path d="M3 10a9.2 9.2 0 0 1 16.8-2.6M21 4v5h-5m5 5a9.2 9.2 0 0 1-16.8 2.6M3 20v-5h5"/>
+    <circle cx="12" cy="12" r="3.1"/>
+  </g>
+
+  <g id="CashS" transform="translate(0 48)">
+    <circle cx="12" cy="12" r="8.7"/>
+    <path d="M14.5 8.7h-3.6c-2.7 0-2.7 3.3 0 3.3h2.2c2.7 0 2.7 3.3 0 3.3H9.5M12 7.1v1.5m0 6.8v1.5" stroke-width="1.7"/>
+  </g>
+  <g id="CashM" transform="translate(24 48)">
+    <ellipse cx="12" cy="7" rx="8" ry="3.6"/>
+    <path d="M4 7v10c0 4.8 16 4.8 16 0V7M4 12c0 4.8 16 4.8 16 0"/>
+  </g>
+  <g id="CashL" transform="translate(48 48)">
+    <path d="M2 8h20v12H2Zm3-4h14M8 8v12m8-12v12"/>
+    <path d="M5 13v2m14-2v2" stroke-width="1.5"/>
+  </g>
+  <g id="Blizzard" transform="translate(72 48)">
+    <path d="M3 8h8a3 3 0 1 0-3-3m-6 7h17a3 3 0 1 0-2.8-4M5 16h9a3 3 0 1 1-3 3"/>
+  </g>
+  <g id="Star" transform="translate(96 48)">
+    <path d="m12 2.5 2.95 5.96 6.55 1.02-4.74 4.61 1.1 6.6L12 17.54l-5.86 3.15 1.1-6.6-4.74-4.61 6.55-1.02Z"/>
+  </g>
+  <!-- 21: Robux is rendered from the original image. -->
+  <g id="Play" transform="translate(144 48)">
+    <path fill="#fff" d="M6 4.6q0-1.7 1.55-.82l12.9 7.41q1.35.81 0 1.62l-12.9 7.41Q6 21.1 6 19.4Z"/>
+  </g>
+  <g id="Plus" transform="translate(168 48)">
+    <path stroke-width="2.5" d="M4 12h16m-8-8v16"/>
+  </g>
+
+  <g id="SnowPile" transform="translate(0 72)">
+    <path d="M2 19a5 5 0 0 1 3.6-5A6.7 6.7 0 0 1 18 10.4a5 5 0 0 1 4 5V19ZM12 14c.8-2.3 2.5-3.6 6-3.6"/>
+  </g>
+  <g id="Tasks" transform="translate(24 72)">
+    <path d="m3 6 1.6 1.6L8 4.2M3 12l1.6 1.6L8 10.2M3 18l1.6 1.6L8 16.2M12 6h9m-9 6h9m-9 6h7"/>
+  </g>
+  <g id="Tips" transform="translate(48 72)">
+    <path d="M9 17C9 13 5 13 5 9a7 7 0 0 1 14 0c0 4-4 4-4 8Zm1 4h4m-2-4v-6m-2-2 2 2 2-2"/>
+  </g>
+  <g id="Upgrade" transform="translate(72 72)">
+    <path d="m4 11 8-7 8 7M4 19l8-7 8 7" stroke-width="2.6"/>
+  </g>
+  <g id="Melter" transform="translate(96 72)">
+    <path d="m3 3 3 5h12l3-5Zm2 5v11q0 2 2 2h10q2 0 2-2V8"/>
+    <path fill="#fff" stroke="none" d="M12 19c-4 0-4.5-4.2-2.1-6.3l.6 1.6c1.3-1.3 1.6-2.4 1.2-4.4 5 2.9 5.3 9.1.3 9.1Z"/>
+  </g>
+  <g id="Question" transform="translate(120 72)">
+    <circle cx="12" cy="12" r="9.5"/>
+    <path d="M9.1 9.4a2.9 2.7 0 1 1 4.5 2.2Q12 12.5 12 14"/>
+    <circle cx="12" cy="17.3" r="1.2" fill="#fff" stroke="none"/>
+  </g>
+  <g id="Range" transform="translate(144 72)">
+    <circle cx="12" cy="12" r="7.4"/>
+    <circle cx="12" cy="12" r="2.3" fill="#fff" stroke="none"/>
+    <path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>
+  </g>
+  <g id="Width" transform="translate(168 72)">
+    <path d="M2 5v14M22 5v14M5.5 12h13m-10-3-3 3 3 3m7-6 3 3-3 3"/>
+  </g>
+
+  <g id="Mitten" transform="translate(0 96)">
+    <path d="M7 17V8a6 6 0 0 1 12 0v5a7 7 0 0 1-1.5 4M7 10 5.8 8.8a2.2 2.2 0 0 0-3.1 3.1L7.5 17M6.5 17h12v4h-12Z"/>
+  </g>
+  <g id="Keys" transform="translate(24 96)">
+    <path d="M12.1 9.5a5.3 5.3 0 1 0-3.2 3.2L11 14.6h3v3h3v3h4v-3Zm-5-2.4.2.2"/>
+  </g>
+  <g id="Teddy" transform="translate(48 96)">
+    <path d="M6 8a3 3 0 1 1 3-4q3-1.6 6 0a3 3 0 1 1 3 4c0 7-12 7-12 0ZM6.9 12.1c-5.5 1.2-5.2 6.8-.1 4.6m10.3-4.6c5.5 1.2 5.2 6.8.1 4.6M10 20h4M12 9.1h.1"/>
+    <circle cx="7.5" cy="19" r="2.6"/>
+    <circle cx="16.5" cy="19" r="2.6"/>
+  </g>
+  <g id="Scarf" transform="translate(72 96)">
+    <path d="M6 4h12a3 3 0 1 1 0 6H6a3 3 0 1 1 0-6ZM6 10l-2 8 6 1.5 2-9.5M14 10v8h6l-2-8M5 19l-.5 2m4-.9-.3 1.4M15 19v2m4-2v2M11 4l-2 6"/>
+  </g>
+  <g id="Hat" transform="translate(96 96)">
+    <path d="M5 14v-2a7 7 0 0 1 14 0v2M12 5V2m-1 0h2M5 14h14q2 0 2 2v2q0 2-2 2H5q-2 0-2-2v-2q0-2 2-2ZM8 15v4m4-4v4m4-4v4"/>
+  </g>
+  <g id="Glasses" transform="translate(120 96)">
+    <path d="m2.5 12 1.7-6h2m15.3 6-1.7-6h-2M10 13a2.5 2.5 0 0 1 4 0M2.5 11h7.2a.5.5 0 0 1 .5.5V14a3.9 3.9 0 0 1-7.8 0Zm19.1 0h-7.2a.5.5 0 0 0-.5.5V14a3.9 3.9 0 0 0 7.8 0Z"/>
+  </g>
+  <g id="AlarmClock" transform="translate(144 96)">
+    <path d="M2.5 6 6.5 2M17.5 2l4 4M5.5 21.5l1.7-2.4m11.3 2.4-1.7-2.4M12 8.7v4l3 1.6"/>
+    <circle cx="12" cy="12.5" r="8"/>
+  </g>
+  <g id="Trumpet" transform="translate(168 96)">
+    <path d="M2 10h10q5 0 9-6v14q-4-5-9-5H6a3.5 3.5 0 0 0 0 7h6q3 0 3-3.4M2 9v2m5-4v3m4-3v3m-4 3v3m4-3v3"/>
+  </g>
+
+  <g id="Snowman" transform="translate(0 120)">
+    <path d="M7.8 11a5 5 0 0 1-.2-5m8.8 0a5 5 0 0 1-.2 5M7 12h10M4 6h16M8 5V2h8v3M8 12c-5 4-4 9 0 9h8c4 0 5-5 0-9m-4 4h.1M5.3 15 2 12m16.7 3 3.3-3"/>
+  </g>
+  <g id="Gear" transform="translate(24 120)">
+    <path d="M10 2h4l.7 2.9 2.2.9 2.7-1.3 2 3.6-2.2 2v3.8l2.2 2-2 3.6-2.7-1.3-2.2.9L14 22h-4l-.7-2.9-2.2-.9-2.7 1.3-2-3.6 2.2-2v-3.8l-2.2-2 2-3.6 2.7 1.3 2.2-.9Z"/>
+    <circle cx="12" cy="12" r="3.6"/>
+  </g>
+  <g id="Map" transform="translate(48 120)">
+    <path d="M2.5 6.2 9 3l6 3 6.5-3v14.8L15 21l-6-3-6.5 3ZM9 3v15m6-12v15"/>
+  </g>
+  <g id="Gem" transform="translate(72 120)">
+    <path d="m2 10 5-6h10l5 6-10 11Zm0 0h20M10.5 4 8 10l4 11 4-11-2.5-6"/>
+  </g>
+  <g id="Gift" transform="translate(96 120)">
+    <path d="M4 12v9h16v-9M2.5 8h19v4h-19ZM12 8v13m0-13C6 8 4 6.5 5 3.7S12 2 12 8c0-6 6-7.1 7-4.3S18 8 12 8Z"/>
+  </g>
+  <g id="Boots" transform="translate(120 120)">
+    <path d="M4 3h10v9l5.5 2.1q2.5 1 2.5 3.8V21H3v-6l1-3ZM4 17h17M10 7h4m-4 4h4M5 17v3m4-3v3m7-3v3"/>
+  </g>
+  <g id="DeepPockets" transform="translate(144 120)">
+    <path d="M4 4h16v12l-8 5-8-5ZM4 8l8 4 8-4m-8 7v.1"/>
+  </g>
+  <g id="StrongArms" transform="translate(168 120)">
+    <path d="M3 8v8m3-11v14M18 5v14m3-11v8M6 12h12"/>
+  </g>
+
+  <g id="TipJar" transform="translate(0 144)">
+    <path d="M6 9h12M7 9v1l-2 2v7q0 2 2 2h10q2 0 2-2v-7l-2-2V9"/>
+    <circle cx="12" cy="4" r="2.2"/>
+    <circle cx="12" cy="15" r="2.4"/>
+  </g>
+  <g id="CrystalSense" transform="translate(24 144)">
+    <path d="m3 10 3-4h7l3 4-6.5 9Zm0 0h13M19 4q5 6 0 12m-2-9q2.5 3 0 6M7 21h5"/>
+  </g>
+  <g id="Leave" transform="translate(48 144)">
+    <path d="M11 3H4v18h7m-2-9h13m-5-5 5 5-5 5"/>
+  </g>
+  <g id="ToolSnowPusher" transform="translate(72 144)">
+    <path d="M3 14h18v7H3ZM8 14 6 3h12l-2 11M3 18h18"/>
+  </g>
+  <g id="ToolSnowblower" transform="translate(96 144)">
+    <path d="m3 4 3 1 4 8m2 6h9V9h-2q-5 0-7 4H8m4-3V5l3-2 2 2-2.5 2v3"/>
+    <circle cx="8" cy="17" r="4"/>
+  </g>
+  <g id="Daily" transform="translate(120 144)">
+    <path d="M4 5h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V6q0-1 1-1ZM3 9h18M8 3v3m8-3v3M8.5 15l2.6 2.5 4.6-4.9"/>
+  </g>
+  <g id="ArrowRight" transform="translate(144 144)">
+    <path d="M3 12h18m-7-7 7 7-7 7"/>
+  </g>
+  <g id="ArrowLeft" transform="translate(168 144)">
+    <path d="M21 12H3m7-7-7 7 7 7"/>
+  </g>
+
+  <g id="Players" transform="translate(0 168)">
+    <path d="M2 20v-1.5q0-4.5 4.5-4.5h5q4.5 0 4.5 4.5V20M16 4a3.5 3.5 0 0 1 0 7m2 3q4 1 4 6"/>
+    <circle cx="9" cy="7.5" r="3.8"/>
+  </g>
+  <g id="Mountain" transform="translate(24 168)">
+    <path d="M2 20 9 5l8 15ZM12 11l4-8 6 17h-5M6.5 10l2 1.8 2.5-2.5"/>
+  </g>
+  <g id="Flag" transform="translate(48 168)">
+    <path d="M5 22V3h14l-3.4 5L19 13H5"/>
+  </g>
+  <g id="Minus" transform="translate(72 168)">
+    <path d="M4 12h16"/>
+  </g>
+  <g id="Pause" transform="translate(96 168)">
+    <path fill="#fff" d="M6 4h3v16H6Zm9 0h3v16h-3Z"/>
+  </g>
+  <g id="Wrench" transform="translate(120 168)">
+    <path d="M12 8a6 6 0 0 1 7-5.8l-4 4 2.8 2.8 4-4a6 6 0 0 1-7.2 6.9l-8.2 8.2a2.5 2.5 0 0 1-3.5-3.5l9.1-8.1Z"/>
+  </g>
+  <g id="ChevronDown" transform="translate(144 168)">
+    <path d="M4 8l8 8 8-8"/>
+  </g>
+  <g id="Home" transform="translate(168 168)">
+    <path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/>
+  </g>
+</svg>

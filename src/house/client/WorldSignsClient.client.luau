@@ -11,11 +11,10 @@ local zone = melter:WaitForChild("SellZone") :: BasePart
 local billboard = zone:WaitForChild("MelterBillboard") :: BillboardGui
 WorldUi.billboard(billboard, Vector2.new(4.6, 1.2), Vector3.new(0, 1.8, 5.8), 40)
 local fallback = WorldUi.sign(billboard, "", "")
-fallback.title.TextColor3 = Ui.Color.goldLight
 fallback.title.Size = UDim2.fromScale(0.9, 0.42)
 fallback.detail.Position = UDim2.fromScale(0.05, 0.51)
 fallback.detail.Size = UDim2.fromScale(0.9, 0.37)
-fallback.detail.TextColor3 = Ui.Color.text
+fallback.detail.FontFace = Ui.Font.medium
 fallback.mark:Destroy()
 fallback.status:Destroy()
 
@@ -30,7 +29,8 @@ local title = Ui.label({
 	Text = "",
 	TextScaled = true,
 	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = Ui.Color.goldLight,
+	FontFace = Ui.Font.heavy,
+	TextColor3 = Ui.Color.text,
 	Parent = print,
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 70 }) })
 local hint = Ui.label({
@@ -39,9 +39,9 @@ local hint = Ui.label({
 	Size = UDim2.fromScale(0.80, 0.30),
 	Text = "",
 	TextScaled = true,
-	FontFace = Ui.Font.bold,
+	FontFace = Ui.Font.medium,
 	TextXAlignment = Enum.TextXAlignment.Center,
-	TextColor3 = Ui.Color.text,
+	TextColor3 = Ui.Color.textSoft,
 	Parent = print,
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 38 }) })
 

@@ -90,17 +90,15 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 
 	local title = Ui.label({
 		Name = "Title",
-		-- Optical alignment: Nunito's line box includes space above its visible capitals.
-		Position = UDim2.fromOffset(53, -4),
-		Size = UDim2.fromOffset(424, 80),
+		Position = UDim2.fromOffset(46, 0),
+		Size = UDim2.fromOffset(438, 74),
 		Text = "",
 		FontFace = Ui.Font.bold,
-		TextSize = 80,
 		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = gui,
-	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 76, MaxTextSize = 80 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 68 }) })
 	Ui.new("Frame", {
 		Name = "PrintedRule",
 		Position = UDim2.fromOffset(46, 75),
@@ -118,22 +116,23 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	-- Centre the actual coin circle (not its sparkle) against the price's visible digits.
 	local cashMark = Ui.icon("CashS", {
 		Name = "Cash",
-		Position = UDim2.fromOffset(-10, -3),
-		Size = UDim2.fromOffset(80, 80),
+		Position = UDim2.fromOffset(2, 6),
+		Size = UDim2.fromOffset(64, 64),
 		Parent = row,
 	})
+	cashMark.ImageColor3 = Ui.Color.ink
 	local detail = Ui.label({
 		Name = "Price",
-		Position = UDim2.fromOffset(70, -6),
-		Size = UDim2.fromOffset(130, 88),
+		Position = UDim2.fromOffset(72, 0),
+		Size = UDim2.fromOffset(128, 76),
 		Text = "",
-		TextSize = 88,
+		FontFace = Ui.Font.numbers,
+		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		Parent = row,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 68 }) })
 	local state = Ui.new("Frame", {
 		Name = "State",
 		Position = UDim2.fromOffset(246, 74),
@@ -143,10 +142,11 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 	})
 	local check = Ui.icon("Check", {
 		Name = "Check",
-		Position = UDim2.fromOffset(-10, 0),
-		Size = UDim2.fromOffset(76, 76),
+		Position = UDim2.fromOffset(0, 10),
+		Size = UDim2.fromOffset(56, 56),
 		Parent = state,
 	})
+	check.ImageColor3 = Ui.Color.ink
 	local alert = warning(state)
 	local status = Ui.label({
 		Name = "Label",
@@ -154,10 +154,10 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 		Size = UDim2.fromOffset(190, 76),
 		FontFace = Ui.Font.bold,
 		Text = "",
-		TextSize = 44,
+		TextScaled = true,
 		TextColor3 = Ui.Color.ink,
 		Parent = state,
-	})
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 44 }) })
 	return function(name: string, price: number, owned: boolean, affordable: boolean)
 		title.Text = name
 		-- Keep the list price as reference after purchase; ownership is communicated in its own column.

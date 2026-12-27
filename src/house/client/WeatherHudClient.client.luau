@@ -13,19 +13,18 @@ local group = hud:WaitForChild("TopLeft")
 local taskCard = group:WaitForChild("TaskCard") :: Frame
 local pct = math.round((Weather.Power - 1) * 100)
 
-local card: Frame = Ui.new("Frame", {
+local card: Frame = Ui.pill({
 	Name = "Weather",
 	Visible = false,
-	BackgroundColor3 = Ui.Color.nightRaised,
-	BackgroundTransparency = 0.05,
-	Size = UDim2.new(1, 0, 0, 100),
+	Size = UDim2.new(1, 0, 0, 90),
 	Parent = group,
-}, { Ui.corner(Ui.Radius.card), Ui.border() })
+})
 
 local function position()
-	card.Position = UDim2.fromOffset(0, if taskCard.Visible then taskCard.Size.Y.Offset + 16 else 0)
+	card.Position = UDim2.fromOffset(0, if taskCard.Visible then taskCard.Size.Y.Offset + 8 else 0)
 end
 taskCard:GetPropertyChangedSignal("Visible"):Connect(position)
+taskCard:GetPropertyChangedSignal("Size"):Connect(position)
 position()
 
 -- Компас на значке указывает на площадку даже за спиной. Сам снежок не вращается.
@@ -39,9 +38,9 @@ local direction = Ui.new("Frame", {
 	Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
+		Size = UDim2.fromOffset(12, 12),
 		Rotation = 45,
-		BackgroundColor3 = Ui.Color.white,
+		BackgroundColor3 = Ui.Color.text,
 		BorderSizePixel = 0,
 	}),
 })
@@ -64,10 +63,11 @@ local emblem = Ui.new("Frame", {
 	Position = direction.Position,
 	Size = direction.Size,
 	Parent = card,
-}, { Ui.corner("full"), Ui.border(2) })
+}, { Ui.corner("full"), Ui.border(1) })
 local icon = Ui.icon("Snow", {
-	Position = UDim2.fromOffset(2, 2),
-	Size = UDim2.fromOffset(32, 32),
+	Position = UDim2.fromOffset(6, 6),
+	Size = UDim2.fromOffset(24, 24),
+	ImageColor3 = Ui.Color.ink,
 	Parent = emblem,
 })
 
@@ -80,21 +80,26 @@ local function label(name: string, x: number, y: number, width: number, size: nu
 		TextScaled = true,
 		TextXAlignment = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left,
 		Parent = card,
-	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = size, MinTextSize = 16 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = size, MinTextSize = 13 }) })
 end
-local title = label("Title", 62, 6, 181, 20)
-local clock = label("Time", 248, 6, 68, 20, true)
-local action = label("Action", 62, 29, 192, 17)
-local count = label("Count", 258, 29, 58, 17, true)
+local title = label("Title", 60, 6, 178, 18)
+local clock = label("Time", 238, 6, 60, 18, true)
+clock.FontFace = Ui.Font.numbers
+local action = label("Action", 60, 28, 184, 17)
+action.FontFace = Ui.Font.medium
+local count = label("Count", 246, 28, 52, 16, true)
+count.FontFace = Ui.Font.numbers
+count.TextColor3 = Ui.Color.textSoft
 local bar, setBar = Ui.bar({
 	Name = "Progress",
-	Position = UDim2.fromOffset(14, 59),
-	Size = UDim2.new(1, -28, 0, 9),
+	Position = UDim2.fromOffset(14, 55),
+	Size = UDim2.new(1, -28, 0, 5),
 	Parent = card,
 })
-local reward = label("Reward", 14, 71, 302, 16)
+local reward = label("Reward", 14, 62, 284, 16)
+reward.FontFace = Ui.Font.medium
 reward.Text = L("Weather.Reward", { pct = pct, seconds = Weather.BoostSeconds })
-reward.TextColor3 = Ui.Color.goldLight
+reward.TextColor3 = Ui.Color.textSoft
 
 -- Пока открыт ввод чата или длинный тост заходит на карточку, уступаем ему место.
 local function hasRoom(): boolean
@@ -131,7 +136,7 @@ local function countdown(event: Weather.Event)
 	card.Visible = hasRoom()
 	pointTo(event)
 	clock.Text = string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
-	clock.TextColor3 = if seconds <= 10 then Ui.Color.gold else Ui.Color.white
+	clock.TextColor3 = if seconds <= 10 then Ui.Color.gold else Ui.Color.text
 	pending = task.delay(math.min(time, 0.15), countdown, event)
 end
 
@@ -146,15 +151,15 @@ local function refresh()
 		return
 	end
 	local boost = event.phase == "boost"
-	local color = if boost then Ui.Color.green else Weather.colors[event.kind]
-	title.TextColor3 = color:Lerp(Ui.Color.white, 0.25)
+	local color = if boost then Ui.Color.gold else Weather.colors[event.kind]:Lerp(Ui.Color.textSoft, 0.4)
+	title.TextColor3 = color
 	emblem.BackgroundColor3 = color
 	Ui.setIcon(icon, if boost then "Boost" else "Snow")
-	card.Size = UDim2.new(1, 0, 0, if boost then 60 else 100)
+	card.Size = UDim2.new(1, 0, 0, if boost then 58 else 90)
 	count.Visible = not boost
 	reward.Visible = not boost
 	bar.Visible = not boost
-	action.Size = UDim2.fromOffset(if boost then 254 else 192, 24)
+	action.Size = UDim2.fromOffset(if boost then 238 else 184, 24)
 	if boost then
 		title.Text = L("Weather.Boost")
 		action.Text = L("Weather.Power", { pct = pct })

@@ -67,7 +67,7 @@ function WorldUi.sign(parent: Instance, title: string, detail: string, props: { 
 	p.BackgroundColor3 = Ui.Color.nightRaised
 	p.BorderSizePixel = 0
 	p.Size = p.Size or UDim2.fromScale(1, 1)
-	local frame = Ui.new("Frame", p, { Ui.corner(Ui.Radius.tag), Ui.border(Ui.Stroke.chip) }) :: Frame
+	local frame = Ui.new("Frame", p, { Ui.corner(Ui.Radius.tag) }) :: Frame
 	frame.Parent = parent
 	local heading = Ui.label({
 		Name = "Title",
@@ -75,6 +75,8 @@ function WorldUi.sign(parent: Instance, title: string, detail: string, props: { 
 		Size = UDim2.fromScale(0.9, 0.32),
 		Text = title,
 		TextScaled = true,
+		FontFace = Ui.Font.heavy,
+		TextColor3 = Ui.Color.text,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 32 }) })
@@ -84,7 +86,7 @@ function WorldUi.sign(parent: Instance, title: string, detail: string, props: { 
 		Size = UDim2.fromScale(0.9, 0.27),
 		Text = detail,
 		TextScaled = true,
-		TextColor3 = Ui.Color.goldLight,
+		TextColor3 = Ui.Color.textSoft,
 		FontFace = Ui.Font.bold,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = frame,
@@ -109,13 +111,14 @@ function WorldUi.sign(parent: Instance, title: string, detail: string, props: { 
 end
 
 function WorldUi.purchase(sign: Sign, price: number, owned: boolean, affordable: boolean)
-	local color = if owned then Ui.Color.goldLight elseif affordable then Ui.Color.greenLight else Ui.Color.redLight
+	local color = if owned then Ui.Color.textSoft elseif affordable then Ui.Color.text else Ui.Color.gold
 	sign.detail.Text = if owned then L("Shop.Owned") else L("Shop.CashPrice", { price = Ui.number(price) })
-	sign.detail.TextColor3 = color
+	sign.detail.TextColor3 = Ui.Color.text
 	sign.status.Text =
 		L(if owned then "World.Purchase.Ready" elseif affordable then "Shop.Buy" else "World.Purchase.Short")
 	sign.status.TextColor3 = color
 	Ui.setIcon(sign.mark, if owned then "Check" elseif affordable then "Shop" else "Lock")
+	sign.mark.ImageColor3 = color
 end
 
 function WorldUi.prompt(prompt: ProximityPrompt)

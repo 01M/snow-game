@@ -40,7 +40,7 @@ local function summary(parent: Frame): (Career.View) -> ()
 		Ui.border(),
 		Ui.new("UIGradient", { Color = ColorSequence.new(C.nightRaised, C.night), Rotation = 60 }),
 	})
-	Ui.icon("Star", {
+	Ui.icon("StarArt", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.16, 0.39),
 		Size = UDim2.fromScale(0.23, 0.54),
@@ -161,7 +161,7 @@ local function badge(parent: Frame, index: number): (Career.Badge) -> ()
 		patch.BackgroundColor3 = if complete then C.goldLight elseif earned then C.white else C.surface
 		for i, star in stars do
 			star.ImageTransparency = if i <= item.tier then 0 else 0.69
-			star.ImageColor3 = if i <= item.tier then C.white else C.grayDark
+			star.ImageColor3 = if i <= item.tier then C.goldDark else C.grayDark
 		end
 		title.Text = L("Career.Badge." .. item.id)
 		value.Text = if complete then L("Career.Max") else Ui.number(item.value) .. " / " .. Ui.number(item.goal)

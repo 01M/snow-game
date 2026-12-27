@@ -22,6 +22,7 @@ local dockGui = Ui.new("ScreenGui", {
 	Name = "LobbyQueueDock",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
+	ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 	DisplayOrder = 19,
 	Enabled = false,
 	Parent = player:WaitForChild("PlayerGui"),
@@ -29,22 +30,23 @@ local dockGui = Ui.new("ScreenGui", {
 local dockHolder = Ui.new("Frame", {
 	Name = "Dock",
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -22),
-	Size = UDim2.fromOffset(440, 64),
+	Position = UDim2.new(0.5, 0, 1, -28),
+	Size = UDim2.fromOffset(380, 64),
 	BackgroundTransparency = 1,
 	Parent = dockGui,
 })
 Ui.autoScale(dockHolder, 0.75, 1.2)
 local dock = Ui.button({
 	Name = "OpenParty",
-	Kind = "secondary",
+	Color = "night",
 	Icon = "Invite",
-	IconSize = 32,
+	IconSize = 26,
 	Text = "",
-	TextSize = 20,
+	TextSize = 18,
 	Size = UDim2.fromScale(1, 1),
 	Parent = dockHolder,
 })
+dock.Icon.ImageColor3 = C.gold
 local function updateDock()
 	dockGui.Enabled = myState ~= nil and not window.isOpen()
 end
@@ -75,6 +77,7 @@ window = Ui.window({
 })
 window.closeButton.Position = UDim2.new(1, -36, 0, 34)
 local header = window.root.Header
+header.Valley.Visible = false -- the live party timer occupies this end of the binding
 header.Title.Size = UDim2.new(1, -400, 1, -4)
 local timer = Ui.pill({
 	Name = "Timer",
@@ -83,7 +86,12 @@ local timer = Ui.pill({
 	Size = UDim2.fromOffset(228, 40),
 	Parent = header,
 })
-Ui.icon("Clock", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(8, 7), Parent = timer })
+Ui.icon("Clock", {
+	Size = UDim2.fromOffset(21, 21),
+	Position = UDim2.fromOffset(10, 9),
+	ImageColor3 = C.gold,
+	Parent = timer,
+})
 local timerText = Ui.label({
 	Name = "Text",
 	Position = UDim2.fromOffset(40, 0),
@@ -96,7 +104,7 @@ local body = window.body
 local main =
 	Ui.new("Frame", { Name = "Manifest", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = body })
 local roster = Ui.new("Frame", { Name = "Roster", BackgroundTransparency = 1, Parent = main })
-local partyHeading = Ui.label({ Text = "", TextColor3 = C.inkSoft, Parent = roster })
+local partyHeading = Ui.label({ Text = "", TextColor3 = C.ink, Parent = roster })
 local membersPane = Ui.new("Frame", { Name = "Members", BackgroundTransparency = 1, Parent = roster })
 local slots = {}
 local thumbnails = {}
@@ -125,11 +133,11 @@ local function thumbnail(slot, userId)
 end
 for i = 1, Maps.MaxPlayers do
 	local frame = Ui.card({ Name = "Slot" .. i, Parent = membersPane })
-	frame.Border.Thickness = 2
-	local fallback = Ui.icon(
-		"Invite",
-		{ Name = "Fallback", Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(32, 32), Parent = frame }
-	)
+	local fallback = Ui.icon("Invite", {
+		Name = "Fallback",
+		ImageColor3 = C.inkSoft,
+		Parent = frame,
+	})
 	local portrait = Ui.new("ImageLabel", {
 		Name = "Avatar",
 		Position = UDim2.fromOffset(8, 8),
@@ -154,6 +162,7 @@ for i = 1, Maps.MaxPlayers do
 		Position = UDim2.fromOffset(48, 26),
 		Size = UDim2.new(1, -56, 0, 20),
 		Text = "",
+		FontFace = Ui.Font.medium,
 		TextSize = 16,
 		TextColor3 = C.inkSoft,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -174,32 +183,41 @@ local invite = Ui.button({
 local inviteHint = Ui.label({
 	Name = "InviteHint",
 	Text = "",
+	FontFace = Ui.Font.medium,
 	TextSize = 16,
 	TextColor3 = C.inkSoft,
 	TextWrapped = true,
 	Parent = roster,
 })
 local match = Ui.new("Frame", { Name = "Match", BackgroundTransparency = 1, Parent = main })
-local settingsHeading = Ui.label({ Text = "", TextColor3 = C.inkSoft, Parent = match })
+local settingsHeading = Ui.label({ Text = "", TextColor3 = C.ink, Parent = match })
 local settingsCard = Ui.card({ Name = "SettingsCard", Parent = match })
 local mapControl = Ui.card({ Name = "Map", BackgroundTransparency = 1, Parent = settingsCard }, true)
 mapControl.BackgroundTransparency = 1
 mapControl.Border.Enabled = false
-local mapPicture = Ui.new("ImageLabel", {
-	Name = "Picture",
-	Position = UDim2.fromOffset(12, 12),
-	Size = UDim2.fromOffset(80, 48),
-	BackgroundColor3 = C.surface,
-	BorderSizePixel = 0,
-	Image = "",
-	ScaleType = Enum.ScaleType.Crop,
+local mapIcon = Ui.icon("Home", {
+	Name = "MapIcon",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 3, 0.5, 0),
+	Size = UDim2.fromOffset(36, 36),
+	ImageColor3 = C.green,
 	Parent = mapControl,
-}, { Ui.corner(8) })
+})
+local mapLabel = Ui.label({
+	Name = "MapLabel",
+	Position = UDim2.new(0, 56, 0.5, -23),
+	Size = UDim2.new(1, -98, 0, 20),
+	FontFace = Ui.Font.medium,
+	TextSize = 16,
+	Text = "",
+	TextColor3 = C.inkSoft,
+	Parent = mapControl,
+})
 local mapName = Ui.label({
 	Name = "MapName",
 	Text = "",
-	Position = UDim2.fromOffset(104, 29),
-	Size = UDim2.new(1, -148, 0, 32),
+	Position = UDim2.new(0, 56, 0.5, -3),
+	Size = UDim2.new(1, -98, 0, 28),
 	TextSize = 22,
 	TextColor3 = C.ink,
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -210,6 +228,7 @@ local mapMark = Ui.icon("Check", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
 	Size = UDim2.fromOffset(24, 24),
+	ImageColor3 = C.green,
 	Parent = mapControl,
 })
 local function divider(parent)
@@ -243,10 +262,10 @@ local minus = Ui.button({
 	Size = UDim2.fromOffset(60, 60),
 	Parent = stepper,
 })
-local countBox =
-	Ui.card({ Name = "Count", Position = UDim2.fromOffset(68, 0), Size = UDim2.fromOffset(68, 60), Parent = stepper })
+local countBox = Ui.new("Frame", { Name = "Count", BackgroundTransparency = 1, Parent = stepper })
 local countText = Ui.label({
 	Text = "",
+	FontFace = Ui.Font.numbers,
 	Size = UDim2.fromScale(1, 1),
 	TextSize = 26,
 	TextColor3 = C.ink,
@@ -276,6 +295,7 @@ local friends = Ui.button({
 local privacy = Ui.label({
 	Name = "PrivacyHint",
 	Text = "",
+	FontFace = Ui.Font.medium,
 	TextSize = 18,
 	TextColor3 = C.inkSoft,
 	TextWrapped = true,
@@ -295,7 +315,7 @@ local start = Ui.button({
 	Name = "Start",
 	Kind = "primary",
 	Icon = "Play",
-	IconSize = 32,
+	IconSize = 24,
 	Text = "",
 	TextSize = 24,
 	AnchorPoint = Vector2.new(1, 0),
@@ -305,6 +325,7 @@ local start = Ui.button({
 local footnote = Ui.label({
 	Name = "Footnote",
 	Text = "",
+	FontFace = Ui.Font.medium,
 	TextSize = 16,
 	TextColor3 = C.inkSoft,
 	TextXAlignment = Enum.TextXAlignment.Center,
@@ -378,6 +399,7 @@ for i, map in Maps.List do
 		Parent = card,
 	})
 	local check = Ui.icon("Check", {
+		ImageColor3 = C.green,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(28, 28),
@@ -417,14 +439,14 @@ local function membersLayout(mode)
 	for i, slot in slots do
 		slot.frame.Size = UDim2.fromOffset(width, h)
 		slot.frame.Position = UDim2.fromOffset((i - 1) % 2 * (width + 10), math.floor((i - 1) / 2) * (h + 8))
-		local avatarSize = if compact then 32 else 36
+		local avatarSize = if slot.userId then (if compact then 32 else 36) else 22
 		slot.fallback.Size = UDim2.fromOffset(avatarSize, avatarSize)
 		slot.portrait.Size = slot.fallback.Size
 		slot.fallback.Position = UDim2.fromOffset(8, (h - avatarSize) / 2)
 		slot.portrait.Position = slot.fallback.Position
 		slot.name.Position = UDim2.fromOffset(avatarSize + 16, h / 2 - (if slot.userId then 23 else 12))
 		slot.name.Size = UDim2.new(1, -avatarSize - 24, 0, 25)
-		slot.name.TextSize = if compact then 22 else 20
+		slot.name.TextSize = if slot.userId then 19 else 17
 		slot.role.Position = UDim2.fromOffset(avatarSize + 16, h / 2 + 2)
 		slot.role.Size = UDim2.new(1, -avatarSize - 24, 0, if compact then 24 else 20)
 		slot.role.TextSize = if compact then 18 else 16
@@ -462,13 +484,16 @@ refresh = function()
 			end
 		end
 		slot.frame.BackgroundColor3 = if id then C.card else C.surface
-		slot.frame.Border.Color = if id == s.ownerUserId then C.goldDark else C.surfaceLine
+		local host = id ~= nil and id == s.ownerUserId
+		slot.frame.Border.Color = if host then C.goldDark else C.surfaceLine
+		slot.role.TextColor3 = if host then C.goldDark else C.inkSoft
 		Ui.setIcon(slot.fallback, if available then "Invite" else "Lock")
 		local member = id and Players:GetPlayerByUserId(id)
 		slot.name.Text = if id
 			then (member and member.DisplayName or L("Lobby.Menu.Player"))
 			else L(if available then "Lobby.Menu.OpenSlot" else "Lobby.Menu.ClosedSlot")
 		slot.name.TextColor3 = if id then C.ink else C.inkSoft
+		slot.name.FontFace = if id then Ui.Font.bold else Ui.Font.medium
 		slot.role.Visible = id ~= nil
 		slot.role.Text = if not id
 			then ""
@@ -477,7 +502,7 @@ refresh = function()
 			)
 			else L(if id == player.UserId then "Lobby.Menu.You" else "Lobby.Menu.Member")
 		slot.portrait.Visible = id ~= nil
-		slot.fallback.ImageTransparency = if id then 0 elseif available then 0.55 else 0.7
+		slot.fallback.ImageTransparency = if id then 0 elseif available then 0.14 else 0.35
 	end
 	membersLayout(window.layout())
 	Ui.setKind(
@@ -497,14 +522,15 @@ refresh = function()
 	inviteHint.TextColor3 = if notice and noticeUntil > os.clock() then C.redDark else C.inkSoft
 	local map = Maps.ById[s.mapId]
 	mapName.Text = map and L("Map." .. map.Id) or ""
-	mapPicture.Image = map and map.Image or ""
+	mapLabel.Text = L("Lobby.Menu.SelectedMap")
+	Ui.setIcon(mapIcon, if map and map.Id == "House" then "Home" else "Mountain")
 	Ui.setIcon(mapMark, if #Maps.List > 1 then "Map" else "Check")
 	mapControl.Selectable = edit and #Maps.List > 1
 	capacityLabel.Text = L("Lobby.Menu.MaxPlayers")
 	countText.Text = tostring(s.maxPlayers)
 	Ui.setKind(minus, if edit and s.maxPlayers > math.max(1, #s.players) then "neutral" else "disabled")
 	Ui.setKind(plus, if edit and s.maxPlayers < Maps.MaxPlayers then "neutral" else "disabled")
-	Ui.setKind(friends, if not edit then "disabled" elseif s.friendsOnly then "reward" else "neutral")
+	Ui.setKind(friends, if not edit then "disabled" elseif s.friendsOnly then "secondary" else "neutral")
 	Ui.setIcon(friends:FindFirstChild("Icon"), if s.friendsOnly then "Lock" else "Invite")
 	setText(friends, L("Lobby.Menu.FriendsState", { state = L(if s.friendsOnly then "Common.On" else "Common.Off") }))
 	privacy.Text = L(
@@ -517,7 +543,10 @@ refresh = function()
 	)
 	Ui.setKind(leave, if teleporting then "disabled" else "neutral")
 	setText(leave, L("Lobby.Menu.Leave"))
-	leave:FindFirstChild("Text").TextColor3 = C.redDark
+	if not teleporting then
+		leave:FindFirstChild("Text").TextColor3 = C.redDark
+		leave:FindFirstChild("Icon").ImageColor3 = C.redDark
+	end
 	Ui.setKind(start, if edit then "primary" else "disabled")
 	setText(
 		start,
@@ -573,8 +602,6 @@ applyLayout = function(mode)
 	local gap = if compact then 16 else 20
 	local settingsWidth = w - 2 * pad - partyWidth - gap
 	local top = if compact then 8 else 14
-	-- The shared fit margin is 12px per edge; keep the cap inside it on a phone.
-	window.root.SnowCap.Position = UDim2.new(0.5, 0, 0, if compact then -12 else -18)
 	header.Title.Size = UDim2.new(1, if compact then -432 else -400, 1, -4)
 	timer.Size = UDim2.fromOffset(if compact then 260 else 228, 40)
 	timerText.TextSize = if compact then 20 else 18
@@ -582,7 +609,7 @@ applyLayout = function(mode)
 	roster.Size = UDim2.fromOffset(partyWidth, if compact then 250 else 286)
 	partyHeading.Size = UDim2.fromOffset(partyWidth, 24)
 	settingsHeading.Size = UDim2.fromOffset(settingsWidth, 24)
-	partyHeading.TextSize = if compact then 20 else 18
+	partyHeading.TextSize = if compact then 18 else 16
 	settingsHeading.TextSize = partyHeading.TextSize
 	membersPane.Position = UDim2.fromOffset(0, if compact then 28 else 34)
 	membersPane.Size = UDim2.fromOffset(partyWidth, if compact then 128 else 152)
@@ -597,10 +624,6 @@ applyLayout = function(mode)
 	settingsCard.Size = UDim2.fromOffset(settingsWidth, if compact then 222 else 252)
 	mapControl.Position = UDim2.fromOffset(12, 8)
 	mapControl.Size = UDim2.fromOffset(settingsWidth - 24, if compact then 54 else 68)
-	mapPicture.Size = UDim2.fromOffset(if compact then 80 else 90, if compact then 48 else 54)
-	mapPicture.Position = UDim2.fromOffset(0, if compact then 3 else 7)
-	mapName.Position = UDim2.fromOffset(if compact then 94 else 104, 0)
-	mapName.Size = UDim2.new(1, if compact then -134 else -144, 1, 0)
 	mapName.TextSize = if compact then 24 else 22
 	mapDivider.Position = UDim2.fromOffset(12, if compact then 70 else 84)
 	mapDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
@@ -621,7 +644,7 @@ applyLayout = function(mode)
 	friends.Size = UDim2.new(1, 0, 0, 48)
 	privacy.Position = UDim2.fromOffset(0, 54)
 	privacy.Size = UDim2.new(1, 0, 0, if compact then 24 else 26)
-	privacy.TextSize = if compact then 18 else 16
+	privacy.TextSize = 16
 	local footerY = if compact then 274 else 320
 	actionDivider.Position = UDim2.fromOffset(pad, footerY - 12)
 	actionDivider.Size = UDim2.fromOffset(w - 2 * pad, 1)

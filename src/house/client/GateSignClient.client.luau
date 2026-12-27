@@ -54,49 +54,43 @@ local function buildFace(part: BasePart, face: Enum.NormalId, sign: Sign)
 		Enabled = false,
 		Parent = playerGui,
 	})
-	local board = Ui.pill({
+	local board = new("Frame", {
+		Name = "GatePlate",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, fromTop),
 		Size = UDim2.fromOffset(SIGN_STUDS.X * PIXELS_PER_STUD, SIGN_STUDS.Y * PIXELS_PER_STUD),
-		BackgroundTransparency = 0,
+		BackgroundColor3 = Ui.Color.nightRaised,
+		BorderSizePixel = 0,
 		Parent = gui,
-	})
-	-- углы pill слишком круглые для таблички
-	local corner = board:FindFirstChildOfClass("UICorner")
-	if corner then
-		corner.CornerRadius = UDim.new(0, 18)
-	end
-	-- иконка замка тёмная: светлый кружок под ней
-	local lockBack = new("Frame", {
+	}, { Ui.corner(6), Ui.border(2) })
+	local lock = Ui.icon("Lock", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.36, 0),
-		Size = UDim2.fromOffset(72, 72),
-		BackgroundColor3 = Ui.Color.amber,
+		Position = UDim2.fromOffset(16, 52),
+		Size = UDim2.fromOffset(58, 58),
 		Parent = board,
-	}, { Ui.corner("full") })
-	Ui.icon("Lock", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.8, 0.8),
-		Parent = lockBack,
 	})
+	lock.ImageColor3 = Ui.Color.gold
 	local hint = Ui.label({
-		Position = UDim2.fromOffset(92, 8),
-		Size = UDim2.new(1, -102, 0.6, -8),
+		Position = UDim2.fromOffset(88, 9),
+		Size = UDim2.new(1, -106, 0, 86),
+		FontFace = Ui.Font.bold,
+		TextColor3 = Ui.Color.text,
 		TextScaled = true,
 		TextWrapped = true,
 		Text = "",
 		Parent = board,
 	}, { new("UITextSizeConstraint", { MaxTextSize = 34 }) })
 	local _bar, setBar = Ui.bar({
-		Position = UDim2.new(0, 14, 0.66, 0),
-		Size = UDim2.new(1, -110, 0.2, 0),
+		Position = UDim2.fromOffset(20, 111),
+		Size = UDim2.new(1, -120, 0, 12),
 		Parent = board,
 	})
 	local percent = Ui.label({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0.62, 0),
-		Size = UDim2.new(0, 84, 0.28, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -18, 0, 117),
+		Size = UDim2.fromOffset(74, 36),
+		FontFace = Ui.Font.numbers,
+		TextColor3 = Ui.Color.text,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
@@ -195,7 +189,7 @@ local function update()
 		for i in sign.guis do
 			sign.hints[i].Text = hint
 			sign.percents[i].Text = pct
-			sign.setBars[i](share)
+			sign.setBars[i](share, Ui.Color.gold)
 		end
 	end
 end

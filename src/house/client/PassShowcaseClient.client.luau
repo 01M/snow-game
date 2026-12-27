@@ -69,19 +69,17 @@ local function refresh(anchor: Instance)
 	local sign = signs[anchor]
 	if sign then
 		sign.title.Text = L(if sign.active then "World.X2Cash.Title" else "Shop.Pass." .. pass.Key .. ".Name")
-		sign.detail.TextColor3 = if sign.detailInk
-			then sign.detailInk
-			elseif pass.Key == "BigBackpack" then Ui.Color.ink
-			else owned and Ui.Color.greenLight or Ui.Color.goldLight
+		sign.detail.TextColor3 = sign.detailInk or Ui.Color.text
 		sign.detail.Text = owned and L("Shop.Owned") or L("Shop.PassOnly")
 		if sign.active then
-			sign.detail.TextColor3 = Ui.Color.text
 			sign.active.Text = L(if owned then "World.X2Cash.Active" else "World.X2Cash.Inactive")
 		end
 		if sign.lens then
 			sign.lens.Color = if owned then ACTIVE_LENS else INACTIVE_LENS
 		end
 		Ui.setIcon(sign.mark, owned and "Check" or "Robux")
+		-- The enamel is a mesh behind a transparent SurfaceGui. Match the check to the printed ink.
+		sign.mark.ImageColor3 = if owned then sign.detail.TextColor3 else Ui.Color.white
 		if not owned and pass.Id ~= 0 then
 			ShopGui.loadPassPrice(pass, function(price: number)
 				if signs[anchor] == sign and anchor.Parent and not Shop.hasPass(player, pass.Key) then
@@ -94,9 +92,10 @@ local function refresh(anchor: Instance)
 	local surface = anchor:FindFirstChild("SignGui")
 	local signStatus = surface and surface:FindFirstChild("Status") :: TextLabel?
 	if signStatus then
-		signStatus.BackgroundColor3 = owned and Ui.Color.greenLight or Ui.Color.surface
-		signStatus.TextColor3 = Ui.Color.ink
-		signStatus.FontFace = Ui.Font.heavy
+		signStatus.BackgroundTransparency = 0
+		signStatus.BackgroundColor3 = if owned then Ui.Color.gold else Ui.Color.nightRaised
+		signStatus.TextColor3 = if owned then Ui.Color.ink else Ui.Color.text
+		signStatus.FontFace = Ui.Font.bold
 		signStatus.TextStrokeTransparency = 1
 		signStatus.Text = L(owned and "Shop.X2Sign.On" or "Shop.X2Sign.Off")
 	end
@@ -108,8 +107,8 @@ local function bindCashDisplay(anchor: BasePart, billboard: BillboardGui, fallba
 	product.LightInfluence = 0.25
 	indicator.LightInfluence = 0.4
 	local title = centeredInk(product, "Product", 0.02, 0.43, 53)
-	title.TextColor3 = Ui.Color.goldLight
 	local detail = centeredInk(product, "Ownership", 0.43, 0.31, 34)
+	detail.FontFace = Ui.Font.bold
 	detail.Position = UDim2.fromScale(0.34, 0.43)
 	detail.Size = UDim2.fromScale(0.65, 0.34)
 	detail.TextXAlignment = Enum.TextXAlignment.Left
@@ -119,6 +118,7 @@ local function bindCashDisplay(anchor: BasePart, billboard: BillboardGui, fallba
 		Parent = product,
 	})
 	local scope = centeredInk(product, "Scope", 0.78, 0.18, 21)
+	scope.FontFace = Ui.Font.medium
 	scope.TextColor3 = Ui.Color.textSoft
 	local active = centeredInk(indicator, "Activation", 0.07, 0.82, 28)
 	active.TextColor3 = Ui.Color.ink
@@ -186,10 +186,12 @@ local function bindPassNameplate(anchor: BasePart, billboard: BillboardGui, fall
 	title.TextColor3 = if autoSell then Ui.Color.text else Ui.Color.ink
 	local hint = if autoSell then centeredInk(surface, "Function", 0.40, 0.24, 26) else nil
 	if hint then
+		hint.FontFace = Ui.Font.medium
 		hint.TextColor3 = Ui.Color.textSoft
 	end
 	local statusTop = if autoSell then 0.66 else 0.54
 	local detail = centeredInk(surface, "Ownership", statusTop, 0.31, 32)
+	detail.FontFace = Ui.Font.bold
 	detail.Position = UDim2.fromScale(0.40, statusTop)
 	detail.Size = UDim2.fromScale(0.55, 0.31)
 	detail.TextXAlignment = Enum.TextXAlignment.Left
@@ -277,7 +279,7 @@ local function hook(anchor: Instance)
 			billboard.Enabled = false
 		end
 		local tag = StallSigns.productTag(anchor)
-		signs[anchor] = { title = tag.title, detail = tag.detail, mark = tag.mark }
+		signs[anchor] = { title = tag.title, detail = tag.detail, mark = tag.mark, detailInk = Ui.Color.ink }
 		localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(function()
 			if anchor.Parent then
 				refresh(anchor)

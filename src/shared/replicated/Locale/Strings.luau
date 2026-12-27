@@ -4,6 +4,9 @@
 -- Модуль одинаковый в House Map и Lobby: поменял в одном месте — скопируй в другое.
 return {
 	-- ===== HUD матча (GameHudClient) =====
+	["Hud.Journal"] = { en = "Journal", ru = "Журнал" },
+	["Hud.JournalKey"] = { en = "Tab", ru = "Tab" },
+	["Hud.ShopKey"] = { en = "B", ru = "B" },
 	["Hud.CurrentTask"] = { en = "TASK", ru = "ЗАДАЧА" },
 	["Hud.HandOrShovel"] = {
 		en = "Upgrade your Hand or save for a Shovel",
@@ -25,11 +28,11 @@ return {
 	["Hud.ShovelReady"] = { en = "Shovel available in the shed", ru = "Лопата доступна в сарае" },
 	["Hud.Backpack"] = { en = "BACKPACK", ru = "РЮКЗАК" },
 	["Hud.BackpackFull"] = {
-		en = "FULL! SELL AT THE MELTER",
-		ru = "ПОЛНЫЙ! НЕСИ НА ПЛАВИЛКУ",
+		en = "FULL · TO THE MELTER",
+		ru = "ПОЛОН · К ПЕЧКЕ",
 	},
 	["Hud.SellMarker"] = { en = "Sell · {m} m", ru = "Продать · {m} м" },
-	["Hud.FullSide"] = { en = "SELL AT THE SIDE GATE", ru = "СДАЙ У БОКОВЫХ ВОРОТ" },
+	["Hud.FullSide"] = { en = "FULL · SIDE GATE", ru = "ПОЛОН · К ВОРОТАМ" },
 	["Hud.AutoSelling"] = { en = "AUTO-SELLING…", ru = "АВТОПРОДАЖА…" },
 	["Hud.Pile.Hand"] = { en = "Scoop piles by hand", ru = "Собери кучи рукой" },
 	["Hud.Pile.Shovel"] = { en = "Scoop piles with the Shovel", ru = "Собери кучи лопатой" },

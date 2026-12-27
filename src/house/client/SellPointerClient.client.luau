@@ -43,18 +43,23 @@ local screen = new("ScreenGui", {
 local marker = Ui.pill({
 	Name = "SellMarker",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Size = UDim2.fromOffset(178, 40),
-	BackgroundColor3 = Ui.Color.amber,
+	Size = UDim2.fromOffset(170, 38),
+	BackgroundColor3 = Ui.Color.night,
 	Parent = screen,
 }, {
-	Ui.icon("Melter", { Name = "Icon", Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(4, 4) }),
+	Ui.icon("Melter", {
+		Name = "Icon",
+		ImageColor3 = Ui.Color.gold,
+		Size = UDim2.fromOffset(26, 26),
+		Position = UDim2.fromOffset(8, 6),
+	}),
 	Ui.label({
 		Name = "Text",
 		Size = UDim2.new(1, -44, 1, 0),
 		Position = UDim2.fromOffset(38, 0),
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = Ui.Color.ink,
+		TextColor3 = Ui.Color.text,
 		Text = "",
 	}, { new("UITextSizeConstraint", { MaxTextSize = 18 }) }),
 })
@@ -66,7 +71,7 @@ local markerScale = new("UIScale", { Parent = marker })
 local arrow = new("Frame", {
 	Name = "Arrow",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Size = UDim2.fromOffset(52, 52),
+	Size = UDim2.fromOffset(46, 46),
 	BackgroundTransparency = 1,
 	Parent = screen,
 }, {
@@ -74,21 +79,22 @@ local arrow = new("Frame", {
 	new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.86, 0.5),
-		Size = UDim2.fromOffset(26, 26),
+		Size = UDim2.fromOffset(23, 23),
 		Rotation = 45,
 		BackgroundColor3 = Ui.Color.amber,
 		BorderSizePixel = 0,
 	}),
 	new("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Ui.Color.amber,
+		BackgroundColor3 = Ui.Color.night,
 		BorderSizePixel = 0,
 	}, { Ui.corner("full") }),
 })
 local arrowIcon = Ui.icon("Melter", {
 	Name = "ArrowIcon",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Size = UDim2.fromOffset(36, 36),
+	Size = UDim2.fromOffset(28, 28),
+	ImageColor3 = Ui.Color.gold,
 	Parent = screen,
 })
 local scale = new("UIScale", { Parent = arrow })
@@ -177,19 +183,19 @@ local function destination(position: Vector3): (BasePart?, typeof(SELL))
 end
 
 -- Не прячем подсказку за карточками HUD. Их фактический размер уже учитывает UIScale.
-local HUD_EDGES: { [string]: string } = { TopLeft = "TaskCard", TopCenter = "Chips", TopRight = "Buttons" }
+local HUD_EDGES = {
+	{ "TopLeft", "TaskCard" },
+	{ "TopLeft", "Weather" },
+	{ "TopCenter", "Bag" },
+	{ "TopRight", "Cash" },
+	{ "TopRight", "Buttons" },
+}
 local function belowHud(x: number, y: number, half: Vector2, vp: Vector2): UDim2
 	local hud = playerGui:FindFirstChild("GameHud")
 	if hud and y - half.Y < vp.Y * 0.5 then
-		for name, edge in HUD_EDGES do
-			local group = hud:FindFirstChild(name)
-			local item = group and group:FindFirstChild(edge)
-			if group and name == "TopLeft" then
-				local weather = group:FindFirstChild("Weather")
-				if weather and weather:IsA("Frame") and weather.Visible then
-					item = weather
-				end
-			end
+		for _, edge in HUD_EDGES do
+			local group = hud:FindFirstChild(edge[1])
+			local item = group and group:FindFirstChild(edge[2])
 			if item and item:IsA("GuiObject") and item.Visible then
 				local pos = item.AbsolutePosition - screen.AbsolutePosition
 				local endPos = pos + item.AbsoluteSize
@@ -235,6 +241,9 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 			style = nextStyle
 			Ui.setIcon(markerIcon, style.Icon)
 			Ui.setIcon(arrowIcon, style.Icon)
+			local tint = if style == SELL then Ui.Color.gold else Ui.Color.white
+			markerIcon.ImageColor3 = tint
+			arrowIcon.ImageColor3 = tint
 		end
 	end
 	if not zone or not zone.Parent then

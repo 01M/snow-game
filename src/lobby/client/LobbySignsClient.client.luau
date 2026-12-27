@@ -53,6 +53,7 @@ local function bindDirectory(gui: SurfaceGui, anchor: Instance, key: string)
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromScale(0.07, 0.5),
 			Size = UDim2.fromOffset(54, 54),
+			ImageColor3 = Ui.Color.ink,
 			Parent = gui,
 		})
 	end
@@ -75,17 +76,46 @@ end
 local function bindQueue(gui: SurfaceGui, queue: Instance)
 	local board = gui:FindFirstChild("Board")
 	local map = textLabel(board, "Main")
-	if not board or not map or board:FindFirstChild("QueueStatus") then
+	if not board or not board:IsA("Frame") or not map or board:FindFirstChild("QueueStatus") then
 		return
 	end
 
-	-- Preserve the orange strip, border and original title typography. Use only
-	-- the bottom of the dark field for the two secondary queue labels.
-	map.Position = UDim2.fromScale(0.05, 0.225)
-	map.Size = UDim2.fromScale(0.90, 0.58)
-	local status = line(board, "QueueStatus", Ui.Color.textSoft, 0.055, 0.82, 0.70, 0.145, 48, Enum.TextXAlignment.Left)
-	local count = line(board, "QueueCount", Ui.Color.text, 0.77, 0.82, 0.175, 0.145, 54, Enum.TextXAlignment.Right)
-	status.FontFace = Ui.Font.bold
+	-- FleetPlate already identifies the bay. Keep the server-owned Strip.Top for
+	-- localization but suppress the repeated headings and colour bands locally.
+	local function stylePrint(inst: Instance)
+		if inst.Name == "Strip" and inst:IsA("Frame") then
+			inst.Visible = false
+		elseif inst:IsA("UIStroke") or inst:IsA("UIGradient") then
+			inst.Enabled = false
+		end
+	end
+	board.DescendantAdded:Connect(stylePrint)
+	for _, inst in board:GetDescendants() do
+		stylePrint(inst)
+	end
+	gui.LightInfluence = 0.34
+	board.BorderSizePixel = 0
+	board.BackgroundColor3 = Ui.Color.nightRaised
+	map.AnchorPoint = Vector2.zero
+	map.Position = UDim2.fromScale(0.055, 0.08)
+	map.Size = UDim2.fromScale(0.89, 0.37)
+	map.TextXAlignment = Enum.TextXAlignment.Left
+	map.TextColor3 = Ui.Color.text
+	map.FontFace = Ui.Font.bold
+	map.TextStrokeTransparency = 1
+	map.TextScaled = true
+	local rule = Ui.new("Frame", {
+		Name = "ServiceLine",
+		Position = UDim2.fromScale(0.055, 0.52),
+		Size = UDim2.fromScale(0.89, 0.016),
+		BackgroundColor3 = Ui.Color.textSoft,
+		BackgroundTransparency = 0.65,
+		BorderSizePixel = 0,
+		Parent = board,
+	})
+	local status = line(board, "QueueStatus", Ui.Color.textSoft, 0.055, 0.60, 0.69, 0.29, 76, Enum.TextXAlignment.Left)
+	local count = line(board, "QueueCount", Ui.Color.text, 0.77, 0.60, 0.175, 0.29, 80, Enum.TextXAlignment.Right)
+	count.FontFace = Ui.Font.numbers
 
 	local links: { RBXScriptConnection } = {}
 	local oldPad: BillboardGui?
@@ -116,10 +146,11 @@ local function bindQueue(gui: SurfaceGui, queue: Instance)
 		end
 
 		local function refresh()
+			local idle = sourceStatus:GetAttribute("LocaleKey") == "Lobby.Pad.Create"
 			status.Text = sourceStatus.Text
-			status.TextColor3 = if sourceStatus:GetAttribute("LocaleKey") == "Lobby.Pad.Create"
-				then Ui.Color.textSoft
-				else Ui.Color.goldLight
+			status.TextColor3 = if idle then Ui.Color.textSoft else Ui.Color.gold
+			rule.BackgroundTransparency = if idle then 0.65 else 0.15
+			rule.BackgroundColor3 = status.TextColor3
 			count.Text = sourceCount.Text
 		end
 		oldPad = padGui
@@ -190,6 +221,13 @@ end
 
 local queues = workspace:WaitForChild("Blockout"):WaitForChild("QueuePads")
 local function mountTruck(inst: Instance)
+	if inst:IsA("TextLabel") and inst.Parent and inst.Parent.Name == "Fleet" then
+		local plate = inst.Parent.Parent
+		if plate and plate.Name == "FleetPlate" then
+			inst.FontFace = Ui.Font.numbers
+		end
+		return
+	end
 	if inst.Name ~= "BoardGui" and inst.Name ~= "Board" and inst.Name ~= "Main" then
 		return
 	end

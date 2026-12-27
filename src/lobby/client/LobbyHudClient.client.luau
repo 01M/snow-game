@@ -1,15 +1,11 @@
--- HUD лобби: баланс Crystals справа сверху (Cash есть только в матче), слева компактные белые кнопки «Магазин», «Пригласить»,
--- «Награды» (окно Lobby.DailyGui) и «Улучшения» (Lobby.StatsGui), музыка справа внизу, внизу по центру «ИГРАТЬ» — единственная
--- яркая кнопка (быстрый вход, QueueAction "quickPlay"). Вид — общий Ui (ReplicatedStorage.Shared.Ui): Ui.currencyPill,
--- Ui.toasts, Ui.badge. Группы масштабируются по правилу масштаба (не меньше 0.75).
--- Кнопок без работающей функции здесь нет: новую кнопку добавлять вместе с её окном.
+-- A strip of illustrated stamps, a combined career and crystal panel and a
+-- departure ticket. The ticket hands its space to the party dock on boarding.
+local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local ShopGui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"):WaitForChild("Gui"))
@@ -24,6 +20,7 @@ local QueueState = LobbyRemotes:WaitForChild("QueueState")
 
 local player = Players.LocalPlayer
 local new = Ui.new
+local C = Ui.Color
 Ui.preloadIcons()
 
 local gui = new("ScreenGui", {
@@ -36,7 +33,7 @@ local gui = new("ScreenGui", {
 })
 
 -- Группа в углу экрана со своим масштабом (макет 1280x720)
-local function group(name, anchor, position, size)
+local function group(name, anchor, position, size, maxScale)
 	local frame = new("Frame", {
 		Name = name,
 		AnchorPoint = anchor,
@@ -45,40 +42,93 @@ local function group(name, anchor, position, size)
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	Ui.autoScale(frame, 0.75, 1.2)
-	return frame
+	local scale = Ui.autoScale(frame, 0.75, maxScale or 1.2)
+	return frame, scale
 end
 
--- Боковая кнопка: белая, иконка сверху, подпись снизу. 108×88: при масштабе 0.75 это 81×66 px
-local SIDE_W, SIDE_H, SIDE_GAP = 108, 88, 12
-local function sideButton(parent, order, icon, name, label)
-	local b = Ui.button({
+-- The illustrated parts sit inside standard buttons so selection, press feedback,
+-- reduced motion and click sounds stay shared with the rest of the game.
+local function signButton(parent, name, position, size, angle)
+	local button = Ui.button({
 		Name = name,
-		Kind = "neutral",
-		Radius = Ui.Radius.card,
-		Size = UDim2.fromOffset(SIDE_W, SIDE_H),
-		LayoutOrder = order,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = position,
+		Size = size,
+		Color = "paper",
 		Parent = parent,
 	})
-	Ui.icon(icon, {
-		Name = "Icon",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 6),
-		Size = UDim2.fromOffset(46, 46),
-		Parent = b,
+	button.BackgroundTransparency = 1
+	button.Rotation = angle
+	local border = button:FindFirstChildOfClass("UIStroke")
+	if border then
+		border.Enabled = false
+	end
+	return button
+end
+
+local STAMP, PITCH = 108, 116
+local LENGTH = 3 * PITCH + STAMP
+local cream = Color3.fromRGB(255, 247, 222)
+local nav, navScale =
+	group("Navigation", Vector2.new(0, 0.5), UDim2.new(0, 18, 0.5, 0), Vector2.new(STAMP, LENGTH), 1.04)
+
+-- A single strip of webbing behind the stamps. Only the ends and the
+-- exposed seams need stitches. No controls or hit targets live on this strip.
+local ribbon = new("Frame", {
+	Name = "Ribbon",
+	Position = UDim2.fromOffset(26, -21),
+	Size = UDim2.fromOffset(56, LENGTH + 42),
+	BackgroundColor3 = C.night,
+	BorderSizePixel = 0,
+	Parent = nav,
+}, { Ui.corner(8) })
+for _, y in { 11, LENGTH + 31 } do
+	new("Frame", {
+		Name = "Rivet",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, y),
+		Size = UDim2.fromOffset(9, 9),
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.gold,
+		Parent = ribbon,
+	}, { Ui.corner("full"), Ui.border(1, C.goldDark) })
+end
+for _, x in { 5, 50 } do
+	for _, y in { 5, 13, 21, 127, 135, 243, 251, 359, 367, 472, 480, 488 } do
+		new("Frame", {
+			Name = "Stitch",
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(1, 5),
+			BorderSizePixel = 0,
+			BackgroundColor3 = cream,
+			BackgroundTransparency = 0.4,
+			Parent = ribbon,
+		})
+	end
+end
+
+local stamps = {}
+local function navButton(name, angle)
+	local button = signButton(nav, name, UDim2.new(), UDim2.fromOffset(STAMP, STAMP), angle)
+	local print = Ui.art("Stamp" .. name, {
+		Name = "Stamp",
+		Size = UDim2.fromScale(1, 1),
+		Parent = button,
 	})
+	-- The atlas leaves the 224 x 51 strip below the illustration unprinted.
 	Ui.label({
 		Name = "Label",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.new(1, -8, 0, 20),
-		Text = label,
-		TextScaled = true, -- длинная подпись (другой язык) мельчает, а не обрезается
-		TextColor3 = Ui.Color.ink,
+		Position = UDim2.fromScale(16 / 256, 187 / 256),
+		Size = UDim2.fromScale(224 / 256, 51 / 256),
+		Text = L("Lobby.Hud." .. name),
+		TextScaled = true,
+		FontFace = Ui.Font.bold,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Parent = b,
-	}, { new("UITextSizeConstraint", { MaxTextSize = Ui.TextSize.caption, MinTextSize = 12 }) })
-	return b
+		TextColor3 = C.ink,
+		Parent = print,
+	}, { new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 13 }) })
+	table.insert(stamps, button)
+	return button
 end
 
 -- Всплывающие сообщения по центру сверху (общая стопка Ui.toasts)
@@ -87,20 +137,19 @@ local function showToast(str)
 	toasts.show(str, "info")
 end
 
--- Слева: Магазин / Пригласить / Награды / Улучшения (постоянные статы за Crystals, окно Lobby.StatsGui)
-local left =
-	group("Left", Vector2.new(0, 0.5), UDim2.new(0, 16, 0.55, 0), Vector2.new(SIDE_W, SIDE_H * 4 + SIDE_GAP * 3))
-new("UIListLayout", { Padding = UDim.new(0, SIDE_GAP), SortOrder = Enum.SortOrder.LayoutOrder, Parent = left })
-local shopBtn = sideButton(left, 1, "Shop", "Shop", L("Lobby.Hud.Shop"))
-local inviteBtn = sideButton(left, 2, "Invite", "Invite", L("Lobby.Hud.Invite"))
-local dailyBtn = sideButton(left, 3, "Gift", "Daily", L("Lobby.Hud.Daily"))
-local upgradesBtn = sideButton(left, 4, "Upgrade", "Upgrades", L("Lobby.Hud.Upgrades"))
+local shopBtn = navButton("Shop", -4)
+local inviteBtn = navButton("Invite", 3)
+local dailyBtn = navButton("Daily", -2.5)
+local upgradesBtn = navButton("Upgrades", 4)
 shopBtn.Activated:Connect(ShopGui.toggle)
 dailyBtn.Activated:Connect(DailyGui.toggle)
 upgradesBtn.Activated:Connect(StatsGui.toggle)
 
--- Красная метка на «Наградах», пока награда за сегодня не получена (атрибут DailyReady ставит DailyServer)
-local dailyDot = Ui.badge(dailyBtn, "!")
+local dailyDot = Ui.badge(dailyBtn)
+dailyDot.Size = UDim2.fromOffset(16, 16)
+dailyDot.BackgroundColor3 = C.gold
+dailyDot.Position = UDim2.new(1, -9, 0, 9)
+Ui.spark(dailyDot, UDim2.fromScale(0.5, 0.5), 11, C.ink)
 local function refreshDailyDot()
 	dailyDot.Visible = player:GetAttribute("DailyReady") == true
 end
@@ -138,36 +187,40 @@ for _, prompt in CollectionService:GetTagged(DAILY_PROMPT_TAG) do
 	hookDailyPrompt(prompt)
 end
 
--- Подарок над местом наград: пустой BillboardGui с тегом DailyMarker (в месте); иконку рисуем здесь,
--- пока награда ждёт — подарок покачивается и ярче, после получения — неподвижный и бледнее
-local markers: { ImageLabel } = {}
+-- The reward marker uses the same colour cue as the navigation strip.
 local function hookDailyMarker(marker: Instance)
 	if marker:IsA("BillboardGui") and not marker:FindFirstChild("Gift") then
-		table.insert(
-			markers,
-			Ui.icon("Gift", {
-				Name = "Gift",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1, 1),
-				Parent = marker,
-			})
-		)
+		local markerFace = new("Frame", {
+			Name = "Gift",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.8, 0.8),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			BackgroundColor3 = C.red,
+			Parent = marker,
+		}, { Ui.corner(Ui.Radius.button) })
+		local gift = Ui.icon("Gift", {
+			Position = UDim2.fromScale(0.16, 0.16),
+			Size = UDim2.fromScale(0.68, 0.68),
+			Parent = markerFace,
+		})
+		local function update()
+			local ready = player:GetAttribute("DailyReady") == true
+			gift.ImageColor3 = cream
+			markerFace.BackgroundColor3 = if ready then C.red else C.nightRaised
+			markerFace.BackgroundTransparency = if ready then 0.04 else 0.28
+		end
+		local link = player:GetAttributeChangedSignal("DailyReady"):Connect(update)
+		markerFace.Destroying:Once(function()
+			link:Disconnect()
+		end)
+		update()
 	end
 end
 CollectionService:GetInstanceAddedSignal("DailyMarker"):Connect(hookDailyMarker)
 for _, marker in CollectionService:GetTagged("DailyMarker") do
 	hookDailyMarker(marker)
 end
-local markerTime = 0
-RunService.Heartbeat:Connect(function(dt)
-	markerTime += dt
-	local isReady = player:GetAttribute("DailyReady") == true
-	for _, icon in markers do
-		icon.Rotation = if isReady then 10 * math.sin(markerTime * 3) else 0
-		icon.ImageTransparency = if isReady then 0 else 0.45
-	end
-end)
 
 -- Прилавок «Магазин» в мире: ProximityPrompt с тегом ShopPrompt (лежит в месте, не в Rojo) открывает то же окно
 local SHOP_PROMPT_TAG = "ShopPrompt"
@@ -196,14 +249,33 @@ end)
 
 -- Справа сверху: Crystals (атрибут ставят LobbyCashServer, DailyServer, StatServer).
 -- Cash в лобби не показываем: он живёт только внутри матча
-local right = group("Right", Vector2.new(1, 0), UDim2.new(1, -20, 0, 10), Vector2.new(300, 70))
-local crystalPill = Ui.currencyPill("Gem", {
-	Name = "Crystals",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(1, 0),
-	Size = UDim2.fromOffset(0, 60),
+local right = group("Right", Vector2.new(1, 0), UDim2.new(1, -16, 0, 12), Vector2.new(0, 62))
+right.AutomaticSize = Enum.AutomaticSize.X
+right.BackgroundColor3 = C.night
+right.BackgroundTransparency = 0.03
+Ui.corner(13).Parent = right
+Ui.border(1, C.outline).Parent = right
+new("Frame", {
+	Name = "Divider",
+	Position = UDim2.fromOffset(194, 13),
+	Size = UDim2.fromOffset(1, 36),
+	BackgroundColor3 = cream,
+	BackgroundTransparency = 0.72,
+	BorderSizePixel = 0,
 	Parent = right,
 })
+local crystalPill = Ui.currencyPill("Gem", {
+	Name = "Crystals",
+	Position = UDim2.fromOffset(201, 4),
+	Size = UDim2.fromOffset(0, 54),
+	BackgroundTransparency = 1,
+	Parent = right,
+})
+local edge = crystalPill.frame:FindFirstChildOfClass("UIStroke")
+if edge then
+	edge.Enabled = false
+end
+crystalPill.frame.Amount.TextColor3 = cream
 local crystalsShown = false
 local function refreshCrystals()
 	local crystals = player:GetAttribute("Crystals")
@@ -215,33 +287,33 @@ player:GetAttributeChangedSignal("Crystals"):Connect(refreshCrystals)
 refreshCrystals()
 
 do
-	local careerButton = Ui.button({
-		Name = "Career",
-		Kind = "neutral",
-		Radius = Ui.Radius.card,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 76),
-		Size = UDim2.fromOffset(218, 62),
-		Parent = right,
+	local careerButton = signButton(right, "Career", UDim2.fromOffset(97, 31), UDim2.fromOffset(194, 62), 0)
+	Ui.icon("StarArt", {
+		Position = UDim2.fromOffset(13, 14),
+		Size = UDim2.fromOffset(34, 34),
+		Parent = careerButton,
 	})
-	Ui.icon("Star", { Position = UDim2.fromOffset(10, 9), Size = UDim2.fromOffset(42, 42), Parent = careerButton })
 	local caption = Ui.label({
 		Name = "Label",
-		Position = UDim2.fromOffset(56, 4),
-		Size = UDim2.new(1, -70, 0, 32),
+		Position = UDim2.fromOffset(57, 9),
+		Size = UDim2.new(1, -71, 0, 26),
 		Text = L("Career.Title"),
 		TextScaled = true,
-		TextColor3 = Ui.Color.ink,
+		TextColor3 = cream,
 		Parent = careerButton,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 12 }) })
-	local _, setXP =
-		Ui.bar({ Position = UDim2.fromOffset(56, 39), Size = UDim2.new(1, -70, 0, 10), Parent = careerButton })
+	}, { new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 12 }) })
+	local _, setXP = Ui.bar({
+		Position = UDim2.fromOffset(57, 40),
+		Size = UDim2.new(1, -71, 0, 6),
+		BackgroundColor3 = C.inkSoft,
+		Parent = careerButton,
+	})
 	local function updateLevel()
 		local state = Career.read(player)
 		if state then
 			local view = Career.view(state, workspace:GetServerTimeNow())
 			caption.Text = L("Career.Open", { n = view.level })
-			setXP(view.into / view.needed, Ui.Color.green)
+			setXP(view.into / view.needed, C.gold)
 		end
 	end
 	Career.watch(player, updateLevel)
@@ -262,22 +334,60 @@ do
 	end)
 end
 
+-- Leave enough room for the Roblox controls and the touch joystick. On
+-- short screens use the free space along the top, taking the live balance
+-- width into account. All four targets keep their original scale.
+local function fitNavigation()
+	local viewport = gui.AbsoluteSize
+	local scale = navScale.Scale
+	local reserve = if UserInputService.TouchEnabled then 324 else 156
+	local horizontal = viewport.Y < LENGTH * scale + reserve
+	ribbon.Visible = not horizontal
+	if horizontal then
+		local half = LENGTH * scale * 0.5
+		local limit = viewport.X - right.AbsoluteSize.X - 30 - half
+		local fits = limit >= 216 + half
+		local x = if fits then math.clamp(viewport.X / 2, 216 + half, limit) else viewport.X / 2
+		local y = if fits then 10 else right.AbsoluteSize.Y + 22
+		nav.Size = UDim2.fromOffset(LENGTH, STAMP)
+		nav.AnchorPoint = Vector2.new(0.5, 0)
+		nav.Position = UDim2.fromOffset(math.round(x), y)
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, y + STAMP * scale + 12)
+	else
+		nav.Size = UDim2.fromOffset(STAMP, LENGTH)
+		nav.AnchorPoint = Vector2.new(0, 0.5)
+		nav.Position = UDim2.new(0, 18, 0.5, 0)
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, 90)
+	end
+	for index, button in stamps do
+		local shift = if index % 2 == 0 then 3 else -3
+		local center = (index - 1) * PITCH + STAMP / 2
+		button.Position = if horizontal then UDim2.new(0, center, 0.5, shift) else UDim2.new(0.5, shift, 0, center)
+	end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitNavigation)
+navScale:GetPropertyChangedSignal("Scale"):Connect(fitNavigation)
+right:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitNavigation)
+fitNavigation()
+
 -- Справа внизу: музыка. Звук SoundService.LobbyMusic, выключение только у этого игрока.
 -- Пока SoundId пустой, музыки и кнопки нет. Новый трек: вписать rbxassetid://<id> в SoundId этого звука в Studio.
 local music = SoundService:FindFirstChild("LobbyMusic")
 if music and music.SoundId ~= "" then
-	local bottom = group("BottomRight", Vector2.new(1, 1), UDim2.new(1, -20, 1, -20), Vector2.new(64, 64))
+	local inset = if UserInputService.TouchEnabled then 134 else 20
+	local bottom = group("BottomRight", Vector2.new(1, 1), UDim2.new(1, -inset, 1, -20), Vector2.new(60, 60))
 	local musicBtn = Ui.button({
 		Name = "Music",
-		Kind = "neutral",
+		Color = "night",
 		Icon = "Music",
-		Radius = Ui.Radius.card,
-		Size = UDim2.fromOffset(64, 64),
+		IconSize = 24,
+		Size = UDim2.fromScale(1, 1),
 		Parent = bottom,
 	})
 	local musicOn = true
 	local function applyMusic()
-		Ui.paint(musicBtn, if musicOn then "paper" else "gray")
+		musicBtn.Icon.ImageColor3 = if musicOn then C.text else C.textSoft
+		musicBtn.Icon.ImageTransparency = if musicOn then 0 else 0.42
 		music.Volume = musicOn and (music:GetAttribute("BaseVolume") or 0.4) or 0
 		if musicOn and not music.IsPlaying then
 			music:Play()
@@ -291,50 +401,20 @@ if music and music.SoundId ~= "" then
 end
 
 -- Внизу по центру: «ИГРАТЬ» — сервер ставит на площадку набирающейся группы или сразу запускает свою игру.
--- Пока игрок стоит на площадке, кнопки нет: там плашка «прыгни, чтобы выйти» из LobbyMenuClient
-local playGroup = group("Play", Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -28), Vector2.new(330, 96))
--- Лёгкая пульсация, чтобы новичок сразу заметил кнопку (свой UIScale у вложенной рамки: у группы — масштаб экрана)
-local playWrap = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = playGroup })
-local playPulse = new("UIScale", { Parent = playWrap })
-TweenService
-	:Create(
-		playPulse,
-		TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Scale = 1.05 }
-	)
-	:Play()
-local playBtn = Ui.button({
-	Name = "Play",
-	Kind = "primary",
+local playGroup = group("Play", Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -24), Vector2.new(310, 109), 1.04)
+local playBtn = signButton(playGroup, "Play", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), -1.5)
+local ticket = Ui.art("Ticket", { Name = "Ticket", Size = UDim2.fromScale(1, 1), Parent = playBtn })
+Ui.label({
+	Name = "Text",
+	Position = UDim2.fromScale(130 / 640, 56 / 224),
+	Size = UDim2.fromScale(380 / 640, 112 / 224),
 	Text = L("Lobby.Hud.Play"),
-	TextSize = 44,
-	Snow = true,
-	Radius = 26,
-	Size = UDim2.fromOffset(330, 92),
-	Parent = playWrap,
-})
--- Зелёная иконка на зелёной кнопке не читается: кладём её на белый кружок слева
-new("Frame", {
-	Name = "IconBack",
-	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 14, 0.5, -3),
-	Size = UDim2.fromOffset(62, 62),
-	BackgroundColor3 = Ui.Color.card,
-	Parent = playBtn,
-}, {
-	Ui.corner("full"),
-	Ui.border(Ui.Stroke.button),
-	Ui.icon("Play", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 2, 0.5, 0),
-		Size = UDim2.fromOffset(40, 40),
-	}),
-})
-local playText = playBtn:FindFirstChild("Text")
-if playText then
-	playText.Position = UDim2.new(0, 84, 0, -2)
-	playText.Size = UDim2.new(1, -100, 1, 0)
-end
+	TextScaled = true,
+	FontFace = Ui.Font.heavy,
+	TextColor3 = C.ink,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	Parent = ticket,
+}, { new("UITextSizeConstraint", { MaxTextSize = 43, MinTextSize = 22 }) })
 
 local myPadIndex = nil
 QueueState.OnClientEvent:Connect(function(padIndex, state)

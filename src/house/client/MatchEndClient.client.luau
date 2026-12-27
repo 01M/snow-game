@@ -20,7 +20,7 @@ local window = Ui.window({
 	Name = "MatchEndGui",
 	Title = L("MatchEnd.Title"),
 	Icon = "StarArt",
-	Size = Vector2.new(880, 568),
+	Size = Vector2.new(880, 640),
 	Compact = Vector2.new(880, 440),
 	Narrow = Vector2.new(780, 440),
 	DisplayOrder = 30,
@@ -38,15 +38,28 @@ local body = window.body
 window.closeButton.Position = UDim2.new(1, -36, 0, 34)
 local header = window.root:FindFirstChild("Header")
 header.Title.TextColor3 = C.gold
-header.Title.Size = UDim2.new(0.5, -70, 1, -4)
--- The clock sits between the illustration and the close button.
-header.Valley.Size = UDim2.fromOffset(280, 68)
-header.Valley.Position = UDim2.new(1, -188, 0, 0)
-
+header.HeaderIcon.Visible = false
+Ui.new("UIGradient", {
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.78, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+	Parent = header.Valley,
+})
+local medal = Ui.art("WaxStar", {
+	Name = "Medal",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 14, 0.5, 0),
+	Rotation = -7,
+	Parent = header,
+})
 local timer = Ui.pill({
 	Name = "Timer",
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -88, 0, 34),
+	Position = UDim2.new(1, -78, 0.5, 0),
+	BackgroundColor3 = C.nightDeep,
+	BackgroundTransparency = 0,
 	Size = UDim2.fromOffset(96, 36),
 	Parent = header,
 })
@@ -87,6 +100,42 @@ local function refreshCareer()
 end
 Career.watch(player, refreshCareer)
 player:GetAttributeChangedSignal("CareerStartXP"):Connect(refreshCareer)
+-- Командные результаты пишутся на обороте открытки, рядом с портретами команды.
+local postcard = Ui.new("Frame", {
+	Name = "Postcard",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -24, 0, 148),
+	Size = UDim2.fromOffset(342, 174),
+	BackgroundColor3 = C.card,
+	Parent = body,
+}, { Ui.corner(4), Ui.border(1, C.surfaceLine) })
+Ui.paper(postcard)
+Ui.art("Tape", {
+	Position = UDim2.fromOffset(-12, -6),
+	Size = UDim2.fromOffset(78, 26),
+	Rotation = -18,
+	Parent = postcard,
+})
+Ui.icon("ChaletArt", {
+	Position = UDim2.fromOffset(20, 6),
+	Size = UDim2.fromOffset(88, 88),
+	Parent = postcard,
+})
+Ui.art("Postmark", {
+	Position = UDim2.new(1, -100, 0, 8),
+	Size = UDim2.fromOffset(84, 84),
+	Rotation = 9,
+	Parent = postcard,
+})
+for i = 1, 2 do
+	Ui.new("Frame", {
+		Position = UDim2.fromOffset(18, 89 + 34 * i),
+		Size = UDim2.new(1, -36, 0, 1),
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.paperLine,
+		Parent = postcard,
+	})
+end
 local delivered = Ui.label({
 	Name = "Delivered",
 	FontFace = Ui.Font.medium,
@@ -99,7 +148,14 @@ local delivered = Ui.label({
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
 
 -- Одна строка из трёх итогов. Перегородки и заголовки видны и во время подсчёта.
-local totals = Ui.card({ Name = "Totals", Parent = body })
+local totals = Ui.new("Frame", { Name = "Totals", BackgroundTransparency = 1, Parent = body })
+Ui.new("Frame", {
+	Position = UDim2.fromScale(0, 1),
+	Size = UDim2.new(1, 0, 0, 1),
+	BackgroundColor3 = C.paperLine,
+	BorderSizePixel = 0,
+	Parent = totals,
+})
 local results = {}
 for i, spec in ipairs({
 	{ id = "Snow", icon = "Snow", attribute = "SnowCut", label = "MatchEnd.SnowLabel" },
@@ -122,7 +178,7 @@ for i, spec in ipairs({
 			Parent = card,
 		})
 	end
-	local art = Ui.icon(spec.icon .. "Art", {
+	local art = Ui.icon(if spec.icon == "Snow" then "MittensArt" else spec.icon .. "Art", {
 		Name = "Art",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(60, 60),
@@ -130,7 +186,7 @@ for i, spec in ipairs({
 		ImageColor3 = C.white,
 		Parent = card,
 	})
-	Ui.label({
+	local caption = Ui.label({
 		Name = "Caption",
 		Position = UDim2.new(0, 82, 0.5, -33),
 		Size = UDim2.new(1, -94, 0, 24),
@@ -139,7 +195,7 @@ for i, spec in ipairs({
 		FontFace = Ui.Font.medium,
 		TextColor3 = C.inkSoft,
 		Parent = card,
-	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 13 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 13 }) })
 	local amount = Ui.label({
 		Name = "Value",
 		Position = UDim2.new(0, 82, 0.5, -10),
@@ -149,9 +205,11 @@ for i, spec in ipairs({
 		FontFace = Ui.Font.numbers,
 		TextColor3 = if i == 3 then C.goldDark else C.ink,
 		Parent = card,
-	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 38, MinTextSize = 20 }) })
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 42, MinTextSize = 20 }) })
 	results[i] = {
 		attribute = spec.attribute,
+		art = art,
+		caption = caption,
 		iconScale = Ui.new("UIScale", { Parent = art }),
 		amount = amount,
 		format = function(n)
@@ -177,21 +235,13 @@ local teamSnow = Ui.label({
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = body,
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
--- 4 px под внешнюю обводку. Список без обрезки: имена ограничены внутри своих карточек.
-local teamList = Ui.new("Frame", { Name = "Team", BackgroundTransparency = 1, Parent = body }, {
-	Ui.new("UIPadding", {
-		PaddingLeft = UDim.new(0, 4),
-		PaddingRight = UDim.new(0, 4),
-		PaddingTop = UDim.new(0, 4),
-		PaddingBottom = UDim.new(0, 4),
-	}),
-	Ui.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 12),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
+-- На полной странице две колонки, в низкой раскладке вся команда в один ряд.
+local teamList = Ui.new("Frame", { Name = "Team", BackgroundTransparency = 1, Parent = body })
+local teamGrid = Ui.new("UIGridLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	CellPadding = UDim2.fromOffset(10, 10),
+	Parent = teamList,
 })
 local hint = Ui.label({
 	Name = "DecisionHint",
@@ -203,7 +253,7 @@ local hint = Ui.label({
 	TextWrapped = true,
 	Parent = body,
 })
-local countdownBar, setCountdown = Ui.bar({ Name = "CountdownBar", Parent = body })
+local countdownBar, setCountdown = Ui.bar({ Name = "CountdownBar", BackgroundColor3 = C.paperLine, Parent = body })
 local againButton = Ui.button({
 	Name = "PlayAgain",
 	Kind = "primary",
@@ -323,18 +373,38 @@ local function layoutPlayers()
 		return a.UserId < b.UserId
 	end)
 	local count = math.max(1, #list)
-	local margin = if compact then 20 else 24
-	local width = math.min(280, (window.root.Size.X.Offset - 2 * margin - 8 - (count - 1) * 12) / count)
+	local columns = if compact then count elseif count <= 2 then 1 else 2
+	teamGrid.FillDirectionMaxCells = columns
+	teamGrid.CellSize = UDim2.new(1 / columns, -10 * (columns - 1) / columns, 0, if compact then 52 else 68)
+	teamGrid.HorizontalAlignment = if compact then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Left
+	teamGrid.VerticalAlignment = Enum.VerticalAlignment.Center
 	for i, p in ipairs(list) do
 		local entry = roster[p]
 		if entry then
 			entry.card.LayoutOrder = i
-			entry.card.Size = UDim2.fromOffset(width, if compact then 52 else 72)
+			if not compact and not entry.requested and workspace:GetAttribute("MatchState") == "finished" then
+				entry.requested = true
+				task.spawn(function()
+					local ok, url, ready = pcall(
+						Players.GetUserThumbnailAsync,
+						Players,
+						p.UserId,
+						Enum.ThumbnailType.HeadShot,
+						Enum.ThumbnailSize.Size100x100
+					)
+					if ok and ready and roster[p] == entry then
+						entry.avatar.Image = url
+						layoutPlayers()
+					end
+				end)
+			end
+			entry.avatar.Visible = not compact and entry.avatar.Image ~= ""
+			entry.icon.BackgroundTransparency = if entry.avatar.Visible then 0 else 1
 			local right = entry.patch(p)
-			local iconSize = if compact then 28 else 36
+			local iconSize = if compact then 28 elseif entry.avatar.Visible then 20 else 32
 			entry.icon.Size = UDim2.fromOffset(iconSize, iconSize)
-			entry.icon.Position = UDim2.new(0, 8, 0.5, 0)
-			local left = iconSize + 15
+			entry.icon.Position = if entry.avatar.Visible then UDim2.new(0, 42, 0.5, 18) else UDim2.new(0, 8, 0.5, 0)
+			local left = if entry.avatar.Visible then 68 else iconSize + 15
 			entry.name.Position = UDim2.fromOffset(left, if compact then 3 else 11)
 			entry.status.Position = UDim2.fromOffset(left, if compact then 26 else 38)
 			entry.name.Size = UDim2.new(1, -left - right, 0, 24)
@@ -346,20 +416,42 @@ end
 applyLayout = function(layout)
 	compact = layout ~= "normal"
 	local margin = if compact then 20 else 24
-	local headingY = if compact then 10 else 16
-	resultsHeading.Position = UDim2.fromOffset(margin, headingY)
-	resultsHeading.Size = UDim2.new(0.45, -margin - 8, 0, 28)
-	delivered.Position = UDim2.new(1, -margin, 0, headingY)
-	delivered.Size = UDim2.new(0.55, -margin - 8, 0, 28)
-	totals.Position = UDim2.fromOffset(margin, if compact then 42 else 58)
-	totals.Size = UDim2.new(1, -2 * margin, 0, if compact then 96 else 120)
-	local teamY = if compact then 152 else 200
-	teamHeading.Position = UDim2.fromOffset(margin, teamY)
-	teamHeading.Size = UDim2.new(0.56, -margin - 8, 0, 28)
-	teamSnow.Position = UDim2.new(1, -margin, 0, teamY)
-	teamSnow.Size = UDim2.new(0.44, -margin - 8, 0, 28)
-	teamList.Position = UDim2.fromOffset(margin, if compact then 180 else 236)
-	teamList.Size = UDim2.new(1, -2 * margin, 0, if compact then 60 else 88)
+	Ui.headerHeight(window.root, if compact then 68 else 136)
+	header.Valley.Size = if compact then UDim2.fromOffset(280, 68) else UDim2.fromOffset(460, 136)
+	header.Valley.Position = UDim2.new(1, if compact then -181 else -82, 0, 0)
+	medal.Size = if compact then UDim2.fromOffset(54, 54) else UDim2.fromOffset(108, 108)
+	header.Title.Position = if compact then UDim2.fromOffset(78, 0) else UDim2.fromOffset(134, 30)
+	header.Title.Size = if compact then UDim2.new(0.5, -82, 1, -4) else UDim2.fromOffset(302, 42)
+	postcard.Visible = not compact
+	resultsHeading.Parent = if compact then body else header
+	resultsHeading.TextColor3 = if compact then C.ink else C.text
+	resultsHeading.Position = if compact then UDim2.fromOffset(margin, 10) else UDim2.fromOffset(134, 76)
+	resultsHeading.Size = if compact then UDim2.new(0.45, -margin - 8, 0, 28) else UDim2.fromOffset(300, 28)
+	for i, stat in { delivered, teamSnow } do
+		stat.Parent = if compact then body else postcard
+		stat.Position = if compact
+			then UDim2.new(1, -margin, 0, if i == 1 then 10 else 152)
+			else UDim2.new(1, -18, 0, 58 + 34 * i)
+		stat.Size = if compact
+			then UDim2.new(if i == 1 then 0.55 else 0.44, -margin - 8, 0, 28)
+			else UDim2.new(1, -36, 0, 28)
+		stat.TextXAlignment = if compact then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+	end
+	totals.Position = UDim2.fromOffset(margin, if compact then 42 else 0)
+	totals.Size = UDim2.new(1, -2 * margin, 0, if compact then 96 else 124)
+	for _, row in results do
+		local left = if compact then 78 else 103
+		row.art.Size = if compact then UDim2.fromOffset(60, 60) else UDim2.fromOffset(88, 88)
+		row.art.Position = UDim2.new(0, if compact then 40 else 50, 0.5, 0)
+		row.caption.Position = UDim2.new(0, left, 0.5, -35)
+		row.caption.Size = UDim2.new(1, -left - 8, 0, 26)
+		row.amount.Position = UDim2.new(0, left, 0.5, -9)
+		row.amount.Size = UDim2.new(1, -left - 8, 0, 48)
+	end
+	teamHeading.Position = UDim2.fromOffset(margin, if compact then 152 else 142)
+	teamHeading.Size = if compact then UDim2.new(0.56, -margin - 8, 0, 28) else UDim2.fromOffset(456, 28)
+	teamList.Position = UDim2.fromOffset(margin, if compact then 180 else 178)
+	teamList.Size = if compact then UDim2.new(1, -2 * margin, 0, 60) else UDim2.fromOffset(458, 146)
 	hint.Position = UDim2.fromOffset(margin, if compact then 246 else 338)
 	hint.Size = UDim2.new(1, -2 * margin, 0, if compact then 24 else 30)
 	hint.TextSize = if compact then 16 else 18
@@ -461,10 +553,10 @@ local function refreshDecisions()
 	teamSnow.Text = if cleared ~= nil then L("MatchEnd.TeamSnow", { n = Ui.number(cleared) }) else ""
 	for p, entry in pairs(roster) do
 		local choice = p:GetAttribute("EndChoice")
-		Ui.setCardState(
-			entry.card,
-			if choice == "again" then "done" elseif choice == "lobby" then "locked" else "normal"
-		)
+		entry.card.BackgroundColor3 = if choice == "again"
+			then C.greenLight
+			elseif choice == "lobby" then C.paperShade
+			else C.card
 		Ui.setIcon(entry.icon, if choice == "again" then "Check" elseif choice == "lobby" then "Leave" else "Clock")
 		entry.status.Text = L(
 			if choice == "again"
@@ -506,9 +598,23 @@ local function addPlayer(p)
 	if roster[p] then
 		return
 	end
-	local card = Ui.card({ Name = "Player_" .. p.UserId, Parent = teamList })
+	local card = Ui.new(
+		"Frame",
+		{ Name = "Player_" .. p.UserId, BackgroundTransparency = 0.25, BackgroundColor3 = C.card, Parent = teamList },
+		{ Ui.corner(6) }
+	)
+	local avatar = Ui.new("ImageLabel", {
+		Name = "Avatar",
+		Position = UDim2.fromOffset(6, 7),
+		Size = UDim2.fromOffset(54, 54),
+		Image = "",
+		BackgroundTransparency = 1,
+		Parent = card,
+	})
 	local icon =
 		Ui.icon("Clock", { Name = "Choice", AnchorPoint = Vector2.new(0, 0.5), ImageColor3 = C.inkSoft, Parent = card })
+	icon.BackgroundColor3 = C.card
+	Ui.corner("full").Parent = icon
 	local name = Ui.label({
 		Name = "PlayerName",
 		Text = if p == player then L("MatchEnd.You") else p.DisplayName,
@@ -527,6 +633,7 @@ local function addPlayer(p)
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 12 }) })
 	roster[p] = {
 		card = card,
+		avatar = avatar,
 		icon = icon,
 		name = name,
 		status = status,

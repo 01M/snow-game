@@ -403,7 +403,9 @@ local function inkFor(parent: Instance?): Color3
 end
 
 -- Artwork only. All lettering, prices and counters remain localised in Luau.
--- For the layout including the sampling gutters see assets/ui/postcard.cjs.
+-- Sheet sources and sampling gutters: assets/ui/postcard.cjs and interiors.cjs.
+local SOUVENIRS = "rbxassetid://98069917629561"
+local STATIONERY = "rbxassetid://92487164193188"
 local POSTCARD = "rbxassetid://91813477787016"
 local prints: { [string]: { number } } = {
 	StampShop = { 0, 0 },
@@ -420,8 +422,54 @@ local prints: { [string]: { number } } = {
 	Valley = { 8, 776, 1008, 240 },
 }
 
-local function setPrint(image: ImageLabel, rect: { number })
-	image.Image = POSTCARD
+local plates: { [string]: { number } } = {
+	ChaletRoof = { 0, 0, 1024, 156 },
+	Walnut = { 2, 162, 508, 188 },
+	Postcard = { 515, 162, 378, 187 },
+	Postmark = { 0, 352 },
+	Seal = { 256, 352 },
+	WaxStar = { 512, 352 },
+	Holly = { 768, 352, 256, 156 },
+	Tape = { 768, 512, 256, 80 },
+	Dusk = { 4, 611, 744, 202 },
+	Fibres = { 770, 610, 252, 252 },
+	Etching = { 0, 824, 464, 176 },
+	Flourish = { 480, 824, 248, 64 },
+	BrassCorner = { 768, 872, 128, 128 },
+	Seam = { 480, 900, 248, 94 },
+}
+local sheets: { [string]: string } = {}
+for key, rect in plates do
+	prints[key] = rect
+	sheets[key] = STATIONERY
+end
+for i, name in
+	{
+		"DeepPocketsArt",
+		"SnowBootsArt",
+		"StrongArmsArt",
+		"TipJarArt",
+		"CrystalSenseArt",
+		"GiftArt",
+		"VipArt",
+		"AutoSellArt",
+		"BoostArt",
+		"BlizzardArt",
+		"CashSArt",
+		"CashMArt",
+		"CashLArt",
+		"ChaletArt",
+		"MittensArt",
+		"LanternArt",
+	}
+do
+	prints[name] = { ((i - 1) % 4) * 256, ((i - 1) // 4) * 256 }
+	sheets[name] = SOUVENIRS
+end
+
+local function setPrint(image: ImageLabel, name: string)
+	local rect = prints[name]
+	image.Image = sheets[name] or POSTCARD
 	image.ImageColor3 = Ui.Color.white
 	image.ImageRectOffset = Vector2.new(rect[1], rect[2])
 	image.ImageRectSize = Vector2.new(rect[3] or 256, rect[4] or 256)
@@ -429,15 +477,27 @@ end
 
 function Ui.art(name: string, props: { [string]: any }): ImageLabel
 	props.BackgroundTransparency = 1
-	props.ScaleType = Enum.ScaleType.Fit
+	props.ScaleType = props.ScaleType or Enum.ScaleType.Fit
 	local image: ImageLabel = Ui.new("ImageLabel", props)
-	setPrint(image, prints[name])
+	setPrint(image, name)
 	return image
+end
+
+-- Insert under the lettering of a sheet, never into a layout of rows.
+function Ui.paper(parent: GuiObject)
+	Ui.art("Fibres", {
+		Name = "Paper",
+		Size = UDim2.fromScale(1, 1),
+		ScaleType = Enum.ScaleType.Tile,
+		TileSize = UDim2.fromOffset(158, 158),
+		ImageTransparency = 0.74,
+		Parent = parent,
+	})
 end
 
 function Ui.setIcon(image: any, name: string)
 	if prints[name] then
-		setPrint(image, prints[name])
+		setPrint(image, name)
 		return
 	end
 	local icons: { [string]: number } = Ui.Icons
@@ -784,6 +844,7 @@ export type Toasts = {
 	-- big = a larger toast for a find or a reward
 	show: (text: string, kind: ToastKind?, icon: string?, big: boolean?) -> (),
 	cash: (amount: number) -> (),
+	setCompact: (active: boolean) -> (),
 }
 
 local TOAST_TIME = 2.2
@@ -870,10 +931,11 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 	type Waiting = { text: string, kind: ToastKind, icon: string?, big: boolean? }
 	local queue: { Waiting } = {}
 	local visible = 0
+	local limit = TOAST_VISIBLE
 	local order = 0
 
 	local function pump()
-		while visible < TOAST_VISIBLE and #queue > 0 do
+		while visible < limit and #queue > 0 do
 			local item = table.remove(queue, 1) :: Waiting
 			visible += 1
 			order += 1
@@ -925,16 +987,23 @@ function Ui.toasts(parent: Instance, position: UDim2?): Toasts
 		end)
 	end
 
-	return { holder = holder, show = show, cash = cash }
+	-- Keep a purchase response visible above the open journal without covering its page.
+	local restingPosition = holder.Position
+	local function setCompact(active: boolean)
+		holder.Position = if active then UDim2.new(0.5, 0, 0, 6) else restingPosition
+		limit = if active then 1 else TOAST_VISIBLE
+		pump()
+	end
+	return { holder = holder, show = show, cash = cash, setCompact = setCompact }
 end
 
 -- ============================================================
 -- Tabs: a row or a column of tab buttons. The selected tab differs by shape and colour:
--- gold and longer (column, it grows to the left: the frame is right-aligned) or taller (row, icons).
--- The label is navy without an outline in both states. Modes: "column" (side bookmarks), "row", "icons" (narrow)
+-- gold and longer (column, it grows to the left: the frame is right-aligned) or taller (row, narrow).
+-- The label is navy without an outline in both states. Modes: "column" (side bookmarks), "row", "narrow" (narrow)
 -- ============================================================
 export type TabItem = { Id: string, Text: string, Icon: string? }
-export type TabMode = "column" | "row" | "icons"
+export type TabMode = "column" | "row" | "narrow"
 export type Tabs = {
 	frame: Frame,
 	buttons: { [string]: TextButton },
@@ -946,7 +1015,7 @@ export type Tabs = {
 local TAB_SIZE = {
 	column = { w = 246, h = 64, wSel = 274, hSel = 64, gap = 12 },
 	row = { w = 214, h = 54, wSel = 214, hSel = 64, gap = 10 },
-	icons = { w = 92, h = 54, wSel = 92, hSel = 64, gap = 10 },
+	narrow = { w = 140, h = 62, wSel = 140, hSel = 64, gap = 7 },
 }
 
 function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -> ())?): Tabs
@@ -971,14 +1040,27 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 			local sel = id == selectedId
 			button.Size = UDim2.fromOffset(if sel then size.wSel else size.w, if sel then size.hSel else size.h)
 			Ui.paint(button, if sel then "amber" else "paper")
+			local seam = button:FindFirstChild("Stitch") :: ImageLabel
+			seam.ImageTransparency = if sel then 0.1 else 0.58
 			local icon = button:FindFirstChild("Icon") :: ImageLabel?
 			local label = button:FindFirstChild("Label") :: TextLabel?
 			if icon then
-				icon.AnchorPoint = Vector2.new(if mode == "icons" then 0.5 else 0, 0.5)
-				icon.Position = if mode == "icons" then UDim2.new(0.5, 0, 0.5, -2) else UDim2.new(0, 12, 0.5, -2)
+				local side = if column then 48 elseif mode == "narrow" then 26 else 38
+				icon.Size = UDim2.fromOffset(side, side)
+				icon.AnchorPoint = Vector2.new(0, 0.5)
+				icon.Position = UDim2.new(0, if column then 15 elseif mode == "narrow" then 7 else 13, 0.5, 0)
 			end
 			if label then
-				label.Visible = mode ~= "icons"
+				local narrow = mode == "narrow"
+				local pad = if not icon then 14 elseif column then 71 elseif narrow then 36 else 58
+				label.Position = UDim2.fromOffset(pad, 0)
+				label.Size = UDim2.new(1, -pad - (if narrow then 6 else 13), 1, 0)
+				-- Auto-fit can wrap the last letter of a single Russian word to a second line.
+				label.TextScaled = not narrow
+				if narrow then
+					label.TextWrapped = false
+					label.TextSize = Ui.TextSize.caption
+				end
 			end
 		end
 	end
@@ -997,13 +1079,15 @@ function Ui.tabs(parent: Instance, items: { TabItem }, onSelect: ((id: string) -
 			LayoutOrder = i,
 			Parent = frame,
 		})
+		Ui.art(
+			"Seam",
+			{ Name = "Stitch", Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Stretch, Parent = button }
+		)
 		if item.Icon then
 			Ui.icon(item.Icon, { Name = "Icon", Size = UDim2.fromOffset(28, 28), Parent = button })
 		end
 		Ui.label({
 			Name = "Label",
-			Position = UDim2.new(0, if item.Icon then 50 else 14, 0, -2),
-			Size = UDim2.new(1, if item.Icon then -60 else -28, 1, 0),
 			Text = item.Text,
 			TextScaled = true,
 			TextColor3 = Ui.Color.ink,
@@ -1120,7 +1204,9 @@ function Ui.preloadIcons()
 	})
 	iconCache = gui
 	Ui.icon("Snow", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
-	Ui.art("Ticket", { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
+	for _, name in { "Ticket", "GiftArt", "Seal" } do
+		Ui.art(name, { Size = UDim2.fromOffset(2, 2), ImageTransparency = 0.98, Parent = gui })
+	end
 	for name, id in Ui.Images do
 		if id ~= 0 and not prints[name .. "Art"] then
 			Ui.new("ImageLabel", {
@@ -1179,6 +1265,51 @@ local WINDOW_MARGIN = 24
 local WINDOW_DIM = 0.4
 local openWindow: Window? = nil
 
+-- The advent cabinet projects slightly above the backboard. Reserve that space
+-- when fitting the window and keep the title attached to the sign at any width.
+function Ui.headerHeight(root: Frame, height: number)
+	local header = root:FindFirstChild("Header") :: Frame
+	if not header then
+		return
+	end
+	local body = root:FindFirstChild("Body") :: Frame
+	local close = root:FindFirstChild("Close") :: TextButton
+	header.Size = UDim2.new(1, 0, 0, height)
+	body.Position = UDim2.fromOffset(0, height)
+	body.Size = UDim2.new(1, 0, 1, -height)
+	close.Position = UDim2.new(1, -36, 0, height / 2)
+	local icon = header:FindFirstChild("HeaderIcon") :: ImageLabel?
+	if icon then
+		local side = math.min(62, height - 14)
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, 16, 0.5, 0)
+		icon.Size = UDim2.fromOffset(side, side)
+	end
+	local roof = header:FindFirstChild("Roof") :: ImageLabel?
+	if roof then
+		local h = height + 42
+		local title = header:FindFirstChild("Title") :: TextLabel
+		roof.Size = UDim2.new(1, 34, 0, h)
+		title.Size = UDim2.new(0.52, 0, 0, math.round(h * 0.35))
+		title.Position = UDim2.new(0.5, 0, 1, -math.round(h * 0.32))
+		close.Position = UDim2.new(1, -36, 0, height - math.round(h * 0.32))
+	end
+end
+
+local function bookCorners(parent: Frame)
+	for i, corner in { Vector2.zero, Vector2.xAxis, Vector2.one, Vector2.yAxis } do
+		Ui.art("BrassCorner", {
+			Name = "BindingCorner",
+			AnchorPoint = corner,
+			Position = UDim2.fromScale(corner.X, corner.Y),
+			Size = UDim2.fromOffset(42, 42),
+			Rotation = (i - 1) * 90,
+			ZIndex = 3,
+			Parent = parent,
+		})
+	end
+end
+
 function Ui.window(p: WindowProps): Window
 	local gui: ScreenGui = Ui.new("ScreenGui", {
 		Name = p.Name,
@@ -1216,19 +1347,52 @@ function Ui.window(p: WindowProps): Window
 	})
 	local scale: UIScale = Ui.new("UIScale", { Parent = root })
 	local body = root
+	local cabinet = p.Name == "DailyGui"
+	local catalogue = p.Name == "ShopGui"
 	if not p.Plain then
 		root.BackgroundTransparency = 0
-		root.BackgroundColor3 = Ui.Color.surface
+		root.BackgroundColor3 = if cabinet
+			then Ui.Color.woodDark
+			elseif catalogue then Color3.fromHex("F9ECCD")
+			else Ui.Color.surface
 		Ui.corner(Ui.Radius.window).Parent = root
-		Ui.border(Ui.Stroke.window).Parent = root
+		if cabinet then
+			Ui.border(5, Color3.fromHex("49291E")).Parent = root
+			local walnut = Ui.art("Walnut", {
+				Name = "Walnut",
+				Size = UDim2.fromScale(1, 1),
+				ScaleType = Enum.ScaleType.Tile,
+				TileSize = UDim2.fromOffset(446, 166),
+				Parent = root,
+			})
+			Ui.corner(Ui.Radius.window).Parent = walnut
+			local edging = Ui.new("Frame", {
+				Size = UDim2.new(1, -12, 1, -12),
+				Position = UDim2.fromOffset(6, 6),
+				BackgroundTransparency = 1,
+				Parent = root,
+			})
+			Ui.corner(10).Parent = edging
+			Ui.border(2, Ui.Color.woodLight).Parent = edging
+		else
+			Ui.border(if catalogue then 7 else 3, if catalogue then Color3.fromHex("843D2B") else Ui.Color.outline).Parent =
+				root
+			Ui.paper(root)
+			if catalogue then
+				bookCorners(root)
+			end
+		end
+		local illustrated = not catalogue and not cabinet
 		local header = Ui.new("Frame", {
 			Name = "Header",
+			BackgroundTransparency = if illustrated then 0 else 1,
 			Size = UDim2.new(1, 0, 0, 68),
 			BackgroundColor3 = Ui.Color.night,
 			Parent = root,
 		}, { Ui.corner(Ui.Radius.window) })
 		-- the header's lower corners are square
 		Ui.new("Frame", {
+			Visible = illustrated,
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.fromScale(0, 1),
 			Size = UDim2.new(1, 0, 0, 22),
@@ -1236,28 +1400,36 @@ function Ui.window(p: WindowProps): Window
 			BorderSizePixel = 0,
 			Parent = header,
 		})
-		if p.Icon then
-			Ui.icon(p.Icon, {
-				Name = "HeaderIcon",
-				Position = UDim2.fromOffset(20, 16),
-				Size = UDim2.fromOffset(36, 36),
-				ImageColor3 = Ui.Color.gold,
-				Parent = header,
-			})
-		end
-		local landscape = Ui.art("Valley", {
+		local landscape = Ui.art("Dusk", {
 			Name = "Valley",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromScale(1, 0),
 			Size = UDim2.fromScale(0.44, 1),
+			ScaleType = Enum.ScaleType.Stretch,
+			Visible = illustrated,
 			Parent = header,
 		})
-		landscape.ScaleType = Enum.ScaleType.Stretch
 		Ui.corner(Ui.Radius.window).Parent = landscape
+		if cabinet then
+			Ui.art("ChaletRoof", {
+				Name = "Roof",
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.fromScale(0.5, 1),
+				ScaleType = Enum.ScaleType.Stretch,
+				Parent = header,
+			})
+		end
+		if p.Icon then
+			local motifs: { [string]: string } = { Upgrade = "DeepPocketsArt", Invite = "MittensArt", Star = "WaxStar" }
+			Ui.icon(motifs[p.Icon] or p.Icon, { Name = "HeaderIcon", Visible = illustrated, Parent = header })
+		end
 		Ui.label({
 			Name = "Title",
-			Position = UDim2.fromOffset(if p.Icon then 74 else 22, 0),
-			Size = UDim2.new(1, -170, 1, -4),
+			AnchorPoint = if cabinet then Vector2.new(0.5, 0.5) else Vector2.zero,
+			TextXAlignment = if cabinet then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
+			TextColor3 = if cabinet then Ui.Color.goldLight else Ui.Color.text,
+			Position = UDim2.fromOffset(if p.Icon then 88 else 22, 0),
+			Size = UDim2.new(0.56, -88, 1, 0),
 			Text = p.Title or "",
 			TextScaled = true,
 			Parent = header,
@@ -1276,13 +1448,21 @@ function Ui.window(p: WindowProps): Window
 		Color = "red",
 		Icon = "Close",
 		IconSize = 24,
-		Radius = Ui.Radius.card,
+		Radius = 24,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(1, -36, 0, 34),
 		Size = UDim2.fromOffset(48, 48),
 		Parent = root,
 	})
 	closeButton.ZIndex = 6
+	Ui.new("Frame", {
+		Name = "Rim",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 1, -8),
+		Parent = closeButton,
+	}, { Ui.corner("full"), Ui.border(1, Ui.Color.woodLight) })
+	Ui.headerHeight(root, 68)
 
 	type Layout = { name: WindowLayout, size: Vector2 }
 	local layouts: { Layout } = { { name = "normal", size = p.Size } }
@@ -1305,18 +1485,29 @@ function Ui.window(p: WindowProps): Window
 		local vp = if camera then camera.ViewportSize else Vector2.new(1280, 720)
 		local chosen = layouts[#layouts]
 		local chosenFit = 1
+		local topOffset = 0
+		-- In the short journal the first bookmark occupies the upper-left corner.
+		-- Keep the dimmer full screen, but fit every tab below Roblox's controls.
+		local topBar = if p.Plain then GuiService:GetGuiInset().Y else 0
 		-- Studio only: the workspace attribute DebugWindowLayout ("compact" or "narrow") forces that layout
 		local forced = if RunService:IsStudio() then workspace:GetAttribute("DebugWindowLayout") else nil
 		for i, layout in layouts do
-			local share = math.min((vp.X - WINDOW_MARGIN) / layout.size.X, (vp.Y - WINDOW_MARGIN) / layout.size.Y)
+			local inset = if layout.name == "normal" then 0 else topBar
+			local verticalMargin = if inset > 0 then 10 else WINDOW_MARGIN
+			local share = math.min(
+				(vp.X - WINDOW_MARGIN) / (layout.size.X + (if cabinet then 34 else 0)),
+				(vp.Y - inset - verticalMargin) / (layout.size.Y + (if cabinet then 42 else 0))
+			)
 			if forced == layout.name or (forced == nil and share >= WINDOW_SCALE_FLOOR) or i == #layouts then
 				chosen = layout
 				chosenFit = share
+				topOffset = inset / 2
 				break
 			end
 		end
 		target = math.min(chosenFit, WINDOW_SCALE_MAX)
 		scale.Scale = target
+		root.Position = UDim2.new(0.5, 0, 0.5, if cabinet then 21 * target else topOffset)
 		if chosen.name ~= current then
 			current = chosen.name
 			root.Size = UDim2.fromOffset(chosen.size.X, chosen.size.Y)
@@ -1406,6 +1597,13 @@ function Ui.window(p: WindowProps): Window
 		end,
 	}
 	closeButton.Activated:Connect(close)
+	if p.Plain then
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(function()
+			if gui.Enabled then
+				fit()
+			end
+		end)
+	end
 	local camera = workspace.CurrentCamera
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()

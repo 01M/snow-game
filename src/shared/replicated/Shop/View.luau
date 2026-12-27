@@ -13,7 +13,8 @@ export type Entry = {
 	item: any,
 	isPass: boolean,
 	card: GuiObject,
-	tile: Frame,
+	illustration: ImageLabel,
+	stamp: Frame,
 	title: TextLabel,
 	desc: TextLabel,
 	meta: TextLabel,
@@ -37,15 +38,64 @@ export type ShopView = {
 	activeTab: () -> string,
 }
 
-local GAP, GUTTER, SIDE, FOOTER = 12, 8, 16, 64
-local BUTTON_W, BUTTON_H = 164, 64
-local BODY_INK = Ui.Color.ink:Lerp(Ui.Color.inkSoft, 0.65)
+local GAP, GUTTER, SIDE = 12, 8, 16
+local SPREAD_GAP = 24
+local BUTTON_W = 174
+local CASH_LEFT = 114
+local INK = Color3.fromHex("542F1D")
+local BODY_INK = Color3.fromHex("694D39")
+local STAMP_INK = Color3.fromHex("256148")
 -- The desktop canvas reserves comfortable margins around a content-sized panel. Its Size/UIScale
 -- are never overwritten after Ui.window.fit; there is no second UIScale on the visible panel.
-local PROFILE = {
-	normal = { width = 1000, maxH = 600, header = 64, nav = 76, row = 176, cash = 176, icon = 88, left = 118 },
-	compact = { width = 964, maxH = 448, header = 76, nav = 8, row = 164, cash = 164, icon = 64, left = 92 },
-	narrow = { width = 784, maxH = 440, header = 76, nav = 8, row = 132, cash = 132, icon = 64, left = 92 },
+type Profile = {
+	width: number,
+	maxH: number,
+	header: number,
+	nav: number,
+	footer: number,
+	row: number,
+	icon: number,
+	left: number,
+	descTop: number,
+	button: number,
+}
+local PROFILE: { [string]: Profile } = {
+	normal = {
+		width = 1016,
+		maxH = 626,
+		header = 80,
+		nav = 72,
+		footer = 64,
+		row = 176,
+		icon = 134,
+		left = 160,
+		descTop = 46,
+		button = 54,
+	},
+	compact = {
+		width = 964,
+		maxH = 472,
+		header = 62,
+		nav = 54,
+		footer = 54,
+		row = 136,
+		icon = 108,
+		left = 132,
+		descTop = 36,
+		button = 50,
+	},
+	narrow = {
+		width = 784,
+		maxH = 440,
+		header = 62,
+		nav = 54,
+		footer = 54,
+		row = 120,
+		icon = 92,
+		left = 118,
+		descTop = 42,
+		button = 56,
+	},
 }
 
 local function metadata(item: any, isPass: boolean): string
@@ -60,28 +110,37 @@ end
 
 local function makeEntry(parent: Instance, item: any, isPass: boolean, order: number, onBuy: (Entry) -> ()): Entry
 	local prefix = if isPass then "Shop.Pass." else "Shop.Product."
-	local card = Ui.card({ Name = item.Key, LayoutOrder = order, Parent = parent })
-	local tile: Frame = Ui.new("Frame", {
-		Name = "IconTile",
-		BackgroundColor3 = if isPass then Ui.Color.goldLight else Ui.Color.greenLight,
+	local card: Frame = Ui.new("Frame", {
+		Name = item.Key,
+		LayoutOrder = order,
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	Ui.art("Etching", {
+		Name = "Etching",
+		Size = UDim2.fromScale(1, 1),
+		ScaleType = Enum.ScaleType.Stretch,
+		ImageTransparency = 0.14,
 		Parent = card,
-	}, { Ui.corner(Ui.Radius.card), Ui.border(1, Ui.Color.surfaceLine) })
-	Ui.icon(
-		item.Icon .. "Art",
-		{ Name = "Icon", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = tile }
-	)
+	})
+	local illustration = Ui.icon(item.Icon .. "Art", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 14, 0.5, 0),
+		Parent = card,
+	})
 	local title = Ui.label({
 		Name = "Title",
 		Text = L(prefix .. item.Key .. ".Name"),
-		TextColor3 = Ui.Color.ink,
+		TextColor3 = INK,
 		TextScaled = true,
 		Parent = card,
-	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 20, MaxTextSize = 24 }) })
+	}, { Ui.new("UITextSizeConstraint", { MinTextSize = 16, MaxTextSize = 24 }) })
 	local desc = Ui.label({
 		Name = "Description",
 		Text = L(prefix .. item.Key .. ".Desc"),
-		TextSize = 20,
-		FontFace = Ui.Font.bold,
+		TextSize = 18,
+		FontFace = Ui.Font.medium,
 		TextColor3 = BODY_INK,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -90,21 +149,36 @@ local function makeEntry(parent: Instance, item: any, isPass: boolean, order: nu
 	local meta = Ui.label({
 		Name = "Term",
 		Text = metadata(item, isPass),
-		TextSize = 18,
-		TextColor3 = Ui.Color.ink,
-		BackgroundTransparency = 0,
-		BackgroundColor3 = Ui.Color.goldLight,
-		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 17,
+		TextColor3 = Ui.Color.goldDark,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(84, 24),
 		Parent = card,
-	}, { Ui.corner(Ui.Radius.tag) })
+	})
+	-- The double impression sits behind the live control, outside its price list layout.
+	local stamp: Frame = Ui.new("Frame", {
+		Name = "OwnedStamp",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Rotation = -4,
+		Visible = false,
+		Parent = card,
+	}, { Ui.corner(5), Ui.border(2, STAMP_INK) })
+	Ui.new("Frame", {
+		Name = "InnerRule",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 1, -8),
+		Parent = stamp,
+	}, { Ui.corner(2), Ui.border(1, STAMP_INK) })
 	local priceButton = Ui.priceButton("Robux", {
 		Name = "Buy",
 		Text = L("Shop.Loading"),
 		Kind = "primary",
 		TextSize = 24,
 		IconSize = 26,
-		Size = UDim2.fromOffset(BUTTON_W, BUTTON_H),
-		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(BUTTON_W, PROFILE.normal.button),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Parent = card,
 	})
 	local button = priceButton.button
@@ -138,7 +212,8 @@ local function makeEntry(parent: Instance, item: any, isPass: boolean, order: nu
 		item = item,
 		isPass = isPass,
 		card = card,
-		tile = tile,
+		illustration = illustration,
+		stamp = stamp,
 		title = title,
 		desc = desc,
 		meta = meta,
@@ -173,8 +248,8 @@ local function makeScroll(parent: Instance, name: string): ScrollingFrame
 		Parent = parent,
 	})
 	Ui.new("UIPadding", {
-		PaddingLeft = UDim.new(0, GUTTER),
-		PaddingRight = UDim.new(0, GUTTER + 6),
+		PaddingLeft = UDim.new(0, GUTTER + 8),
+		PaddingRight = UDim.new(0, GUTTER),
 		PaddingTop = UDim.new(0, GUTTER),
 		PaddingBottom = UDim.new(0, GUTTER),
 		Parent = scroll,
@@ -190,7 +265,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		Title = L("Shop.Title"),
 		Icon = "Shop",
 		Size = Vector2.new(1280, 768),
-		Compact = Vector2.new(1000, 448),
+		Compact = Vector2.new(1000, 472),
 		Narrow = Vector2.new(820, 448),
 		OnLayout = function()
 			layout()
@@ -228,8 +303,18 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	panel.Parent = root
 
 	local headerTitle = header:FindFirstChild("Title") :: TextLabel
-	local headerIcon = header:FindFirstChild("HeaderIcon") :: ImageLabel
-	local landscape = header:FindFirstChild("Valley") :: ImageLabel
+	headerTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	headerTitle.Position = UDim2.new(0.5, 0, 0.5, 4)
+	headerTitle.TextColor3 = INK
+	headerTitle.TextXAlignment = Enum.TextXAlignment.Center
+	local ornaments = {}
+	for _, side in { -1, 1 } do
+		ornaments[side] = Ui.art("Flourish", {
+			Name = "Flourish",
+			AnchorPoint = Vector2.new(if side < 0 then 1 else 0, 0.5),
+			Parent = header,
+		})
+	end
 	local previewTag = Ui.label({
 		Name = "Preview",
 		Text = L("Shop.PreviewShort"),
@@ -245,6 +330,24 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		ZIndex = 7,
 		Parent = header,
 	}, { Ui.corner(Ui.Radius.tag) })
+	local crease: Frame = Ui.new("Frame", {
+		Name = "Binding",
+		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundColor3 = INK,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = body,
+	}, {
+		Ui.new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.37, 0.91),
+				NumberSequenceKeypoint.new(0.5, 0.61),
+				NumberSequenceKeypoint.new(0.54, 0.9),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
 	local passes, products = makeScroll(body, "Passes"), makeScroll(body, "Products")
 	local entries: { Entry } = {}
 	for i, item in Shop.Passes do
@@ -259,16 +362,15 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	end
 	local hint = Ui.label({
 		Name = "Category",
-		TextSize = 20,
-		FontFace = Ui.Font.bold,
-		TextColor3 = Ui.Color.inkSoft,
+		FontFace = Ui.Font.medium,
+		TextColor3 = BODY_INK,
 		TextWrapped = true,
 		Parent = body,
 	})
 	local active = "Passes"
 	local tabs = Ui.tabs(body, {
-		{ Id = "Passes", Text = L("Shop.Section.Passes"), Icon = "Vip" },
-		{ Id = "Products", Text = L("Shop.Section.Products"), Icon = "Shop" },
+		{ Id = "Passes", Text = L("Shop.Section.Passes"), Icon = "VipArt" },
+		{ Id = "Products", Text = L("Shop.Section.Products"), Icon = "ShopArt" },
 	}, function(id)
 		active = id
 		layout()
@@ -304,7 +406,7 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	local textHeights: { [string]: number } = {}
 	local descriptionHeights: { [Entry]: number } = {}
 	local function textHeight(entry: Entry, width: number): number
-		local key = entry.desc.Text .. "|" .. tostring(width)
+		local key = entry.desc.Text .. "|" .. tostring(entry.desc.TextSize) .. "|" .. tostring(width)
 		if textHeights[key] then
 			return textHeights[key]
 		end
@@ -403,37 +505,30 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 	end
 
 	local function cardGeometry(entry: Entry, cash: boolean, mode: string)
-		local p = PROFILE[mode :: "normal" | "compact" | "narrow"]
-		local tileSize = if cash then 64 else p.icon
-		local left = if cash then 94 else p.left
-		entry.tile.Position = UDim2.fromOffset(14, if cash then 14 elseif mode == "normal" then 20 else 22)
-		entry.tile.Size = UDim2.fromOffset(tileSize, tileSize)
-		entry.tile.AnchorPoint = Vector2.new(0, if entry.isPass and mode ~= "narrow" then 0.5 else 0)
-		if entry.isPass and mode ~= "narrow" then
-			entry.tile.Position = UDim2.new(0, 14, 0.5, 0)
-		end
-		entry.title.Position = UDim2.fromOffset(left, 12)
-		entry.title.Size = UDim2.new(1, -left - 14, 0, 30)
+		local p = PROFILE[mode]
+		local desktop, narrow = mode == "normal", mode == "narrow"
+		local illustrationSize = if cash then 90 else p.icon
+		local left = if cash then CASH_LEFT else p.left
+		local right = if narrow then BUTTON_W + 40 else 20
+		entry.illustration.Size = UDim2.fromOffset(illustrationSize, illustrationSize)
+		entry.title.Position = UDim2.fromOffset(left, if desktop or narrow then 12 else 8)
+		entry.title.Size = UDim2.new(1, -left - right, 0, if desktop then 30 else 26)
 		local titleLimit = entry.title:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-		titleLimit.MaxTextSize = if mode == "normal" then 24 else 22
-		entry.desc.Position = UDim2.fromOffset(left, 48)
-		entry.desc.Position = UDim2.fromOffset(left, if mode == "compact" then 42 else 48)
-		entry.desc.Size = UDim2.new(
-			1,
-			if mode == "narrow" then -left - BUTTON_W - 26 else -left - 14,
-			0,
-			descriptionHeights[entry] or 44
-		)
+		titleLimit.MaxTextSize = if desktop then 24 else 21
+		entry.desc.Position = UDim2.fromOffset(left, p.descTop)
+		entry.desc.Size = UDim2.new(1, -left - right, 0, descriptionHeights[entry] or 44)
+		local footerY = -p.button / 2 - (if desktop then 16 else 12)
 		entry.meta.Visible = not entry.isPass and not cash
-		entry.meta.Position = UDim2.new(0, if mode == "normal" then 14 else 4, 1, if mode == "normal" then -36 else -32)
-		entry.meta.Size = UDim2.fromOffset(if mode == "normal" then 88 else 84, 22)
+		entry.meta.Position = if narrow
+			then UDim2.new(0, left, 1, -22)
+			else UDim2.new(0, left + BUTTON_W + 12, 1, footerY)
 		local button = entry.priceButton.button
-		button.AnchorPoint = Vector2.new(if cash then 0.5 else 1, if mode ~= "narrow" then 1 else 0.5)
-		button.Position = if cash
-			then UDim2.new(0.5, 0, 1, -12)
-			elseif mode ~= "narrow" then UDim2.new(1, -14, 1, -12)
-			else UDim2.new(1, -14, 0.5, 10)
-		button.Size = UDim2.fromOffset(BUTTON_W, BUTTON_H)
+		button.Position = if narrow
+			then UDim2.new(1, -20 - BUTTON_W / 2, 0.5, 0)
+			else UDim2.new(0, left + BUTTON_W / 2, 1, footerY)
+		button.Size = UDim2.fromOffset(BUTTON_W, p.button)
+		entry.stamp.Position = button.Position
+		entry.stamp.Size = UDim2.fromOffset(148, if desktop then 42 else 38)
 	end
 
 	layout = function()
@@ -465,27 +560,27 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 				table.insert(groups, group)
 			end
 		end
+		-- A crease belongs only between two continuous pages. The cash trio
+		-- in a match, a lone lobby item and phones use a single sheet.
+		local spread = #groups > 0
+		for _, group in groups do
+			if #group ~= 2 then
+				spread = false
+				break
+			end
+		end
+		local columnGap = if spread then SPREAD_GAP else GAP
 		for _, group in groups do
 			local height = p.row
-			local cardW = (width - SIDE * 2 - GUTTER * 2 - 6 - 10 - GAP * (#group - 1)) / #group
-			local left = if desktop and #group == 3 then 94 else p.left
-			local textH = 20
+			local cardW = (width - SIDE * 2 - GUTTER * 2 - 16 - columnGap * (#group - 1)) / #group
+			local left = if desktop and #group == 3 then CASH_LEFT else p.left
+			local available = math.floor(cardW) - left - (if mode == "narrow" then BUTTON_W + 40 else 20)
+			local reserve = if mode == "narrow" then 36 else p.button + (if desktop then 26 else 18)
 			for _, entry in group do
-				local available = cardW - left - (if mode == "narrow" then BUTTON_W + 26 else 14)
-				descriptionHeights[entry] = textHeight(entry, available)
-				textH = math.max(textH, descriptionHeights[entry])
-			end
-			if mode ~= "narrow" then
-				-- The row fits the longest rendered translation, not a fixed empty card template.
-				height = (if mode == "compact" then 42 else 48)
-					+ textH
-					+ (if mode == "compact" then 10 else GAP)
-					+ BUTTON_H
-					+ 12
-				if desktop and #group == 3 then
-					-- The centred action shares X with the icon; reserve the same clear gap below both.
-					height = math.max(height, 14 + 64 + GAP + BUTTON_H + 12)
-				end
+				entry.desc.TextSize = if desktop then 18 else 16
+				local textH = textHeight(entry, available)
+				descriptionHeights[entry] = textH
+				height = math.max(height, p.descTop + textH + reserve)
 			end
 			table.insert(heights, height)
 		end
@@ -493,34 +588,35 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 		for _, height in heights do
 			contentH += height
 		end
-		local panelH = math.min(p.maxH, headerH + navH + contentH + FOOTER)
+		local panelH = math.min(p.maxH, headerH + navH + contentH + p.footer)
 		panel.Size = UDim2.fromOffset(width, panelH)
 		header.Size = UDim2.new(1, 0, 0, headerH)
-		landscape.Visible = desktop
-		headerIcon.Position = UDim2.fromOffset(16, (headerH - 44) / 2)
-		headerIcon.Size = UDim2.fromOffset(44, 44)
-		headerTitle.Position = UDim2.fromOffset(72, 0)
-		headerTitle.Size = if desktop
-			then UDim2.new(1, if isPreview then -360 else -170, 1, -4)
-			else UDim2.fromOffset(132, headerH)
+		local titleWidth = if desktop then 212 else 180
+		headerTitle.Size = UDim2.fromOffset(titleWidth, headerH - 12)
 		local headerLimit = headerTitle:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-		headerLimit.MaxTextSize = if desktop then 32 else 24
+		headerLimit.MaxTextSize = if desktop then 40 else 32
+		for side, ornament in ornaments do
+			ornament.Visible = not isPreview
+			ornament.Position = UDim2.new(0.5, side * (titleWidth / 2 + 8), 0.5, 4)
+			ornament.Size = if desktop and not single then UDim2.fromOffset(156, 40) else UDim2.fromOffset(110, 28)
+		end
 		previewTag.Visible = isPreview
-		headerTitle.Visible = desktop or not isPreview
-		previewTag.Position = if desktop then UDim2.new(1, -84, 0.5, 0) else UDim2.new(0, 72, 0.5, 0)
-		previewTag.AnchorPoint = Vector2.new(if desktop then 1 else 0, 0.5)
-		previewTag.Size = UDim2.fromOffset(if desktop then 186 else 132, if desktop then 26 else 38)
+		previewTag.Position = UDim2.new(1, -80, 0.5, 4)
+		previewTag.Size = UDim2.fromOffset(if single then 144 else 176, 36)
 		previewTag.TextWrapped = true
 		window.closeButton.Size = UDim2.fromOffset(48, 48)
-		window.closeButton.Position = UDim2.new(1, -40, 0, headerH / 2)
+		window.closeButton.Position = UDim2.new(1, -44, 0, headerH / 2 + 4)
 		body.Position = UDim2.fromOffset(0, headerH)
 		body.Size = UDim2.new(1, 0, 1, -headerH)
+		crease.Visible = spread
+		crease.Position = UDim2.new(0.5, 0, 0, navH)
+		crease.Size = UDim2.new(0, SPREAD_GAP, 1, -navH - p.footer)
 		for _, scroll in { passes, products } do
 			scroll.Position = UDim2.fromOffset(SIDE, navH)
-			scroll.Size = UDim2.new(1, -SIDE * 2, 1, -navH - FOOTER)
+			scroll.Size = UDim2.new(1, -SIDE * 2, 1, -navH - p.footer)
 			scroll.Visible = (scroll == passes) == (active == "Passes")
 			if scroll.Visible then
-				local overflow = contentH > panelH - headerH - navH - FOOTER + 0.5
+				local overflow = contentH > panelH - headerH - navH - p.footer + 0.5
 				scroll.ScrollingEnabled = overflow
 				scroll.ScrollBarThickness = if overflow then 6 else 0
 				scroll.ScrollBarImageTransparency = if overflow then 0 else 1
@@ -529,31 +625,31 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 				end
 			end
 		end
-		tabs.frame.Parent = if desktop then body else header
-		tabs.frame.AnchorPoint = if desktop then Vector2.zero else Vector2.new(0.5, 0.5)
-		tabs.frame.Position = if desktop then UDim2.fromOffset(20, 4) else UDim2.fromScale(0.5, 0.5)
-		tabs.frame.Size = UDim2.fromOffset(364, 68)
+		local tabH = if desktop then 60 else 48
+		tabs.frame.Position = UDim2.fromOffset(32, (navH - tabH) / 2)
+		tabs.frame.Size = UDim2.fromOffset(364, tabH)
 		local list = tabs.frame:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 		list.Padding = UDim.new(0, 12)
 		for id, button in tabs.buttons do
-			button.Size = UDim2.fromOffset(176, if id == active then 68 else 64)
+			button.Size = UDim2.fromOffset(176, if id == active then tabH else tabH - 4)
 			local icon = button:FindFirstChild("Icon") :: ImageLabel
-			icon.Size = UDim2.fromOffset(32, 32)
-			icon.Position = UDim2.new(0, 12, 0.5, -2)
+			local size = if desktop then 40 else 34
+			icon.Size = UDim2.fromOffset(size, size)
+			icon.Position = UDim2.new(0, 12, 0.5, 0)
 			local label = button:FindFirstChild("Label") :: TextLabel
-			label.Position = UDim2.new(0, 52, 0, -2)
-			label.Size = UDim2.new(1, -62, 1, 0)
+			label.Position = UDim2.new(0, size + 20, 0, 0)
+			label.Size = UDim2.new(1, -size - 30, 1, 0)
 		end
-		hint.Visible = desktop
-		hint.Position = UDim2.fromOffset(410, 4)
-		hint.Size = UDim2.new(1, -440, 0, 64)
+		hint.TextSize = if desktop then 18 else 16
+		hint.Position = UDim2.fromOffset(418, 0)
+		hint.Size = UDim2.new(1, -450, 0, navH)
 		hint.Text = L(
 			if active == "Passes" then "Shop.PassesShort" elseif isMatch then "Shop.ProductsShort" else "Shop.BoostShort"
 		)
 		message.AnchorPoint = Vector2.new(0, 1)
-		message.Position = UDim2.new(0, 20, 1, -8)
-		message.Size = UDim2.new(1, -40, 0, 52)
-		messageText.TextSize = 20
+		message.Position = UDim2.new(0, 24, 1, -10)
+		message.Size = UDim2.new(1, -48, 0, p.footer - 12)
+		messageText.TextSize = if desktop then 18 else 16
 		if key ~= geometry then
 			geometry = key
 			for _, entry in entries do
@@ -569,14 +665,14 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			for i, group in groups do
 				local row: Frame = Ui.new("Frame", {
 					Name = "Row" .. i,
-					Size = UDim2.new(1, -10, 0, heights[i]),
+					Size = UDim2.new(1, -8, 0, heights[i]),
 					BackgroundTransparency = 1,
 					LayoutOrder = i,
 					Parent = scroll,
 				})
 				Ui.new("UIListLayout", {
 					FillDirection = Enum.FillDirection.Horizontal,
-					Padding = UDim.new(0, GAP),
+					Padding = UDim.new(0, columnGap),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Parent = row,
 				})
@@ -585,13 +681,13 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 					entry.row, entry.col = i, j
 					entry.card.Parent = row
 					entry.card.Visible = true
-					entry.card.Size = UDim2.new(1 / #group, -GAP * (#group - 1) / #group, 1, 0)
+					entry.card.Size = UDim2.new(1 / #group, -columnGap * (#group - 1) / #group, 1, 0)
 					cardGeometry(entry, desktop and #group == 3, mode)
 				end
 			end
 		end
 		for i, row in rows do
-			row.Size = UDim2.new(1, -10, 0, heights[i])
+			row.Size = UDim2.new(1, -8, 0, heights[i])
 		end
 		navigate()
 		task.defer(scrollToSelection)
@@ -606,10 +702,19 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 			else Enum.AutomaticSize.None
 		text.Size = if state == "ready" or state == "owned" then UDim2.fromOffset(0, 32) else UDim2.fromOffset(116, 46)
 		text.TextWrapped = state ~= "ready" and state ~= "owned"
-		text.TextSize = if state == "ready" then 24 elseif state == "owned" then 20 else 18
-		Ui.setCardState(entry.card, if state == "owned" then "done" else "normal")
-		if state == "owned" then
+		text.TextSize = if state == "ready" then 22 elseif state == "owned" then 20 else 17
+		local owned = state == "owned"
+		entry.stamp.Visible = owned
+		button.Rotation = if owned then entry.stamp.Rotation else 0
+		button.BackgroundTransparency = if owned then 1 else 0
+		local edge = button:FindFirstChildOfClass("UIStroke")
+		if edge then
+			edge.Enabled = not owned
+		end
+		if owned then
 			entry.priceButton.set("owned", L("Shop.Owned"))
+			entry.priceIcon.ImageColor3 = STAMP_INK
+			text.TextColor3 = STAMP_INK
 		elseif state == "ready" then
 			entry.priceButton.set("buy", Ui.number(price or 0))
 		elseif state == "error" then

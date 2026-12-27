@@ -54,7 +54,7 @@ window = Ui.window({
 	Name = "LobbyMenu",
 	Title = L("Lobby.Menu.Party", { count = 0, max = Maps.MaxPlayers }),
 	Icon = "Invite",
-	Size = Vector2.new(800, 500),
+	Size = Vector2.new(902, 566),
 	Compact = Vector2.new(860, 432),
 	Narrow = Vector2.new(760, 500),
 	OnLayout = function(mode)
@@ -77,19 +77,21 @@ window = Ui.window({
 })
 window.closeButton.Position = UDim2.new(1, -36, 0, 34)
 local header = window.root.Header
-header.Valley.Visible = false -- the live party timer occupies this end of the binding
-header.Title.Size = UDim2.new(1, -400, 1, -4)
-local timer = Ui.pill({
+local body = window.body
+local main =
+	Ui.new("Frame", { Name = "Manifest", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = body })
+-- Keep departure time beside the action it affects. It no longer covers the
+-- landscape or competes with the crew title and close control.
+local timer = Ui.new("Frame", {
 	Name = "Timer",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -84, 0, 14),
+	BackgroundTransparency = 1,
 	Size = UDim2.fromOffset(228, 40),
-	Parent = header,
+	Parent = main,
 })
 Ui.icon("Clock", {
 	Size = UDim2.fromOffset(21, 21),
 	Position = UDim2.fromOffset(10, 9),
-	ImageColor3 = C.gold,
+	ImageColor3 = C.goldDark,
 	Parent = timer,
 })
 local timerText = Ui.label({
@@ -98,11 +100,9 @@ local timerText = Ui.label({
 	Size = UDim2.new(1, -48, 1, 0),
 	Text = "",
 	TextSize = 18,
+	TextColor3 = C.ink,
 	Parent = timer,
 })
-local body = window.body
-local main =
-	Ui.new("Frame", { Name = "Manifest", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = body })
 local roster = Ui.new("Frame", { Name = "Roster", BackgroundTransparency = 1, Parent = main })
 local partyHeading = Ui.label({ Text = "", TextColor3 = C.ink, Parent = roster })
 local membersPane = Ui.new("Frame", { Name = "Members", BackgroundTransparency = 1, Parent = roster })
@@ -132,7 +132,31 @@ local function thumbnail(slot, userId)
 	end)
 end
 for i = 1, Maps.MaxPlayers do
-	local frame = Ui.card({ Name = "Slot" .. i, Parent = membersPane })
+	local frame = Ui.card({ Name = "Slot" .. i, Parent = membersPane }, false, 4)
+	local seat = Ui.label({
+		Name = "Seat",
+		Size = UDim2.new(0, 35, 1, 0),
+		Text = string.format("%02d", i),
+		FontFace = Ui.Font.numbers,
+		TextSize = 19,
+		TextColor3 = C.text,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundColor3 = C.nightRaised,
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		Parent = frame,
+	}, { Ui.corner(3) })
+	for j = 1, 5 do
+		Ui.new("Frame", {
+			Name = "Punch",
+			Position = UDim2.new(1, -5, j / 6, -2),
+			Size = UDim2.fromOffset(1, 4),
+			BackgroundColor3 = C.paper,
+			BackgroundTransparency = 0.36,
+			BorderSizePixel = 0,
+			Parent = seat,
+		})
+	end
 	local fallback = Ui.icon("Invite", {
 		Name = "Fallback",
 		ImageColor3 = C.inkSoft,
@@ -168,13 +192,14 @@ for i = 1, Maps.MaxPlayers do
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = frame,
 	})
-	slots[i] = { frame = frame, fallback = fallback, portrait = portrait, name = name, role = role, userId = nil }
+	slots[i] =
+		{ frame = frame, seat = seat, fallback = fallback, portrait = portrait, name = name, role = role, userId = nil }
 end
 local invite = Ui.button({
 	Name = "Invite",
 	Kind = "secondary",
-	Icon = "Invite",
-	IconSize = 28,
+	Icon = "MittensArt",
+	IconSize = 43,
 	Text = "",
 	TextSize = 20,
 	Size = UDim2.fromOffset(176, 60),
@@ -191,17 +216,39 @@ local inviteHint = Ui.label({
 })
 local match = Ui.new("Frame", { Name = "Match", BackgroundTransparency = 1, Parent = main })
 local settingsHeading = Ui.label({ Text = "", TextColor3 = C.ink, Parent = match })
-local settingsCard = Ui.card({ Name = "SettingsCard", Parent = match })
-local mapControl = Ui.card({ Name = "Map", BackgroundTransparency = 1, Parent = settingsCard }, true)
-mapControl.BackgroundTransparency = 1
-mapControl.Border.Enabled = false
-local mapIcon = Ui.icon("Home", {
-	Name = "MapIcon",
+local settingsCard = Ui.card({ Name = "SettingsCard", Parent = match }, false, 5)
+settingsCard.BackgroundColor3 = Color3.fromHex("FFEEC9")
+local mapControl = Ui.new("TextButton", {
+	Name = "Map",
+	Text = "",
+	AutoButtonColor = false,
+	BackgroundTransparency = 1,
+	Parent = settingsCard,
+})
+local panorama = Ui.art("Postcard", {
+	Name = "Postcard",
 	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 3, 0.5, 0),
-	Size = UDim2.fromOffset(36, 36),
-	ImageColor3 = C.green,
+	Position = UDim2.new(0, 0, 0.5, 0),
 	Parent = mapControl,
+})
+panorama.ScaleType = Enum.ScaleType.Stretch
+Ui.corner(4).Parent = panorama
+Ui.border(1, C.woodLight).Parent = panorama
+local mapIcon = Ui.icon("ChaletArt", {
+	Name = "MapIcon",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(1, 1),
+	SizeConstraint = Enum.SizeConstraint.RelativeYY,
+	Parent = panorama,
+})
+Ui.art("Tape", {
+	Name = "Tape",
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -10, 0, 0),
+	Size = UDim2.fromOffset(78, 26),
+	Rotation = 8,
+	Parent = settingsCard,
 })
 local mapLabel = Ui.label({
 	Name = "MapLabel",
@@ -314,8 +361,8 @@ local leave = Ui.button({
 local start = Ui.button({
 	Name = "Start",
 	Kind = "primary",
-	Icon = "Play",
-	IconSize = 24,
+	Icon = "LanternArt",
+	IconSize = 46,
 	Text = "",
 	TextSize = 24,
 	AnchorPoint = Vector2.new(1, 0),
@@ -331,7 +378,18 @@ local footnote = Ui.label({
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Parent = main,
 })
-local actionDivider = divider(main)
+local actionDivider = Ui.new("Frame", { Name = "TearHere", BackgroundTransparency = 1, Parent = main })
+for i = 0, 47 do
+	Ui.new("Frame", {
+		Name = "Perforation",
+		Position = UDim2.fromScale(i / 48, 0),
+		Size = UDim2.fromScale(0.55 / 48, 1),
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.wood,
+		BackgroundTransparency = 0.3,
+		Parent = actionDivider,
+	})
+end
 -- Future catalog selection is local disclosure, not a separate queue or a new map.
 local mapPicker = Ui.new(
 	"Frame",
@@ -433,23 +491,27 @@ local function showNotice(key)
 	end)
 end
 local function membersLayout(mode)
+	local normal = mode == "normal"
 	local compact = mode == "compact"
-	local h = if compact then 60 else 72
-	local width = (membersPane.Size.X.Offset - 10) / 2
+	local h = if normal then 48 elseif compact then 60 else 72
+	local width = if normal then membersPane.Size.X.Offset else (membersPane.Size.X.Offset - 10) / 2
 	for i, slot in slots do
 		slot.frame.Size = UDim2.fromOffset(width, h)
-		slot.frame.Position = UDim2.fromOffset((i - 1) % 2 * (width + 10), math.floor((i - 1) / 2) * (h + 8))
-		local avatarSize = if slot.userId then (if compact then 32 else 36) else 22
+		slot.frame.Position = if normal
+			then UDim2.fromOffset(0, (i - 1) * (h + 6))
+			else UDim2.fromOffset((i - 1) % 2 * (width + 10), math.floor((i - 1) / 2) * (h + 8))
+		local avatarSize = if slot.userId then (if normal then 36 else 28) else 20
 		slot.fallback.Size = UDim2.fromOffset(avatarSize, avatarSize)
 		slot.portrait.Size = slot.fallback.Size
-		slot.fallback.Position = UDim2.fromOffset(8, (h - avatarSize) / 2)
+		slot.fallback.Position = UDim2.fromOffset(42, (h - avatarSize) / 2)
 		slot.portrait.Position = slot.fallback.Position
-		slot.name.Position = UDim2.fromOffset(avatarSize + 16, h / 2 - (if slot.userId then 23 else 12))
-		slot.name.Size = UDim2.new(1, -avatarSize - 24, 0, 25)
-		slot.name.TextSize = if slot.userId then 19 else 17
-		slot.role.Position = UDim2.fromOffset(avatarSize + 16, h / 2 + 2)
-		slot.role.Size = UDim2.new(1, -avatarSize - 24, 0, if compact then 24 else 20)
-		slot.role.TextSize = if compact then 18 else 16
+		local first = avatarSize + 48
+		slot.name.Position = UDim2.fromOffset(first, h / 2 - (if slot.userId then 22 else 12))
+		slot.name.Size = UDim2.new(1, -first - 5, 0, 24)
+		slot.name.TextSize = if normal then 18 else 16
+		slot.role.Position = UDim2.fromOffset(first, h / 2 + 1)
+		slot.role.Size = UDim2.new(1, -first - 5, 0, 20)
+		slot.role.TextSize = if normal then 16 else 14
 	end
 end
 refresh = function()
@@ -472,6 +534,7 @@ refresh = function()
 		then L("Lobby.Menu.AutoStart", { n = s.timeLeft })
 		elseif s.phase == "starting" then L("Lobby.Menu.DepartsIn", { n = s.timeLeft })
 		else L("Lobby.Teleporting")
+	timerText.TextColor3 = if s.phase == "starting" then C.redDark else C.ink
 	for i, slot in slots do
 		local id = s.players[i]
 		local available = i <= s.maxPlayers
@@ -483,8 +546,12 @@ refresh = function()
 				thumbnail(slot, id)
 			end
 		end
-		slot.frame.BackgroundColor3 = if id then C.card else C.surface
 		local host = id ~= nil and id == s.ownerUserId
+		slot.frame.BackgroundColor3 = if host
+			then C.goldLight
+			elseif available then Color3.fromHex("FFF4D9")
+			else C.paperShade
+		slot.seat.BackgroundColor3 = if host then C.redDark elseif available then C.nightRaised else C.inkSoft
 		slot.frame.Border.Color = if host then C.goldDark else C.surfaceLine
 		slot.role.TextColor3 = if host then C.goldDark else C.inkSoft
 		Ui.setIcon(slot.fallback, if available then "Invite" else "Lock")
@@ -523,7 +590,7 @@ refresh = function()
 	local map = Maps.ById[s.mapId]
 	mapName.Text = map and L("Map." .. map.Id) or ""
 	mapLabel.Text = L("Lobby.Menu.SelectedMap")
-	Ui.setIcon(mapIcon, if map and map.Id == "House" then "Home" else "Mountain")
+	Ui.setIcon(mapIcon, if map and map.Id == "House" then "ChaletArt" else "Mountain")
 	Ui.setIcon(mapMark, if #Maps.List > 1 then "Map" else "Check")
 	mapControl.Selectable = edit and #Maps.List > 1
 	capacityLabel.Text = L("Lobby.Menu.MaxPlayers")
@@ -596,38 +663,48 @@ end
 applyLayout = function(mode)
 	local normal = mode == "normal"
 	local compact = mode == "compact"
-	local w = if normal then 800 elseif compact then 860 else 760
+	local w = if normal then 902 elseif compact then 860 else 760
 	local pad = if compact then 16 else 20
-	local partyWidth = if compact then 380 elseif normal then 360 else 340
+	local partyWidth = if normal then 396 elseif compact then 380 else 340
 	local gap = if compact then 16 else 20
 	local settingsWidth = w - 2 * pad - partyWidth - gap
 	local top = if compact then 8 else 14
-	header.Title.Size = UDim2.new(1, if compact then -432 else -400, 1, -4)
-	timer.Size = UDim2.fromOffset(if compact then 260 else 228, 40)
-	timerText.TextSize = if compact then 20 else 18
+	Ui.headerHeight(window.root, if normal then 94 else 68)
+	header.Title.Size = UDim2.new(0.56, -76, 1, 0)
 	roster.Position = UDim2.fromOffset(pad, top)
-	roster.Size = UDim2.fromOffset(partyWidth, if compact then 250 else 286)
+	roster.Size = UDim2.fromOffset(partyWidth, if normal then 338 elseif compact then 250 else 286)
 	partyHeading.Size = UDim2.fromOffset(partyWidth, 24)
 	settingsHeading.Size = UDim2.fromOffset(settingsWidth, 24)
-	partyHeading.TextSize = if compact then 18 else 16
+	partyHeading.TextSize = if normal then 18 else 16
 	settingsHeading.TextSize = partyHeading.TextSize
-	membersPane.Position = UDim2.fromOffset(0, if compact then 28 else 34)
-	membersPane.Size = UDim2.fromOffset(partyWidth, if compact then 128 else 152)
-	invite.Position = UDim2.fromOffset(0, if compact then 168 else 198)
+	local heading = if compact then 28 else 34
+	local seatsHeight = if normal then 210 elseif compact then 128 else 152
+	local yInvite = heading + seatsHeight + (if normal then 10 else 12)
+	membersPane.Position = UDim2.fromOffset(0, heading)
+	membersPane.Size = UDim2.fromOffset(partyWidth, seatsHeight)
+	invite.Position = UDim2.fromOffset(0, yInvite)
 	invite.Size = UDim2.fromOffset(partyWidth, if compact then 48 else 56)
-	inviteHint.Position = UDim2.fromOffset(0, if compact then 224 else 262)
-	inviteHint.Size = UDim2.fromOffset(partyWidth, if compact then 26 else 24)
-	inviteHint.TextSize = if compact then 18 else 16
+	inviteHint.Position = UDim2.fromOffset(0, yInvite + invite.Size.Y.Offset + 4)
+	inviteHint.Size = UDim2.fromOffset(partyWidth, 24)
+	inviteHint.TextSize = 16
 	match.Position = UDim2.fromOffset(pad + partyWidth + gap, top)
 	match.Size = UDim2.fromOffset(settingsWidth, roster.Size.Y.Offset)
-	settingsCard.Position = UDim2.fromOffset(0, if compact then 28 else 34)
-	settingsCard.Size = UDim2.fromOffset(settingsWidth, if compact then 222 else 252)
+	settingsCard.Position = UDim2.fromOffset(0, heading)
+	settingsCard.Size = UDim2.fromOffset(settingsWidth, roster.Size.Y.Offset - heading)
+	local mapHeight = if normal then 114 elseif compact then 54 else 70
 	mapControl.Position = UDim2.fromOffset(12, 8)
-	mapControl.Size = UDim2.fromOffset(settingsWidth - 24, if compact then 54 else 68)
-	mapName.TextSize = if compact then 24 else 22
-	mapDivider.Position = UDim2.fromOffset(12, if compact then 70 else 84)
+	mapControl.Size = UDim2.fromOffset(settingsWidth - 24, mapHeight)
+	local photoWidth = if normal then 180 elseif compact then 106 else 100
+	panorama.Size = UDim2.fromOffset(photoWidth, mapHeight)
+	mapLabel.Position = UDim2.new(0, photoWidth + 16, 0.5, -23)
+	mapName.Position = UDim2.new(0, photoWidth + 16, 0.5, -3)
+	mapName.Size = UDim2.new(1, -photoWidth - 54, 0, if normal then 36 else 28)
+	mapLabel.Size = UDim2.new(1, -photoWidth - 54, 0, 20)
+	mapName.TextSize = if normal then 29 else 22
+	mapDivider.Position = UDim2.fromOffset(12, mapHeight + 15)
 	mapDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
-	capacity.Position = UDim2.fromOffset(12, if compact then 78 else 94)
+	local yCapacity = if normal then 138 elseif compact then 78 else 94
+	capacity.Position = UDim2.fromOffset(12, yCapacity)
 	capacity.Size = UDim2.fromOffset(settingsWidth - 24, 48)
 	stepper.Size = UDim2.fromOffset(160, 48)
 	minus.Size = UDim2.fromOffset(48, 48)
@@ -636,25 +713,28 @@ applyLayout = function(mode)
 	plus.Position = UDim2.fromOffset(112, 0)
 	plus.Size = UDim2.fromOffset(48, 48)
 	capacityLabel.Size = UDim2.new(1, -172, 1, 0)
-	capacityLabel.TextSize = if compact then 22 else 20
-	capacityDivider.Position = UDim2.fromOffset(12, if compact then 134 else 154)
+	capacityLabel.TextSize = 20
+	capacityDivider.Position = UDim2.fromOffset(12, yCapacity + (if compact then 56 else 60))
 	capacityDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
-	access.Position = UDim2.fromOffset(12, if compact then 144 else 164)
-	access.Size = UDim2.fromOffset(settingsWidth - 24, if compact then 78 else 80)
-	friends.Size = UDim2.new(1, 0, 0, 48)
-	privacy.Position = UDim2.fromOffset(0, 54)
+	access.Position = UDim2.fromOffset(12, yCapacity + (if compact then 66 else 70))
+	access.Size = UDim2.fromOffset(settingsWidth - 24, if normal then 88 else 78)
+	friends.Size = UDim2.new(1, 0, 0, if normal then 54 else 48)
+	privacy.Position = UDim2.fromOffset(0, friends.Size.Y.Offset + 6)
 	privacy.Size = UDim2.new(1, 0, 0, if compact then 24 else 26)
 	privacy.TextSize = 16
-	local footerY = if compact then 274 else 320
+	local footerY = if normal then 378 elseif compact then 274 else 320
 	actionDivider.Position = UDim2.fromOffset(pad, footerY - 12)
-	actionDivider.Size = UDim2.fromOffset(w - 2 * pad, 1)
+	actionDivider.Size = UDim2.fromOffset(w - 2 * pad, 2)
 	leave.Position = UDim2.fromOffset(pad, footerY)
 	leave.Size = UDim2.fromOffset(128, if compact then 52 else 60)
+	timer.Position = UDim2.fromOffset(pad + 142, footerY + (leave.Size.Y.Offset - 40) / 2)
+	timer.Size = UDim2.fromOffset(if normal then 260 else 236, 40)
+	timerText.TextSize = if normal then 19 else 17
 	start.Position = UDim2.new(1, -pad, 0, footerY)
-	start.Size = UDim2.fromOffset(w - 2 * pad - 144, leave.Size.Y.Offset)
-	footnote.Position = UDim2.fromOffset(pad, if compact then 334 else 392)
+	start.Size = UDim2.fromOffset(w - 2 * pad - timer.Size.X.Offset - 154, leave.Size.Y.Offset)
+	footnote.Position = UDim2.fromOffset(pad, footerY + leave.Size.Y.Offset + (if normal then 6 else 8))
 	footnote.Size = UDim2.fromOffset(w - 2 * pad, if compact then 22 else 24)
-	footnote.TextSize = if compact then 18 else 16
+	footnote.TextSize = 16
 	membersLayout(mode)
 end
 applyLayout(window.layout())

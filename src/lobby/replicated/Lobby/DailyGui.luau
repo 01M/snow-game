@@ -12,16 +12,26 @@ local player = Players.LocalPlayer
 local C = Ui.Color
 local DailyGui = {}
 type Card = {
-	frame: GuiObject,
+	frame: TextButton,
+	door: Frame,
 	title: TextLabel,
 	amount: TextLabel,
 	icon: ImageLabel,
 	star: ImageLabel,
 	mark: ImageLabel,
+	state: Frame,
+	stamp: UIStroke,
+	postmark: ImageLabel,
 	status: TextLabel,
 	ring: UIStroke,
+	glow: Frame,
 	pop: UIScale,
 }
+-- Illustrated days are decorations. The blue crystal next to the amount
+-- always shows the actual currency, including at a seven-day milestone.
+local pictures =
+	{ "ChaletArt", "MittensArt", "LanternArt", "SnowBootsArt", "ShopArt", "BackpackArt", "CrystalSenseArt", "GiftArt" }
+local ivory, parchment = Color3.fromHex("FFF0C9"), Color3.fromHex("F1D9A5")
 local window: Ui.Window? = nil
 local cards: { Card } = {}
 local claimButton: TextButton? = nil
@@ -60,9 +70,9 @@ local function updateStatus()
 		elseif not loaded() then L("Daily.Loading")
 		elseif ready() then L("Daily.Ready")
 		else L("Daily.Already")
-	statusLabel.TextColor3 = if notice then notice.color else C.ink
+	statusLabel.TextColor3 = if notice then notice.color else C.text
 	Ui.setIcon(icon, if notice then notice.icon elseif ready() then "Gift" else "Clock")
-	icon.ImageColor3 = if notice then notice.color elseif ready() then C.goldDark else C.inkSoft
+	icon.ImageColor3 = if notice then notice.color elseif ready() then C.gold else ivory
 	timerLabel.Text = if not loaded()
 		then ""
 		elseif ready() then L("Daily.ResetHint")
@@ -82,41 +92,49 @@ local function refresh()
 		local isClaimed = Daily.isClaimed(claimed, day)
 		local missed = day < n and not isClaimed
 		local isToday = day == n
-		local active = isToday and ready() and not isClaimed
-		Ui.setCardState(card.frame, if isClaimed then "done" elseif missed then "locked" else "normal")
-		if active then
-			card.frame.BackgroundColor3 = C.red
-			card.ring.Color = C.redDark
-		elseif isClaimed then
-			card.frame.BackgroundColor3 = C.greenLight
-		elseif milestone and not missed then
-			card.ring.Color = C.goldDark
+		local open = isClaimed or celebratingDay == day
+		local active = isToday and ready() and not open
+		local ink = if active then C.text elseif missed then C.inkSoft else C.ink
+		card.frame.Selectable = active and not claiming
+		if GuiService.SelectedObject == card.frame and not card.frame.Selectable then
+			GuiService.SelectedObject = currentWindow.closeButton
 		end
-		card.title.Text = L("Daily.Day", { n = day })
-		card.title.TextColor3 = if active then C.text elseif missed then C.inkSoft else C.ink
+		card.ring.Color = if active then C.gold elseif milestone then C.goldDark else C.wood
+		card.ring.Thickness = if active then 3 else 1
+		card.glow.Visible = active
 		if celebratingDay ~= day then
+			card.door.Size = UDim2.fromScale(if open then 0.055 else 1, 1)
 			card.amount.Text = "+" .. Ui.number(Daily.rewardFor(day))
 		end
-		card.amount.TextColor3 = if active then C.text elseif missed then C.inkSoft else C.ink
-		Ui.setIcon(card.icon, if milestone then "GiftArt" else "GemArt")
-		card.icon.ImageTransparency = if missed then 0.6 elseif isClaimed then 0.2 else 0
-		card.star.Visible = milestone
-		card.star.ImageColor3 = if active then C.gold else C.goldDark
-		card.star.ImageTransparency = if missed then 0.6 else 0
+		card.door.BackgroundColor3 = if active or open
+			then C.red
+			elseif missed then C.paperShade
+			elseif milestone then parchment
+			else ivory
+		card.title.Text = L("Daily.Day", { n = day })
+		card.title.TextColor3 = ink
+		card.amount.TextColor3 = ink
+		card.icon.ImageTransparency = if missed then 0.46 elseif open then 0.14 else 0
+		card.star.Visible = milestone and not open
+		card.star.ImageTransparency = if missed then 0.38 else 0
+		card.postmark.Visible = open
 		card.status.Text = L(
-			if isClaimed
+			if open
 				then "Daily.DayClaimed"
 				elseif missed then "Daily.Missed"
 				elseif isToday then "Daily.Today"
 				else "Daily.Upcoming"
 		)
-		card.status.TextColor3 = if active then C.text elseif isClaimed then C.greenDark else C.inkSoft
-		Ui.setIcon(
-			card.mark,
-			if isClaimed then "Check" elseif missed then "Close" elseif isToday then "Clock" else "Lock"
-		)
+		card.status.TextColor3 = if active
+			then C.text
+			elseif open then C.greenDark
+			elseif missed then C.redDark
+			else C.inkSoft
+		card.status.FontFace = if active or open or missed then Ui.Font.heavy else Ui.Font.medium
+		card.state.Rotation = if open then -4 else 0
+		card.stamp.Enabled = open
+		Ui.setIcon(card.mark, if open then "Check" elseif missed then "Close" elseif isToday then "Clock" else "Lock")
 		card.mark.ImageColor3 = card.status.TextColor3
-		card.mark.ImageTransparency = if missed then 0.3 else 0
 	end
 	local text = claimButton:FindFirstChild("Text") :: TextLabel
 	text.Text = if claiming
@@ -127,7 +145,7 @@ local function refresh()
 	Ui.setKind(claimButton, if ready() and not claiming then "primary" else "disabled")
 	Ui.setIcon(
 		claimButton:FindFirstChild("Icon") :: ImageLabel,
-		if claiming then "Clock" elseif ready() then "Gem" else "Check"
+		if claiming then "Clock" elseif ready() then "GemArt" else "Check"
 	)
 	currentWindow.setDefaultSelection(if ready() and not claiming then claimButton else currentWindow.closeButton)
 	if GuiService.SelectedObject == claimButton and (claiming or not ready()) then
@@ -153,7 +171,7 @@ local function claim()
 	local status = if ok and typeof(result) == "table" then result.status else "Unavailable"
 	refresh()
 	if status == "Ok" then
-		showNotice("Daily.Got", C.greenDark, "Check", { n = result.reward })
+		showNotice("Daily.Got", C.goldLight, "Check", { n = result.reward })
 		local currentWindow = window
 		if currentWindow and currentWindow.isOpen() then
 			-- Celebrate only the confirmed response. Balance reads the server's Crystals attribute separately.
@@ -162,6 +180,9 @@ local function claim()
 				celebrationToken += 1
 				local token = celebrationToken
 				celebratingDay = result.day
+				card.door.BackgroundColor3 = parchment
+				card.door.Size = UDim2.fromScale(1, 1)
+				Ui.Motion.tween(card.door, 0.3, { Size = UDim2.fromScale(0.055, 1), BackgroundColor3 = C.red })
 				Ui.Motion.pop(card.pop)
 				Ui.Motion.countUp(card.amount, 0, result.reward, nil, function(n)
 					return "+" .. Ui.number(math.floor(n + 0.5))
@@ -176,12 +197,12 @@ local function claim()
 			Ui.Sound.play("reward")
 		end
 	elseif status == "Already" or status == "NotYet" then
-		showNotice("Daily.Already", C.ink, "Clock")
+		showNotice("Daily.Already", C.text, "Clock")
 	elseif status == "Busy" then
-		showNotice("Daily.Busy", C.ink, "Clock")
+		showNotice("Daily.Busy", C.text, "Clock")
 		Ui.Sound.play("error")
 	else
-		showNotice("Daily.Unavailable", C.redDark, "Close")
+		showNotice("Daily.Unavailable", C.redLight, "Close")
 		Ui.Sound.play("error")
 	end
 end
@@ -192,57 +213,113 @@ local function makeCard(parent: Instance, index: number): Card
 		BackgroundTransparency = 1,
 		Parent = parent,
 	})
-	local frame = Ui.card({ Name = "Card", Size = UDim2.fromScale(1, 1), Parent = slot })
-	local title = Ui.label({
-		Name = "Day",
-		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -44, 0, 26),
+	local glow: Frame = Ui.new("Frame", {
+		Name = "Light",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Parent = slot,
+	}, { Ui.corner(5) })
+	local halo = Ui.border(6, C.gold) :: UIStroke
+	halo.Transparency = 0.58
+	halo.Parent = glow
+	local frame: TextButton = Ui.new("TextButton", {
+		Name = "Card",
+		Size = UDim2.fromScale(1, 1),
+		AutoButtonColor = false,
 		Text = "",
-		TextSize = 17,
-		TextColor3 = C.ink,
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.surface,
+		Parent = slot,
+	}, { Ui.corner(5) })
+	Ui.paper(frame)
+	local ring = Ui.border(1, C.wood) :: UIStroke
+	ring.Parent = frame
+	-- Only the folded cover moves. The day, prize and amount remain legible
+	-- during the reveal and the whole tile remains a stable touch target.
+	local door: Frame = Ui.new("Frame", {
+		Name = "Fold",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = ivory,
+		BorderSizePixel = 0,
+		Parent = frame,
+	}, { Ui.corner(5) })
+	Ui.paper(door)
+	Ui.new("Frame", {
+		Name = "Crease",
+		Position = UDim2.fromOffset(7, 2),
+		Size = UDim2.new(0, 1, 1, -4),
+		BorderSizePixel = 0,
+		BackgroundColor3 = C.goldDark,
+		BackgroundTransparency = 0.47,
 		Parent = frame,
 	})
-	local star = Ui.icon("Star", {
+	local postmark = Ui.art("Postmark", {
+		Name = "Postmark",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -4, 0, 2),
+		Size = UDim2.fromOffset(40, 40),
+		ImageTransparency = 0.25,
+		Rotation = 11,
+		Parent = frame,
+	})
+	local title = Ui.label({
+		Name = "Day",
+		Position = UDim2.fromOffset(15, 5),
+		Size = UDim2.new(1, -62, 0, 24),
+		Text = "",
+		TextScaled = true,
+		Parent = frame,
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 19 }) })
+	local star = Ui.art("WaxStar", {
 		Name = "Bonus",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 9),
-		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.new(1, -6, 0, -3),
+		Size = UDim2.fromOffset(39, 39),
+		Rotation = 6,
+		Parent = frame,
+	})
+	local icon = Ui.icon(pictures[index] or "GiftArt", {
+		Name = "Illustration",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.28, 0.5),
+		Size = UDim2.new(0.43, 0, 1, -58),
+		Rotation = if index % 2 == 0 then 4 else -5,
 		Parent = frame,
 	})
 	local reward = Ui.new("Frame", {
 		Name = "Reward",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.51),
-		Size = UDim2.new(1, -24, 0, 40),
+		Position = UDim2.fromScale(0.73, 0.51),
+		Size = UDim2.fromScale(0.47, 0.28),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
 	local pop = Ui.new("UIScale", { Parent = reward })
-	local icon = Ui.icon("Gem", {
-		Name = "Icon",
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(40, 40),
+	Ui.art("GemArt", {
+		Name = "Currency",
+		Position = UDim2.fromScale(0, 0.08),
+		Size = UDim2.fromScale(0.33, 0.84),
 		Parent = reward,
 	})
 	local amount = Ui.label({
 		Name = "Amount",
-		Position = UDim2.fromOffset(43, 0),
-		Size = UDim2.new(1, -43, 1, 0),
-		Text = "",
+		Position = UDim2.fromScale(0.33, 0),
+		Size = UDim2.fromScale(0.67, 1),
 		FontFace = Ui.Font.numbers,
-		TextSize = 29,
-		TextColor3 = C.ink,
+		Text = "",
+		TextScaled = true,
 		Parent = reward,
-	})
-	local state = Ui.new("Frame", {
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 26 }) })
+	local state: Frame = Ui.new("Frame", {
 		Name = "State",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -7),
-		Size = UDim2.fromOffset(0, 22),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.53, 0, 1, -8),
+		Size = UDim2.fromOffset(0, 21),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		Parent = frame,
 	}, {
+		Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
 		Ui.new("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
@@ -250,27 +327,37 @@ local function makeCard(parent: Instance, index: number): Card
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
-	local mark = Ui.icon("Clock", { Name = "Mark", Size = UDim2.fromOffset(18, 18), LayoutOrder = 1, Parent = state })
+	local stamp = Ui.border(1.5, C.greenDark) :: UIStroke
+	stamp.Parent = state
+	local mark = Ui.icon("Clock", { Name = "Mark", Size = UDim2.fromOffset(16, 16), LayoutOrder = 1, Parent = state })
 	local status = Ui.label({
 		Name = "Status",
-		Size = UDim2.fromOffset(0, 22),
-		FontFace = Ui.Font.medium,
+		Size = UDim2.fromOffset(0, 21),
 		AutomaticSize = Enum.AutomaticSize.X,
 		Text = "",
 		TextSize = 16,
-		TextColor3 = C.inkSoft,
 		LayoutOrder = 2,
 		Parent = state,
 	})
+	frame.Activated:Connect(function()
+		if frame.Selectable then
+			claim()
+		end
+	end)
 	return {
 		frame = frame,
+		door = door,
+		postmark = postmark,
 		title = title,
 		amount = amount,
 		icon = icon,
 		star = star,
 		mark = mark,
+		state = state,
+		stamp = stamp,
 		status = status,
-		ring = frame:FindFirstChild("Border") :: UIStroke,
+		ring = ring,
+		glow = glow,
 		pop = pop,
 	}
 end
@@ -280,9 +367,9 @@ local function build()
 		Name = "DailyGui",
 		Title = L("Daily.Title"),
 		Icon = "Gift",
-		Size = Vector2.new(760, 508),
-		Compact = Vector2.new(760, 468),
-		Narrow = Vector2.new(760, 448),
+		Size = Vector2.new(856, 578),
+		Compact = Vector2.new(764, 476),
+		Narrow = Vector2.new(736, 454),
 		OnLayout = function(layout)
 			if applyLayout then
 				applyLayout(layout)
@@ -300,7 +387,7 @@ local function build()
 		Text = L("Daily.Hint"),
 		FontFace = Ui.Font.medium,
 		TextSize = 16,
-		TextColor3 = C.inkSoft,
+		TextColor3 = ivory,
 		TextWrapped = true,
 		Parent = body,
 	})
@@ -324,8 +411,9 @@ local function build()
 	local grid = Ui.new("Frame", { Name = "Days", BackgroundTransparency = 1, Parent = body })
 	local layout = Ui.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(169, 134),
-		CellPadding = UDim2.fromOffset(12, 12),
+		CellPadding = UDim2.fromOffset(10, 10),
 		FillDirectionMaxCells = 4,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = grid,
 	})
@@ -345,7 +433,7 @@ local function build()
 		Size = UDim2.new(1, -350, 0, 28),
 		Text = "",
 		TextSize = 18,
-		TextColor3 = C.ink,
+		TextColor3 = C.text,
 		Parent = footer,
 	})
 	timerLabel = Ui.label({
@@ -355,14 +443,14 @@ local function build()
 		Size = UDim2.new(1, -320, 0, 24),
 		Text = "",
 		TextSize = 16,
-		TextColor3 = C.inkSoft,
+		TextColor3 = ivory,
 		Parent = footer,
 	})
 	local button = Ui.button({
 		Name = "Claim",
 		Kind = "primary",
-		Icon = "Gem",
-		IconSize = 32,
+		Icon = "GemArt",
+		IconSize = 41,
 		Text = "",
 		TextSize = 24,
 		AnchorPoint = Vector2.new(1, 0),
@@ -374,11 +462,12 @@ local function build()
 	button.Activated:Connect(claim)
 	local function fitLayout(mode: Ui.WindowLayout)
 		local normal = mode == "normal"
-		local height = if normal then 134 elseif mode == "compact" then 125 else 115
-		grid.Position = UDim2.fromOffset(24, if normal then 64 else 52)
-		grid.Size = UDim2.fromOffset(712, height * 2 + 12)
-		layout.CellSize = UDim2.fromOffset(169, height)
-		footer.Position = UDim2.new(0, 24, 1, if normal then -80 else -72)
+		Ui.headerHeight(currentWindow.root, if normal then 94 else 68)
+		local height = if normal then 154 elseif mode == "compact" then 131 else 120
+		grid.Position = UDim2.fromOffset(24, if normal then 68 else 54)
+		grid.Size = UDim2.new(1, -48, 0, height * 2 + 10)
+		layout.CellSize = UDim2.new(0.25, -9, 0, height)
+		footer.Position = UDim2.new(0, 24, 1, if normal then -82 else -72)
 		footer.Size = UDim2.new(1, -48, 0, if normal then 64 else 60)
 		button.Size = UDim2.fromOffset(292, if normal then 64 else 60)
 	end

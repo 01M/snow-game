@@ -123,7 +123,7 @@ Oleg creates a new product in the Creator Dashboard and sends the id; `Id = 0` m
 
 ## Dev tools
 
-The versions pinned in `rokit.toml` are Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0 and luau-lsp 1.71.0. Install them with `rokit install`.
+The versions pinned in `rokit.toml` are Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0 and luau-lsp 1.71.0. Install them with `rokit install`. When changing a version, update the corresponding Linux x86-64 release checksum in `scripts/install-ci-tools.ps1` as well.
 
 - `stylua src` (tabs, width 120), then `stylua --check src`. `[unverified]` Formatting may not stabilise in one pass.
 - `selene src` (`std = "roblox"`, `roblox_manual_fromscale_or_fromoffset` allowed). 0 warnings are required before commit, like in analyze. A false positive: `-- selene: allow(<rule>)` with the reason. Do not fix real warnings without asking.

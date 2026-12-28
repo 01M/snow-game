@@ -82,7 +82,7 @@ node blender/estate/track.mjs "$out/estate"
 
 ### Winter Harbor
 
-Лобби собирается из четырёх GLB. Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
+Сначала установите четыре базовых GLB (`Revision = 6`), затем ещё три для машин, скал и площади (`TrimRevision = 1`). Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
 ```powershell
 blender -b --factory-startup --python-exit-code 1 -P blender/harbor/surfaces.py -- "$out/harbor"
@@ -101,7 +101,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/grit.py -- "
 | `Promenade.glb` | `SCS Harbor Trades` · `138896289166915` | 5 мешей, [лавки](../blender/harbor/market.py), [оснастка машин и дальний берег](../blender/harbor/details.py) | `Ironwood.png` · `107814943150011` |
 | `Clubhouse.glb` | `SCS Summit Club` · `112671625197480` | 7 мешей, [клуб](../blender/harbor/honors.py), [награды](../blender/harbor/trophies.py), [старт и сани](../blender/harbor/chute.py), [борта и спуск](../blender/harbor/banks.py) | `Podium.png` · `110915597923903` |
 
-**Площадь и лёд.** Размеры ниже относятся к установленным копиям. У каждого меша своя развёртка на всю поверхность. Для проверки `SurfaceAppearance` сравните карты после импорта. Генератор пишет PNG с суффиксами `Day`, `Relief` и `Satin` для цвета, нормалей и шероховатости. Отдельный PNG металличности он не создаёт.
+**Площадь и лёд до замены покрытия.** Размеры ниже относятся к установленным копиям. У каждого меша своя развёртка на всю поверхность. Для проверки `SurfaceAppearance` сравните карты после импорта. Генератор пишет PNG с суффиксами `Day`, `Relief` и `Satin` для цвета, нормалей и шероховатости. Отдельный PNG металличности он не создаёт.
 
 | Меш | Размер X × Y × Z, studs | ColorMap | NormalMap | RoughnessMap | MetalnessMap |
 | --- | --- | --- | --- | --- | --- |
@@ -114,7 +114,31 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/grit.py -- "
 
 **Установка и проверка в Lobby.** Перед запуском [studio-harbor.luau](../scripts/studio-harbor.luau) в Edit сверьте четыре имени пакетов, список мешей и таблицу `centers` с JSON. Скрипт расставляет копии, делит исходный размер на 0,28 и компенсирует разворот импорта на 180° вокруг Y. Повторный запуск пропускает установленную сцену с `Revision = 6`. Исходные свойства, ссылки и снятые модели хранятся в `ServerStorage._HarborRollback`. Для полного восстановления используйте сохранённую до миграции копию места.
 
-- Сверьте пять пар колей с машинами. Их расположение запечено в `piazza()` под веер с шагом 15°. При переносе площадок пересоберите и покрытие. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
+**Машины, скалы и покрытие площади.** Каждый генератор пишет GLB, JSON и три PNG. В `*ORM.png` зелёный канал задаёт шероховатость, синий — металличность. Для контрольных кадров добавьте `render` после каталога вывода у `crags.py` и `proof` у `paving.py`.
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/fleet.py -- "$out/trim"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/crags.py -- "$out/trim"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/paving.py -- "$out/trim"
+```
+
+| Экспорт и размер карт, px | Пакет и ID в Studio | ColorMap | NormalMap | RoughnessMap | MetalnessMap |
+| --- | --- | --- | --- | --- | --- |
+| [Fleet.glb](../blender/harbor/fleet.py) · 1536 × 1536 | `SCS Summit Motor Works` · `120564981376177` | `136413965760354` | `133640681067276` | `82080550428719` | `122764907630526` |
+| [Crags.glb](../blender/harbor/crags.py) · 1024 × 1024 | `SCS Granite Pass` · `128811899860975` | `126145375956164` | `128196983770374` | `77566134235199` | `73910380469442` |
+| [Paving.glb](../blender/harbor/paving.py) · 2048 × 2048 | `SCS Alpine Forecourt` · `80295229345293` | `112875866290333` | `73780919551748` | `127523863110286` | `72962668502657` |
+
+В Lobby в Edit поместите три пакета в `ServerStorage` под именами из таблицы. Сверьте `centers` с `Fleet.json` и выполните [studio-harbor-trim.luau](../scripts/studio-harbor-trim.luau). Оригиналы остаются связанными, в сцену попадают копии мешей без `PackageLink`. Для машин скрипт делит размеры импорта на 0,28 и компенсирует разворот на 180° вокруг Y. Скалы и площадь наследуют размеры и положение прежних объектов.
+
+- У пяти машин общие `RunningGear` (ширина 16,7 studs), `Hauler` и `Moldboard`. Кабины `Spruce` стоят на 01 и 05, `Ochre` — на 02–04. [coachwork.py](../blender/harbor/coachwork.py) собирает для них атлас из 16 полос по 96 px.
+- Для 79 скал используются `Slate`, `Gneiss` и `Scree`. Исходный размер каждой формы — 19,42832 × 13,86196 × 14,64488 studs.
+- `Paving` заменяет `Square.Piazza` под прежним именем и сохраняет размер 144 × 7 × 148 studs. В `paving.py` стоянки расходятся веером с шагом 15°, расстояние между колёсами одной оси равно 14,3 studs. При переносе площадок пересоберите покрытие. Пробная версия `SCS Snowbound Square` · `126888624462600` для установки не нужна.
+
+После установки проверьте `WinterHarbor.TrimRevision = 1` и `ServerStorage._HarborTrimRollback` со снятыми объектами и записями для восстановления. Если есть только один из этих признаков, разберите незавершённую установку. При наличии обоих повторный запуск ничего не меняет.
+
+**Проверка сцены**
+
+- Выполните [studio-scene-check.luau](../scripts/studio-scene-check.luau) в Edit. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
 - Для движения поезда и двух кабин [PlazaClient](../src/lobby/client/PlazaClient.client.luau) ищет тег `HarborLine` на `MountainLine`. Сохраните на этой модели атрибуты `Rail`, `Lift`, `Guide1…6` и `Sag1…5`, а у `Train`, `Uphill` и `Downhill` — `Mount`. В Play проверьте вход поезда в тоннели и совпадение подвесов с тросами.
 
 **При расширении набережной** собирайте новые участки из повторяемых секций с одинаковым шагом, как пролёты виадука по 32 studs. [Модульная архитектура Roblox](https://create.roblox.com/docs/resources/beyond-the-dark/building-architecture). Клонируйте одинаковые меши с общими ID и материалами, чтобы движок мог объединять их отрисовку. [Оптимизация отрисовки](https://create.roblox.com/docs/performance-optimization/improve). Маску свечения задавайте при сборке в Edit, поскольку запись свойства требует прав плагина. [SurfaceAppearance.EmissiveMaskContent](https://create.roblox.com/docs/reference/engine/classes/SurfaceAppearance#EmissiveMaskContent).

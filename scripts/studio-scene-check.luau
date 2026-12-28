@@ -46,6 +46,41 @@ end
 if lobby then
 	local harbor = path(workspace, "WinterHarbor")
 	assert(harbor:GetAttribute("Revision") == 6, "Check the harbor installation")
+	assert(harbor:GetAttribute("TrimRevision") == 1, "Install the harbor trim package")
+	local function trim(part: Instance, key: string)
+		assert(part:IsA("MeshPart") and part:GetAttribute("TrimSource") == key, part:GetFullName())
+		assert(part.Anchored and not part.CanCollide and not part.CanQuery and not part.CanTouch, part:GetFullName())
+		local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+		assert(
+			skin
+				and skin.ColorMap ~= ""
+				and skin.NormalMap ~= ""
+				and skin.RoughnessMap ~= ""
+				and skin.MetalnessMap ~= "",
+			key
+		)
+	end
+	local stone = { Slate = 0, Gneiss = 0, Scree = 0 } :: { [string]: number }
+	local rockCount = 0
+	for _, p in path(harbor, "Slopes"):GetChildren() do
+		if p.Name == "Rock" then
+			local key = p:GetAttribute("TrimSource")
+			assert(typeof(key) == "string" and stone[key], p:GetFullName())
+			trim(p, key)
+			stone[key] += 1
+			rockCount += 1
+		end
+	end
+	assert(rockCount == 79 and math.min(stone.Slate, stone.Gneiss, stone.Scree) > 0, "Harbor crags")
+	local square = path(harbor, "Square.Piazza")
+	trim(square, "Paving")
+	assert(
+		square:IsA("MeshPart")
+			and (square.Size - Vector3.new(144, 7, 148)).Magnitude < 0.01
+			and (square.Position - Vector3.new(8, 2.925, 10)).Magnitude < 0.01
+			and square.CFrame.LookVector.Z > 0.999,
+		"Check tread alignment"
+	)
 	local line = active("HarborLine", 1)[1]
 	assert(line:IsA("Model") and line.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Rail streaming")
 	for _, name in { "Train", "Uphill", "Downhill" } do
@@ -59,10 +94,8 @@ if lobby then
 			assert(typeof(line:GetAttribute("Sag" .. i)) == "number", "Missing cable sag " .. i)
 		end
 	end
-	for _, name in { "Square.Piazza", "Waterfront.Inlet" } do
-		local surface = path(harbor, name):FindFirstChildOfClass("SurfaceAppearance")
-		assert(surface and surface.ColorMap ~= "" and surface.NormalMap ~= "" and surface.RoughnessMap ~= "", name)
-	end
+	local ice = path(harbor, "Waterfront.Inlet"):FindFirstChildOfClass("SurfaceAppearance")
+	assert(ice and ice.ColorMap ~= "" and ice.NormalMap ~= "" and ice.RoughnessMap ~= "", "Inlet")
 	for _, name in { "Pier", "Landing", "Ice", "Rise", "Yard", "Market" } do
 		local floor = path(harbor, "Walkable." .. name)
 		assert(floor:IsA("BasePart") and floor.CanCollide, name)
@@ -86,7 +119,37 @@ if lobby then
 		local lamp = path(queue, "Truck.ThawFleet.WorkLamp"):FindFirstChildWhichIsA("Light", true)
 		assert(lamp and lamp.Enabled == (index == 3), "Standby light " .. index)
 		assert(path(queue, "Truck.Metal.Motor.Ignition"):IsA("AudioPlayer"), "Truck ignition " .. index)
-		path(queue, "Truck.ThawFleet.Presswork.Rack")
+		assert(pad.Transparency == 1 and pad.CanCollide, "Truck floor " .. index)
+		local ramp = path(queue, "TruckCollision.Ramp")
+		assert(ramp:IsA("BasePart") and ramp.CanCollide, "Ramp " .. index)
+		local gear = path(queue, "Truck.Metal")
+		trim(gear, "RunningGear")
+		local guards = 0
+		for _, part in gear:GetChildren() do
+			if part.Name == "Kickboard" then
+				assert(part:IsA("BasePart") and part.Anchored and not part.CanCollide, part:GetFullName())
+				guards += 1
+			end
+		end
+		assert(guards == 2, "Truck lining " .. index)
+		assert(not path(queue, "Truck"):FindFirstChild("Depot"), "Overlapping truck parts " .. index)
+		local base = pad.CFrame - Vector3.yAxis * pad.Position.Y
+		assert(
+			gear:IsA("MeshPart")
+				and (gear.Position - base * Vector3.new(0, 1.81035, -3.87343)).Magnitude < 0.01
+				and gear.CFrame.LookVector:Dot(base.LookVector) < -0.999,
+			"Chassis " .. index
+		)
+		local exhaust = path(gear, "Exhaust")
+		assert(
+			exhaust:IsA("Attachment")
+				and (exhaust.WorldPosition - base * Vector3.new(5.95, 13.4, -14.9)).Magnitude < 0.01,
+			"Exhaust " .. index
+		)
+		local press = path(queue, "Truck.ThawFleet.Presswork")
+		trim(path(press, "Rack"), "Hauler")
+		trim(path(press, "Body"), if index == 1 or index == 5 then "Spruce" else "Ochre")
+		trim(path(press, "Yellow"), "Moldboard")
 		local board = path(queue, "Sign.BoardGui.Board")
 		assert(board:HasTag("QueueBoard") and board:GetAttribute("QueueIndex") == index, queue.Name)
 		assert(not board:FindFirstChild("Strip") and board:FindFirstChild("ServiceLine"), queue.Name)
@@ -109,7 +172,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: harbor, transit, plaza, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: harbor, transit, plaza, 79 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

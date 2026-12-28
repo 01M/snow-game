@@ -14,7 +14,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). На `Revision = 6` добавь три пакета из таблицы атласов в том же разделе и запусти [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
+Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). На `Revision = 6` добавь три пакета из таблицы атласов в том же разделе и запусти [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau). На `TrimRevision = 1` поставь ещё четыре пакета и две маски окон из [списка ассетов](art.md#winter-harbor), затем выполни [обновление леса, фасадов и света](../scripts/studio-harbor-alpenglow.luau). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
 На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House у `Blockout.Town` установлен `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
@@ -137,16 +137,18 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Свойство | House Map | Lobby |
 | --- | ---: | ---: |
-| ClockTime | 7.72 | 16.78 |
-| GeographicLatitude | 55 | 15 |
-| Brightness | 3.12 | 3.55 |
-| ExposureCompensation | −0.025 | 0.012 |
-| ShadowSoftness | 0.43 | 0.68 |
-| EnvironmentDiffuseScale | 0.385 | 0.4 |
-| EnvironmentSpecularScale | 0.54 | 0.6 |
-| Atmosphere.Density / Haze | 0.161 / 0.108 | 0.314 / 1.79 |
-| WinterColor.Contrast / Saturation | 0.029 / −0.106 | 0.04 / −0.079 |
-| Bloom.Intensity | 0.128 | 0.24 |
+| ClockTime | 7.72 | 16.84 |
+| GeographicLatitude | 55 | 31 |
+| Brightness | 3.12 | 3.13 |
+| ExposureCompensation | −0.025 | 0.016 |
+| ShadowSoftness | 0.43 | 0.51 |
+| EnvironmentDiffuseScale | 0.385 | 0.48 |
+| EnvironmentSpecularScale | 0.54 | 0.67 |
+| Atmosphere.Density / Haze | 0.161 / 0.108 | 0.353 / 1.915 |
+| WinterColor.Contrast / Saturation | 0.029 / −0.106 | 0.055 / −0.11 |
+| Bloom.Intensity | 0.128 | 0.096 |
+
+В Lobby дымка начинается после 78 studs. У `Atmosphere` значения `Offset` и `Glare` равны 0.017 и 0.56. Для `SunRays` выбраны `Intensity = 0.033` и `Spread = 0.77`. Грани `WinterSky` сохранены. Перед горами добавлены два объёмных склона `Slopes.Moraine` и `Slopes.Divide`.
 
 <details>
 <summary>Идентификаторы граней WinterSky и текстур</summary>
@@ -179,11 +181,13 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Paths.png` · `124270257290999` | Вид сверху, 1024 × 1536 px. Общая проекция для Yard, SideYard и Backyard охватывает X от −64 до 64 и Z от −144 до 48. Север сверху. Для веранды, ступеней и сарая берётся чистый угол текстуры. |
 | `DrivewayTread.png` · `113290905895954` | Две колеи, 256 × 1024 px на 12 × 52 studs. Клиент применяет рисунок для Driveway с одним полем. На каждом конце оставлен 1 stud чистого снега. |
 
-В Lobby `WinterHarbor.Square.Piazza` и `WinterHarbor.Waterfront.Inlet` несут [карты PBR](art.md#winter-harbor). Поверх виден мелкий иней `Square.Frost.Rime`. Физика вынесена в `WinterHarbor.Walkable`. На `TrimRevision = 1` у площади стоит меш `Paving`. В `Slopes` размещены 79 мешей `Rock` с атрибутом `TrimSource` (`Slate`, `Gneiss`, `Scree`). Первую версию площади, камни и старые детали машин, включая `Truck.Depot`, ищи в `ServerStorage._HarborTrimRollback`. Покрытие старого депо лежит в `ServerStorage._HarborRollback.Retired.Thaw.ApronSurface`.
+В Lobby `WinterHarbor.Square.Piazza` и `WinterHarbor.Waterfront.Inlet` несут [карты PBR](art.md#winter-harbor). Поверх виден мелкий иней `Square.Frost.Rime`. Физика вынесена в `WinterHarbor.Walkable`. На `TrimRevision = 1` у площади стоит меш `Paving`. После установки `AlpineRevision = 1` в `Slopes` размещены 94 меша `Rock` с атрибутом `TrimSource` (`Slate`, `Gneiss`, `Scree`). Первую версию площади, камни и старые детали машин, включая `Truck.Depot`, ищи в `ServerStorage._HarborTrimRollback`. Покрытие старого депо лежит в `ServerStorage._HarborRollback.Retired.Thaw.ApronSurface`.
 
 </details>
 
 ## Пакеты и старые копии
+
+На `WinterHarbor.AlpineRevision = 1` в `Woods` находятся 233 одиночные ели и 26 рощ. В `Village`, `Square` и `MountainLine` обновлены 23 здания. Для проверки мешей и карт используй [исходные пакеты](art.md#winter-harbor) в `ServerStorage`. В `_AlpineRollback` находятся прежние деревья и фасады, ссылки на добавленные детали, исходные положения привязок и склонов, а также прежние значения параметров освещения. У `Square.Lodge.DailySpot` сохранены прежние мировые координаты.
 
 При восстановлении различай шаблон, его детали в мире и сохранённую предыдущую версию. Например, в House видны все 19 мешей `ToolShop.Structure.DayWorkshop`, а 17 мешей `AlpineWorkshop` скрыты. В House у `Blockout.Decor.Snowman` скрыты все 17 мешей. В Lobby папка `Decor` перенесена в `ServerStorage._HarborRollback.Retired`. В `Blockout.HouseModel.ChaletDetails` в House видны четыре из двенадцати мешей. Часть фасада собрана в `ThawExterior`. В House дневные детали есть также в `Workspace.AlpineLight` и `Workspace.Thaw`.
 

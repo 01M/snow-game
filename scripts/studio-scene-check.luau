@@ -47,6 +47,75 @@ if lobby then
 	local harbor = path(workspace, "WinterHarbor")
 	assert(harbor:GetAttribute("Revision") == 6, "Check the harbor installation")
 	assert(harbor:GetAttribute("TrimRevision") == 1, "Install the harbor trim package")
+	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
+	local remaining: { [string]: number } = {
+		Fir = 10,
+		Spire = 6,
+		Balsam = 3,
+		Timberline = 214,
+		Grove = 26,
+		Chalet = 8,
+		Cottage = 9,
+		Workshop = 1,
+		Station = 2,
+		Lodge = 1,
+		Shop = 1,
+		Outfitter = 1,
+		Moraine = 1,
+		Divide = 1,
+	}
+	local storage = game:GetService("ServerStorage")
+	for _, p in harbor:GetDescendants() do
+		local key = p:GetAttribute("AlpineSource")
+		if not key then
+			continue
+		end
+		assert(typeof(key) == "string" and remaining[key] and remaining[key] > 0, p:GetFullName())
+		remaining[key] -= 1
+		assert(
+			p:IsA("MeshPart") and p.Anchored and not p.CanCollide and not p.CanTouch and not p.CanQuery,
+			p:GetFullName()
+		)
+		local group = assert(p.Parent).Name
+		local packageName = if group == "Woods"
+			then "SCS White Fir"
+			elseif group == "Slopes" then "SCS Hinterland"
+			elseif group == "Village" then "SCS Alpine Joinery"
+			else "SCS Railway Arcade"
+		local source = path(storage, packageName):FindFirstChild(key, true)
+		assert(source and source:IsA("MeshPart") and source.MeshId == p.MeshId, key)
+		if group == "Slopes" then
+			assert(p.TextureID ~= "" and p.TextureID == source.TextureID and not p.CastShadow, key)
+			continue
+		end
+		local skin = p:FindFirstChildOfClass("SurfaceAppearance")
+		local maps = source:FindFirstChildOfClass("SurfaceAppearance")
+		assert(
+			skin
+				and maps
+				and skin.ColorMap ~= ""
+				and skin.ColorMap == maps.ColorMap
+				and skin.NormalMap ~= ""
+				and skin.NormalMap == maps.NormalMap
+				and skin.RoughnessMap ~= ""
+				and skin.RoughnessMap == maps.RoughnessMap
+				and skin.MetalnessMap ~= ""
+				and skin.MetalnessMap == maps.MetalnessMap,
+			key
+		)
+		if group ~= "Woods" then
+			local mask = if group == "Village" then "rbxassetid://106448291316083" else "rbxassetid://128739576584212"
+			assert(skin.EmissiveMaskContent.Uri == mask and skin.EmissiveStrength > 0, "Window lighting " .. key)
+		end
+	end
+	for key, n in remaining do
+		assert(n == 0, "Missing " .. key)
+	end
+	local daily = path(harbor, "Square.Lodge.DailySpot")
+	assert(
+		daily:IsA("Attachment") and (daily.WorldPosition - Vector3.new(-31.65, 10.2, 45.85)).Magnitude < 0.01,
+		"Calendar anchor"
+	)
 	local function trim(part: Instance, key: string)
 		assert(part:IsA("MeshPart") and part:GetAttribute("TrimSource") == key, part:GetFullName())
 		assert(part.Anchored and not part.CanCollide and not part.CanQuery and not part.CanTouch, part:GetFullName())
@@ -71,7 +140,7 @@ if lobby then
 			rockCount += 1
 		end
 	end
-	assert(rockCount == 79 and math.min(stone.Slate, stone.Gneiss, stone.Scree) > 0, "Harbor crags")
+	assert(rockCount == 94 and math.min(stone.Slate, stone.Gneiss, stone.Scree) > 0, "Harbor crags")
 	local square = path(harbor, "Square.Piazza")
 	trim(square, "Paving")
 	assert(
@@ -80,6 +149,16 @@ if lobby then
 			and (square.Position - Vector3.new(8, 2.925, 10)).Magnitude < 0.01
 			and square.CFrame.LookVector.Z > 0.999,
 		"Check tread alignment"
+	)
+	local footing = path(harbor, "Slopes.SummitFooting")
+	assert(
+		footing:IsA("MeshPart")
+			and footing.Anchored
+			and not footing.CanCollide
+			and not footing.CanQuery
+			and not footing.CanTouch
+			and (footing.Position - Vector3.new(236, 68.32, -148)).Magnitude < 0.01,
+		"Upper station"
 	)
 	local line = active("HarborLine", 1)[1]
 	assert(line:IsA("Model") and line.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Rail streaming")
@@ -172,7 +251,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: harbor, transit, plaza, 79 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: 233 firs, 26 groves, 23 lit buildings, two hills, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

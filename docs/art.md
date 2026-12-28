@@ -82,7 +82,13 @@ node blender/estate/track.mjs "$out/estate"
 
 ### Winter Harbor
 
-Сначала установите четыре базовых GLB (`Revision = 6`), затем ещё три для машин, скал и площади (`TrimRevision = 1`). Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
+В Lobby в режиме Edit устанавливайте пакеты по порядку. Перед следующим этапом сверяйте атрибуты `Workspace.WinterHarbor`.
+
+1. Базовая сцена из четырёх GLB → `Revision = 6`.
+2. Машины, скалы и площадь из трёх GLB → `TrimRevision = 1`.
+3. Лес, фасады и дальние склоны из четырёх GLB и двух масок → `AlpineRevision = 1`.
+
+Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
 ```powershell
 blender -b --factory-startup --python-exit-code 1 -P blender/harbor/surfaces.py -- "$out/harbor"
@@ -131,10 +137,31 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/paving.py --
 В Lobby в Edit поместите три пакета в `ServerStorage` под именами из таблицы. Сверьте `centers` с `Fleet.json` и выполните [studio-harbor-trim.luau](../scripts/studio-harbor-trim.luau). Оригиналы остаются связанными, в сцену попадают копии мешей без `PackageLink`. Для машин скрипт делит размеры импорта на 0,28 и компенсирует разворот на 180° вокруг Y. Скалы и площадь наследуют размеры и положение прежних объектов.
 
 - У пяти машин общие `RunningGear` (ширина 16,7 studs), `Hauler` и `Moldboard`. Кабины `Spruce` стоят на 01 и 05, `Ochre` — на 02–04. [coachwork.py](../blender/harbor/coachwork.py) собирает для них атлас из 16 полос по 96 px.
-- Для 79 скал используются `Slate`, `Gneiss` и `Scree`. Исходный размер каждой формы — 19,42832 × 13,86196 × 14,64488 studs.
+- Для 79 исходных скал и 15 дополнительных у виадука и канатки используются `Slate`, `Gneiss` и `Scree`. Исходный размер каждой формы — 19,42832 × 13,86196 × 14,64488 studs.
 - `Paving` заменяет `Square.Piazza` под прежним именем и сохраняет размер 144 × 7 × 148 studs. В `paving.py` стоянки расходятся веером с шагом 15°, расстояние между колёсами одной оси равно 14,3 studs. При переносе площадок пересоберите покрытие. Пробная версия `SCS Snowbound Square` · `126888624462600` для установки не нужна.
 
 После установки проверьте `WinterHarbor.TrimRevision = 1` и `ServerStorage._HarborTrimRollback` со снятыми объектами и записями для восстановления. Если есть только один из этих признаков, разберите незавершённую установку. При наличии обоих повторный запуск ничего не меняет.
+
+**Лес, фасады и дальние склоны.** Для контрольных кадров добавьте после каталога вывода `render` у `conifers.py` и `arcade.py`, `proof` у `facades.py`. [joinery.py](../blender/harbor/joinery.py) вызывается из `arcade.py`.
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/conifers.py -- "$out/alpenglow"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/facades.py -- "$out/alpenglow"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/arcade.py -- "$out/alpenglow"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/foothills.py -- "$out/alpenglow"
+```
+
+| Экспорт и размер карт, px | Пакет и ID в Studio | ColorMap или TextureID | NormalMap | RoughnessMap | MetalnessMap |
+| --- | --- | --- | --- | --- | --- |
+| [Fir.glb](../blender/harbor/conifers.py) · 1024 × 1024 | `SCS White Fir` · `130125021103293` | `94087763858108` | `72159387125046` | `122367435412704` | `85570459260543` |
+| [Village.glb](../blender/harbor/facades.py) · 1728 × 1728 | `SCS Alpine Joinery` · `83252305136064` | `123262856631051` | `71311014641582` | `103162075366409` | `72954743847672` |
+| [Arcade.glb](../blender/harbor/arcade.py) · 2048 × 2048 | `SCS Railway Arcade` · `123852358374711` | `117030125850977` | `102302642040994` | `111505983563760` | `133508874353855` |
+| [Foothills.glb](../blender/harbor/foothills.py) · 2048 × 1024 | `SCS Hinterland` · `86402921998546` | `TextureID` · `78322095597624` | — | — | — |
+
+- Для проверки масштаба разделите `Size` импортированных мешей на 0,28. В studs ожидаются высота `Fir` 26,12 и ширина по X у `Chalet` 32,413, `Lodge` 25,781 и `Divide` 1189,179. Сверьте таблицу `centers` с JSON, включая отдельные смещения дальних склонов `Moraine` и `Divide`.
+- Маски `SurfaceAppearance.EmissiveMaskContent` загружаются отдельно. Для `Chalet`, `Cottage` и `Workshop` используется `EmissiveMask.png` (1728 × 1728) · `SCS Candlelit Sashes` · `106448291316083`. Для `Lodge`, `Outfitter`, `Shop` и `Station` — `ArcadeGlow.png` (256 × 256) · `SCS Arcade Lights` · `128739576584212`.
+
+После `TrimRevision = 1` поместите четыре пакета из таблицы в `ServerStorage`. В Edit выполните [studio-harbor-alpenglow.luau](../scripts/studio-harbor-alpenglow.luau). Скрипт расставляет копии с поправкой на разворот импорта на 180° вокруг Y, сохраняет мировые координаты `Attachment` и настраивает освещение. Он заменяет 233 дерева, 22 рощи и 23 здания, добавляет ещё четыре рощи, 15 скал, два дальних склона и основание верхней станции. В итоговой сцене 26 рощ и 94 скалы. Имена `Pine` и `Copse` сохраняются, вариант меша указан в атрибуте `AlpineSource`. Проверьте `WinterHarbor.AlpineRevision = 1` и наличие `ServerStorage._AlpineRollback`.
 
 **Проверка сцены**
 

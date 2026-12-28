@@ -17,6 +17,10 @@ local function attach(line: Instance)
 	local up = line:FindFirstChild("Uphill") :: MeshPart
 	local down = line:FindFirstChild("Downhill") :: MeshPart
 	local trainMount = train:GetAttribute("Mount") :: CFrame
+	-- The vent is on the leading car. Older scenes can still run the line without it.
+	local vent = train:FindFirstChild("Exhaust")
+	local plume = vent and vent:FindFirstChildOfClass("ParticleEmitter")
+	local outletX = if vent and vent:IsA("Attachment") then (trainMount * vent.CFrame).X else 0
 	local upMount = up:GetAttribute("Mount") :: CFrame
 	local downMount = down:GetAttribute("Mount") :: CFrame
 
@@ -47,6 +51,13 @@ local function attach(line: Instance)
 		-- Both ends of the bridge have a full train length of rock cover.
 		local x = math.min((now % 38) * 12.5 - 171, 171)
 		train.CFrame = rail * CFrame.new(x, 0, 0) * trainMount
+		if plume then
+			-- Leave the last puffs outside the portals as the train enters the rock.
+			local outside = math.abs(x + outletX) < 106
+			if plume.Enabled ~= outside then
+				plume.Enabled = outside
+			end
+		end
 		-- A reversible aerial tram. Decelerate into the terminal and pause inside.
 		local half = 36
 		local elapsed = now % (2 * half)

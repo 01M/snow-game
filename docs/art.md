@@ -89,6 +89,7 @@ node blender/estate/track.mjs "$out/estate"
 3. Лес, фасады и дальние склоны из четырёх GLB и двух масок → `AlpineRevision = 1`.
 4. [Панорама Summit](#панорама-summit) из шести PNG → `SkyRevision = 1`.
 5. [Дальний лес High Valley](#дальний-лес-high-valley) из одного GLB → `ValleyRevision = 1`.
+6. [Лёд, берега и площадь Lakeside](#лёд-берега-и-площадь-lakeside) из трёх GLB → `LakesideRevision = 1`.
 
 Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
@@ -116,7 +117,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/grit.py -- "
 | `Piazza` | 144 × 7 × 148 | `115649302985680` | `135692460348133` | `120597537000356` | `135746916499958` |
 | `Inlet` | 440 × 0,6 × 440 | `105282619370204` | `128714119405374` | `114359985800398` | `84892610432590` |
 
-[grit.py](../blender/harbor/grit.py) собирает `Grit.png` (512 × 512), отдельное изображение `SCS Rime Detail` · `99727011917669`. Текстура повторяется каждые 13 studs на пяти прозрачных плоскостях `Square.Frost`. На льду `Transparency = 0.18`, на площади и спуске — 0.1.
+[grit.py](../blender/harbor/grit.py) собирает `Grit.png` (512 × 512), отдельное изображение `SCS Rime Detail` · `99727011917669`. В базовой сцене текстура повторяется каждые 13 studs на пяти прозрачных плоскостях `Square.Frost`. На льду `Transparency = 0.18`, на площади и спуске — 0.1.
 
 **Свет.** Вместе с `Morning.png` собирается маска `WarmPanes.png` размером 256 × 256. В Studio это отдельное изображение `SCS Morning Window Mask` · `121374159782933`. На копиях с подсветкой окон, фонарей и поезда установщик переносит `TextureID` в `SurfaceAppearance.ColorMap` и задаёт `EmissiveMaskContent`. При изменении порядка цветов в атласе обновите маску вместе с ним. В Edit проверьте, что светятся стёкла, а на дереве и снегу нет свечения.
 
@@ -167,7 +168,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/foothills.py
 
 **Проверка сцены**
 
-- Выполните [studio-scene-check.luau](../scripts/studio-scene-check.luau) в Edit. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
+- После всех шести этапов выполните [studio-scene-check.luau](../scripts/studio-scene-check.luau) в Edit. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
 - Для движения поезда и двух кабин [PlazaClient](../src/lobby/client/PlazaClient.client.luau) ищет тег `HarborLine` на `MountainLine`. Сохраните на этой модели атрибуты `Rail`, `Lift`, `Guide1…6` и `Sag1…5`, а у `Train`, `Uphill` и `Downhill` — `Mount`. В Play проверьте вход поезда в тоннели и совпадение подвесов с тросами.
 
 **При расширении набережной** собирайте новые участки из повторяемых секций с одинаковым шагом, как пролёты виадука по 32 studs. [Модульная архитектура Roblox](https://create.roblox.com/docs/resources/beyond-the-dark/building-architecture). Клонируйте одинаковые меши с общими ID и материалами, чтобы движок мог объединять их отрисовку. [Оптимизация отрисовки](https://create.roblox.com/docs/performance-optimization/improve). Маску свечения задавайте при сборке в Edit, поскольку запись свойства требует прав плагина. [SurfaceAppearance.EmissiveMaskContent](https://create.roblox.com/docs/reference/engine/classes/SurfaceAppearance#EmissiveMaskContent).
@@ -211,7 +212,29 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/high_valley.
 
 Генератор сохраняет `HighValley.glb`, атлас `PowderPines.png` и `HighValley.json` с центрами, размерами и числом треугольников каждого меша. Два кольца склонов `Foothill` и `Saddle` несут 3 076 объёмных елей. В `Larches` собраны 712 деревьев, в `Treeline` — 804, в `Thicket` — ещё 1 560 небольших елей на обоих склонах. Всего у пяти мешей 65 472 треугольника.
 
-Для отката High Valley запустите тот же установщик в Edit с `REMOVE = true`. Он вернёт `Moraine` и `Divide` из `ServerStorage._ValleyRollback` в `WinterHarbor.Slopes` и восстановит максимальную дистанцию камеры из атрибута архива `CameraMaxZoomDistance` (в исходной сцене 128 studs). Если нужно снять и лес, и панораму, сначала снимите лес. Установщик High Valley проверяет `SkyRevision = 1` даже при откате. [Стартовый ракурс](studio-world.md#lobby) задаёт клиентский скрипт через Rojo. Откат сцены его не затрагивает.
+Перед откатом High Valley снимите [Lakeside](#лёд-берега-и-площадь-lakeside), если он установлен. Запустите установщик High Valley в Edit с `REMOVE = true`. Он вернёт `Moraine` и `Divide` из `ServerStorage._ValleyRollback` в `WinterHarbor.Slopes` и восстановит максимальную дистанцию камеры из атрибута архива `CameraMaxZoomDistance` (в исходной сцене 128 studs). Снимайте панораму последней. Установщик High Valley проверяет `SkyRevision = 1` даже при откате. [Стартовый ракурс](studio-world.md#lobby) задаёт клиентский скрипт через Rojo. Откат сцены его не затрагивает.
+
+### Лёд, берега и площадь Lakeside
+
+В Lobby с `WinterHarbor.ValleyRevision = 1` проверьте три исходных пакета в `ServerStorage`. Запустите [studio-harbor-lakeside.luau](../scripts/studio-harbor-lakeside.luau) в Edit с `REMOVE = false`. После установки проверьте `WinterHarbor.LakesideRevision = 1` и архив `ServerStorage._LakesideRollback`. Для возврата к High Valley запустите тот же файл с `REMOVE = true`.
+
+| Экспорт | Пакет и ID в Studio | Где проверить в `WinterHarbor` |
+| --- | --- | --- |
+| [Glacier.glb](../blender/harbor/glacier.py) | `SCS Glacier Bay` · `136046689315152` | `Waterfront.Inlet` · 440 × 0,6 × 440 studs |
+| [Littoral.glb](../blender/harbor/littoral.py) | `SCS Lakeshore` · `84695385486277` | `Lakeside` · кромка снега у воды и русло под виадуком |
+| [Promenade.glb](../blender/harbor/promenade.py) | `SCS Winter Promenade` · `71864647597332` | `Square.Piazza` · 144 × 7 × 148 studs |
+
+Для обоих мешей берега установщик берёт исправленную карту цвета `RimeEdge.png` · `109364537719148` из сборки `littoral.py` и карту нормалей `SCS Fresh Powder` · `139382094214409`. На длинном склоне исходный материал давал полосы. Шероховатость и металличность остаются из GLB. На площади и льду отдельный слой инея снят, на улице `Lane` он сохранён.
+
+Держите новую площадь отдельно от базового пакета `SCS Harbor Trades`. Оба генератора пишут файл `Promenade.glb`. Для пересборки используйте `$out` из раздела «Модели».
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/glacier.py -- "$out/lakeside/ice"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/littoral.py -- "$out/lakeside/banks"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/promenade.py -- "$out/lakeside/square"
+```
+
+Для контрольных кадров добавьте `proof` после каталога вывода у `glacier.py` и `promenade.py`. Трещины у свай, тени лодок и силуэт арок на льду запечены в текстуру. При переносе причалов или виадука обновите привязки в `glacier.py`. При переносе стоянок сверьте следы шин с колёсами всех пяти машин в `promenade.py`.
 
 ### Дневное небо и материалы
 

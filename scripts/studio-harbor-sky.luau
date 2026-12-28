@@ -36,6 +36,9 @@ local airSettings: { [string]: any } = {
 local archiveName = "_HarborSkyRollback"
 local archive = storage:FindFirstChild(archiveName)
 local revision = scene:GetAttribute("SkyRevision")
+if REMOVE then
+	assert(scene:GetAttribute("ValleyRevision") == nil, "Remove High Valley first")
+end
 assert(revision == nil or revision == 1, "Unknown sky revision")
 local installed = revision == 1
 local previous: any = archive and archive:FindFirstChild("WinterSky")

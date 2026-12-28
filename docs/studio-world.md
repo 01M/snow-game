@@ -14,7 +14,20 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). На `Revision = 6` добавь три пакета из таблицы атласов в том же разделе и запусти [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau). На `TrimRevision = 1` поставь ещё четыре пакета и две маски окон из [списка ассетов](art.md#winter-harbor), затем выполни [обновление леса, фасадов и света](../scripts/studio-harbor-alpenglow.luau). На `AlpineRevision = 1` установи [панораму Summit](art.md#панорама-summit). После неё на `SkyRevision = 1` добавь [дальний лес High Valley](art.md#дальний-лес-high-valley). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
+Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau).
+
+В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Сверь [пакеты Winter Harbor](art.md#winter-harbor) и продолжи с нужного этапа.
+
+| Текущее состояние | Что установить |
+| --- | --- |
+| Старое депо | Четыре пакета и две текстуры, затем [Winter Harbor](../scripts/studio-harbor.luau) |
+| `Revision = 6` | Три пакета и [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau) |
+| `TrimRevision = 1` | Четыре пакета, две маски окон и [обновление леса, фасадов и света](../scripts/studio-harbor-alpenglow.luau) |
+| `AlpineRevision = 1` | [Панорама Summit](art.md#панорама-summit) |
+| `SkyRevision = 1` | [Дальний лес High Valley](art.md#дальний-лес-high-valley) |
+| `ValleyRevision = 1` | [Лёд, берега и площадь Lakeside](art.md#лёд-берега-и-площадь-lakeside) |
+
+Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
 На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House у `Blockout.Town` установлен `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
@@ -120,6 +133,8 @@ Rojo управляет деревьями скриптов из [house.project.
 
 От спавна прямо ведёт спуск к машинам, слева находятся павильон рекордов и горка, справа — две лавки. С двух пирсов можно выйти на скользкий лёд. На фоне по виадуку идёт поезд, между станциями ходят две кабины. Это декорации. [PlazaClient](../src/lobby/client/PlazaClient.client.luau) рассчитывает положение трёх мешей по общему времени сервера.
 
+Пакет Lakeside добавляет `MountainLine.Train.Exhaust.Plume` над решёткой головного вагона. В Edit дым виден у стоящего поезда. Во время движения `PlazaClient` проверяет положение самой решётки относительно оси пути. Выброс идёт между отметками −106 и +106 studs. У входа в тоннель уже выпущенные частицы плавно рассеиваются над мостом. Если откатить Lakeside, поезд продолжит ходить без дыма.
+
 Пути в таблице начинаются с `Blockout`, кроме календаря. В трёх точках взаимодействия дистанция равна 10, удержание не требуется.
 
 | Объект | Привязка |
@@ -189,13 +204,15 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Paths.png` · `124270257290999` | Вид сверху, 1024 × 1536 px. Общая проекция для Yard, SideYard и Backyard охватывает X от −64 до 64 и Z от −144 до 48. Север сверху. Для веранды, ступеней и сарая берётся чистый угол текстуры. |
 | `DrivewayTread.png` · `113290905895954` | Две колеи, 256 × 1024 px на 12 × 52 studs. Клиент применяет рисунок для Driveway с одним полем. На каждом конце оставлен 1 stud чистого снега. |
 
-В Lobby `WinterHarbor.Square.Piazza` и `WinterHarbor.Waterfront.Inlet` несут [карты PBR](art.md#winter-harbor). Поверх виден мелкий иней `Square.Frost.Rime`. Физика вынесена в `WinterHarbor.Walkable`. На `TrimRevision = 1` у площади стоит меш `Paving`. После установки `AlpineRevision = 1` в `Slopes` размещены 94 меша `Rock` с атрибутом `TrimSource` (`Slate`, `Gneiss`, `Scree`). Первую версию площади, камни и старые детали машин, включая `Truck.Depot`, ищи в `ServerStorage._HarborTrimRollback`. Покрытие старого депо лежит в `ServerStorage._HarborRollback.Retired.Thaw.ApronSurface`.
+В Lobby при `WinterHarbor.LakesideRevision = 1` у `Square.Piazza` и `Waterfront.Inlet` стоят меши `Promenade` и `Glacier` с [новыми картами PBR](art.md#лёд-берега-и-площадь-lakeside). Берега находятся в `WinterHarbor.Lakeside`. Коллизии и физика льда остались в `WinterHarbor.Walkable`. В Play проверь переход с площади на причал и выход на лёд.
+
+В `ServerStorage._LakesideRollback` хранятся предыдущее покрытие площади `Paving`, прежний лёд и снятые детали сцены. Первую версию площади, камни и старые детали машин, включая `Truck.Depot`, ищи в `ServerStorage._HarborTrimRollback`. Покрытие старого депо лежит в `ServerStorage._HarborRollback.Retired.Thaw.ApronSurface`.
 
 </details>
 
 ## Пакеты и старые копии
 
-На `WinterHarbor.AlpineRevision = 1` в `Woods` находятся 233 одиночные ели и 26 рощ. В `Village`, `Square` и `MountainLine` обновлены 23 здания. Для проверки мешей и карт используй [исходные пакеты](art.md#winter-harbor) в `ServerStorage`. В `_AlpineRollback` находятся прежние деревья и фасады, ссылки на добавленные детали, исходные положения привязок и склонов, а также прежние значения параметров освещения. У `Square.Lodge.DailySpot` сохранены прежние мировые координаты.
+На `WinterHarbor.AlpineRevision = 1` в `Woods` находятся 233 одиночные ели и 26 рощ. В `Slopes` размещены 94 меша `Rock` с атрибутом `TrimSource` (`Slate`, `Gneiss`, `Scree`). В `Village`, `Square` и `MountainLine` обновлены 23 здания. Для проверки мешей и карт используй [исходные пакеты](art.md#winter-harbor) в `ServerStorage`. В `_AlpineRollback` находятся прежние деревья и фасады, ссылки на добавленные детали, исходные положения привязок и склонов, а также прежние значения параметров освещения. У `Square.Lodge.DailySpot` сохранены прежние мировые координаты.
 
 При восстановлении различай шаблон, его детали в мире и сохранённую предыдущую версию. Например, в House видны все 19 мешей `ToolShop.Structure.DayWorkshop`, а 17 мешей `AlpineWorkshop` скрыты. В House у `Blockout.Decor.Snowman` скрыты все 17 мешей. В Lobby папка `Decor` перенесена в `ServerStorage._HarborRollback.Retired`. В `Blockout.HouseModel.ChaletDetails` в House видны четыре из двенадцати мешей. Часть фасада собрана в `ThawExterior`. В House дневные детали есть также в `Workspace.AlpineLight` и `Workspace.Thaw`.
 

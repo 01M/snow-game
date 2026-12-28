@@ -11,6 +11,9 @@ local starter = game:GetService("StarterPlayer")
 assert(scene:GetAttribute("Revision") == 6 and scene:GetAttribute("TrimRevision") == 1, "Check harbor trim")
 assert(scene:GetAttribute("AlpineRevision") == 1 and scene:GetAttribute("SkyRevision") == 1, "Check village and sky")
 local revision = scene:GetAttribute("ValleyRevision")
+if REMOVE then
+	assert(scene:GetAttribute("LakesideRevision") == nil, "Remove Lakeside first")
+end
 assert(revision == nil or revision == 1, "Unknown valley revision")
 local installed = revision == 1
 local archiveName = "_ValleyRollback"

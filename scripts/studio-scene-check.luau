@@ -50,6 +50,7 @@ if lobby then
 	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
 	assert(harbor:GetAttribute("SkyRevision") == 1, "Install the summit sky")
 	assert(harbor:GetAttribute("ValleyRevision") == 1, "Install the high valley")
+	assert(harbor:GetAttribute("LakesideRevision") == 1, "Install the lakeside")
 	local starter = game:GetService("StarterPlayer")
 	assert(starter.CameraMaxZoomDistance == 22 and starter.CameraMinZoomDistance == 0.5, "Lobby zoom limits")
 	assert(path(starter, "StarterPlayerScripts.ArrivalView"):IsA("LocalScript"), "Sync the arrival camera")
@@ -155,8 +156,8 @@ if lobby then
 		daily:IsA("Attachment") and (daily.WorldPosition - Vector3.new(-31.65, 10.2, 45.85)).Magnitude < 0.01,
 		"Calendar anchor"
 	)
-	local function trim(part: Instance, key: string)
-		assert(part:IsA("MeshPart") and part:GetAttribute("TrimSource") == key, part:GetFullName())
+	local function trim(part: Instance, key: string, marker: string?)
+		assert(part:IsA("MeshPart") and part:GetAttribute(marker or "TrimSource") == key, part:GetFullName())
 		assert(part.Anchored and not part.CanCollide and not part.CanQuery and not part.CanTouch, part:GetFullName())
 		local skin = part:FindFirstChildOfClass("SurfaceAppearance")
 		assert(
@@ -181,7 +182,58 @@ if lobby then
 	end
 	assert(rockCount == 94 and math.min(stone.Slate, stone.Gneiss, stone.Scree) > 0, "Harbor crags")
 	local square = path(harbor, "Square.Piazza")
-	trim(square, "Paving")
+	local lakeside = path(harbor, "Lakeside")
+	local saved = path(storage, "_LakesideRollback")
+	assert(
+		#path(saved, "Poses"):GetChildren() == 23 and #path(saved, "Slopes"):GetChildren() == 46,
+		"Check shore backup"
+	)
+	assert(
+		#path(saved, "Square"):GetChildren() == 5 and #path(saved, "Waterfront"):GetChildren() == 1,
+		"Check surface backup"
+	)
+	trim(path(saved, "Square.Piazza"), "Paving")
+	local oldIce = path(saved, "Waterfront.Inlet")
+	assert(oldIce:IsA("MeshPart") and oldIce.MeshId == "rbxassetid://82952147020143", "Ice backup")
+	local function surface(p: Instance, key: string, kit: string, center: Vector3)
+		trim(p, key, "LakesideSource")
+		local src = path(storage, kit):FindFirstChild(key, true)
+		assert(src and src:IsA("MeshPart") and p:IsA("MeshPart") and src.MeshId == p.MeshId, key)
+		assert(
+			(p.Size - src.Size / 0.28).Magnitude < 0.01
+				and (p.Position - center).Magnitude < 0.01
+				and p.CFrame.LookVector.Z > 0.999,
+			key
+		)
+		local skin = assert(p:FindFirstChildOfClass("SurfaceAppearance"))
+		local maps = assert(src:FindFirstChildOfClass("SurfaceAppearance"))
+		local edge = p.Parent == lakeside
+		assert(skin.ColorMap == (if edge then "rbxassetid://109364537719148" else maps.ColorMap), key)
+		assert(skin.NormalMap == (if edge then "rbxassetid://139382094214409" else maps.NormalMap), key)
+		assert(skin.RoughnessMap == maps.RoughnessMap and skin.MetalnessMap == maps.MetalnessMap, key)
+	end
+	surface(square, "Promenade", "SCS Winter Promenade", Vector3.new(8, 2.925, 10))
+	surface(path(harbor, "Waterfront.Inlet"), "Glacier", "SCS Glacier Bay", Vector3.new(-154, -2.8, -130))
+	surface(path(lakeside, "Narrows"), "Narrows", "SCS Lakeshore", Vector3.new(-104.544826, 13.490698, -148.732101))
+	surface(path(lakeside, "Icefoot"), "Icefoot", "SCS Lakeshore", Vector3.new(-87.5, -1.010132, -8.122199))
+	local outcrops = 0
+	for _, p in lakeside:GetChildren() do
+		if p.Name == "Outcrop" then
+			local key = p:GetAttribute("LakesideSource")
+			assert(typeof(key) == "string" and stone[key], p.Name)
+			trim(p, key, "LakesideSource")
+			outcrops += 1
+		end
+	end
+	assert(outcrops == 29 and #lakeside:GetChildren() == 31, "Shore rocks")
+	local frost = 0
+	for _, p in path(harbor, "Square"):GetChildren() do
+		if p.Name == "Frost" then
+			assert(p:IsA("BasePart") and p.Size.X == 80 and p.Position.Z == -73, "Old grain overlay")
+			frost += 1
+		end
+	end
+	assert(frost == 1, "Lane frost")
 	assert(
 		square:IsA("MeshPart")
 			and (square.Size - Vector3.new(144, 7, 148)).Magnitude < 0.01
@@ -206,14 +258,29 @@ if lobby then
 		assert(moving:IsA("MeshPart") and moving.Anchored and not moving.CanCollide, name)
 		assert(typeof(moving:GetAttribute("Mount")) == "CFrame", name)
 	end
+	local vent = path(line, "Train.Exhaust")
+	local plume = path(vent, "Plume")
+	local rail = line:GetAttribute("Rail")
+	assert(
+		vent:IsA("Attachment")
+			and typeof(rail) == "CFrame"
+			and (rail:PointToObjectSpace(vent.WorldPosition) - Vector3.new(39, 9.54, 0)).Magnitude < 0.01,
+		"Check locomotive roof vent"
+	)
+	assert(
+		plume:IsA("ParticleEmitter")
+			and plume.Enabled
+			and not plume.LockedToPart
+			and plume.Rate > 0
+			and plume.Texture ~= "",
+		"Check train exhaust"
+	)
 	for i = 1, 6 do
 		assert(typeof(line:GetAttribute("Guide" .. i)) == "Vector3", "Missing lift guide " .. i)
 		if i < 6 then
 			assert(typeof(line:GetAttribute("Sag" .. i)) == "number", "Missing cable sag " .. i)
 		end
 	end
-	local ice = path(harbor, "Waterfront.Inlet"):FindFirstChildOfClass("SurfaceAppearance")
-	assert(ice and ice.ColorMap ~= "" and ice.NormalMap ~= "" and ice.RoughnessMap ~= "", "Inlet")
 	for _, name in { "Pier", "Landing", "Ice", "Rise", "Yard", "Market" } do
 		local floor = path(harbor, "Walkable." .. name)
 		assert(floor:IsA("BasePart") and floor.CanCollide, name)
@@ -290,7 +357,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train exhaust, transit, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

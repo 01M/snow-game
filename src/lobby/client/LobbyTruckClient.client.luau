@@ -1,5 +1,5 @@
 --!strict
--- Грузовики очереди оживают по состоянию площадки (QueueState). Только показ, сами площадки на месте.
+-- Грузовики очереди оживают по состоянию площадки (QueueFeed). Только показ, сами площадки на месте.
 -- Пусто — всё выключено. Настройка — маячки мягко дышат. Отсчёт — маячки чаще, из трубы дымок,
 -- за RUMBLE_TIME секунд до отправки плавно заводится двигатель: кабина подрагивает, дыма больше.
 -- Модель: Blockout.QueuePads.QueueN.Truck (детали Beacon, в Metal вложение Exhaust с ParticleEmitter).
@@ -7,8 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local QueueState =
-	ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("Remotes"):WaitForChild("QueueState") :: RemoteEvent
+local QueueFeed = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("QueueFeed"))
 local PadsFolder = workspace:WaitForChild("Blockout"):WaitForChild("QueuePads")
 
 local BEACON_DIM = Color3.fromRGB(150, 74, 20)
@@ -23,82 +22,86 @@ local FADE_SPEED = 3 -- как быстро значения догоняют ц
 
 local SHAKING = {
 	Body = true,
-	Cream = true,
 	Yellow = true,
 	TailLight = true,
 	Glass = true,
-	Snow = true,
 	Light = true,
 	Beacon = true,
 } :: { [string]: boolean }
-for _, bulb in { "BulbRed", "BulbGold", "BulbGreen", "BulbBlue" } do
-	SHAKING[bulb] = true
-end
 
-type ShakePart = { part: BasePart, base: CFrame }
 type Truck = {
 	model: Model,
-	shaking: { ShakePart },
-	beacons: { BasePart },
+	shaking: { [BasePart]: CFrame },
+	beacon: BasePart?,
 	smoke: ParticleEmitter?,
-	pulse: number, -- 0..1, яркость маячков
-	rumble: number, -- 0..1, сила тряски
-	lit: boolean,
+	pulse: number,
+	rumble: number,
 }
 type Pad = { phase: string, departAt: number }
 
 local pads: { [number]: Pad } = {}
 local trucks: { [number]: Truck } = {}
+local dirty = false
 
--- С включённым стримингом модели может ещё не быть, поэтому ищем при каждом обращении, пока не найдём
-local function getTruck(index: number): Truck?
-	local known = trucks[index]
-	if known and known.model.Parent then
-		return known
+-- Pad и отдельные меши могут догрузиться после сообщения об отправке.
+-- Пересобираем состав активных машин один раз за кадр, сохраняя исходные
+-- позиции уже трясущихся деталей. Не трогаем трап, колёса и коллизии.
+local function syncTrucks()
+	dirty = false
+	for index, truck in trucks do
+		if not truck.model:IsDescendantOf(PadsFolder) then
+			trucks[index] = nil
+		end
 	end
 	for _, folder in PadsFolder:GetChildren() do
 		local pad = folder:FindFirstChild("Pad")
+		local index = pad and pad:GetAttribute("QueueIndex")
+		if typeof(index) ~= "number" or not pads[index] or trucks[index] then
+			continue
+		end
 		local model = folder:FindFirstChild("Truck")
-		if pad and pad:GetAttribute("QueueIndex") == index and model and model:IsA("Model") then
-			local truck: Truck =
-				{ model = model, shaking = {}, beacons = {}, smoke = nil, pulse = 0, rumble = 0, lit = false }
-			for _, d in model:GetDescendants() do
-				if d:IsA("BasePart") then
-					if SHAKING[d.Name] then
-						table.insert(truck.shaking, { part = d, base = d.CFrame })
-					end
-					if d.Name == "Beacon" then
-						table.insert(truck.beacons, d)
-					end
-				elseif d:IsA("ParticleEmitter") then
-					truck.smoke = d
-				end
-			end
-			trucks[index] = truck
-			return truck
+		if model and model:IsA("Model") then
+			trucks[index] = { model = model, shaking = {}, pulse = 0, rumble = 0 }
 		end
 	end
-	return nil
+	for _, truck in trucks do
+		local base = truck.shaking
+		truck.shaking = {}
+		truck.beacon = nil
+		truck.smoke = nil
+		for _, part in truck.model:GetDescendants() do
+			if part:IsA("BasePart") and SHAKING[part.Name] and part.Transparency < 1 and not part.CanCollide then
+				truck.shaking[part] = base[part] or part.CFrame
+				if part.Name == "Beacon" then
+					truck.beacon = part
+				end
+			elseif part:IsA("ParticleEmitter") and part.Parent and part.Parent.Name == "Exhaust" then
+				truck.smoke = part
+			end
+		end
+	end
 end
 
-local function applyBeacons(truck: Truck)
-	local lit = truck.pulse > 0.02
-	for _, beacon in truck.beacons do
-		if lit then
-			beacon.Color = BEACON_DIM:Lerp(BEACON_BRIGHT, truck.pulse)
-		elseif truck.lit then
-			beacon.Color = BEACON_OFF
-		end
-		if lit ~= truck.lit then
-			beacon.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		end
-		local light = beacon:FindFirstChildOfClass("PointLight")
-		if light then
-			light.Enabled = lit
-			light.Brightness = LIGHT_BRIGHTNESS * truck.pulse
-		end
+local function changed(item: Instance)
+	if item:IsA("BasePart") or item:IsA("ParticleEmitter") or item.Name == "Truck" then
+		dirty = true
 	end
-	truck.lit = lit
+end
+PadsFolder.DescendantAdded:Connect(changed)
+PadsFolder.DescendantRemoving:Connect(changed)
+
+local function applyBeacon(beacon: BasePart, pulse: number)
+	local lit = pulse > 0.02
+	beacon.Color = if lit then BEACON_DIM:Lerp(BEACON_BRIGHT, pulse) else BEACON_OFF
+	local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	if beacon.Material ~= material then
+		beacon.Material = material
+	end
+	local light = beacon:FindFirstChildOfClass("PointLight")
+	if light then
+		light.Enabled = lit
+		light.Brightness = if lit then LIGHT_BRIGHTNESS * pulse else LIGHT_BRIGHTNESS
+	end
 end
 
 local function applyRumble(truck: Truck, now: number)
@@ -106,21 +109,29 @@ local function applyRumble(truck: Truck, now: number)
 	local down = truck.rumble * RUMBLE_SIZE * (0.5 + 0.25 * math.sin(now * 47) + 0.25 * math.sin(now * 31))
 	local side = truck.rumble * RUMBLE_SIZE * 0.4 * math.sin(now * 37)
 	local offset = CFrame.new(side, -down, 0)
-	for _, item in truck.shaking do
-		item.part.CFrame = offset * item.base
+	for part, base in truck.shaking do
+		part.CFrame = offset * base
 	end
 end
 
-QueueState.OnClientEvent:Connect(function(index: number, state: { phase: string, timeLeft: number })
+QueueFeed.observe(function(index, state)
 	if PULSE_PERIOD[state.phase] then
-		pads[index] = { phase = state.phase, departAt = os.clock() + (state.timeLeft or 0) }
+		pads[index] = { phase = state.phase, departAt = os.clock() + state.timeLeft }
+		if not trucks[index] then
+			dirty = true
+		end
 	else
 		pads[index] = nil
 	end
-	getTruck(index)
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)
+	if next(pads) == nil and next(trucks) == nil then
+		return
+	end
+	if dirty then
+		syncTrucks()
+	end
 	local now = os.clock()
 	local blend = math.min(1, dt * FADE_SPEED)
 	for index, truck in trucks do
@@ -147,7 +158,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 			truck.rumble = 0
 		end
 
-		applyBeacons(truck)
+		if not pad and truck.pulse <= 0.02 and truck.rumble == 0 then
+			trucks[index] = nil
+		end
+		if truck.beacon then
+			applyBeacon(truck.beacon, truck.pulse)
+		end
 		if truck.rumble > 0 or wasShaking then
 			applyRumble(truck, now)
 		end

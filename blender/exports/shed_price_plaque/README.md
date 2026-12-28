@@ -16,7 +16,7 @@
 
 1. Сверить содержимое `Workspace.ToolShop.Shelves` с тремя папками RBXM. В `Shelf_Shovel`, `Shelf_Blower` и `Shelf_Vacuum` должна быть одна модель ценника. При восстановлении перенести только соответствующую модель, сохранив доску, инструмент и `PromptAnchor`.
 2. Проверить ориентацию. Фасад смотрит в +Z. Ориентир для исходной доски — `Board.CFrame * CFrame.new(0, -0.9, Board.Size.Z / 2 + 0.09) * CFrame.Angles(0, math.pi, 0)`. Клипсы прилегают к верхней и нижней сторонам. Меши закреплены, `CanCollide`, `CanTouch` и `CanQuery` выключены.
-3. [ToolShopClient](../../../src/house/client/ToolShopClient.client.luau) ожидает `Board`, а в `PromptAnchor` ищет `BuyPrompt` и `PriceBillboard`. Старый Billboard остаётся в дереве и отключается клиентом. [ShedPricePlaque](../../../src/house/replicated/SnowGame/ShedPricePlaque.luau) крепит `Print` размером 530 × 150 к `Plaque_CreamEnamel` и повторяет привязку при возвращении детали.
+3. [ToolShopClient](../../../src/house/client/ToolShopClient.client.luau) привязывает цену к `PromptAnchor.BuyPrompt`. На якоре нужен атрибут `ShopToolId`, на промпте — теги `Localized` и `PricePrompt`, ключи перевода и смещение `UIOffset = (0, -44)`. [ShedPricePlaque](../../../src/house/replicated/SnowGame/ShedPricePlaque.luau) создаёт у якоря `Print` размером 530 × 150. [WorldUi](../../../src/house/replicated/SnowGame/WorldUi.luau) привязывает его к `Plaque_CreamEnamel` при каждой подгрузке детали.
 4. Проверить видимость печати, три состояния и одну надпись на полку при повторной загрузке. Цены берутся из [Config](../../../src/house/replicated/SnowGame/Config.luau). Числа на старых кадрах относятся к ноябрьскому балансу.
 
 ## Архив от 15 ноября 2026

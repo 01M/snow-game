@@ -9,7 +9,7 @@ local player = Players.LocalPlayer
 local Lobby = ReplicatedStorage:WaitForChild("Lobby")
 local Maps = require(Lobby:WaitForChild("Maps"))
 local QueueAction = Lobby:WaitForChild("Remotes"):WaitForChild("QueueAction")
-local QueueState = Lobby.Remotes:WaitForChild("QueueState")
+local QueueFeed = require(Lobby:WaitForChild("QueueFeed"))
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local C = Ui.Color
@@ -848,7 +848,7 @@ leave.Activated:Connect(function()
 		QueueAction:FireServer("leave")
 	end
 end)
-QueueState.OnClientEvent:Connect(function(padIndex, state)
+QueueFeed.observe(function(padIndex, state)
 	local previous = myState
 	local entered = false
 	if table.find(state.players, player.UserId) then
@@ -857,6 +857,8 @@ QueueState.OnClientEvent:Connect(function(padIndex, state)
 	elseif myPad == padIndex then
 		myPad, myState = nil, nil
 		joinToken += 1
+	else
+		return
 	end
 	if entered then
 		notice, noticeUntil = nil, 0

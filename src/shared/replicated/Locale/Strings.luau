@@ -463,7 +463,7 @@ return {
 	["Hud.LeaveMatch"] = { en = "Leave to lobby", ru = "Выйти в лобби" },
 	["Hud.LeaveConfirm"] = { en = "Tap again to leave", ru = "Нажми ещё раз" },
 
-	-- Магазины (ToolShopClient, UpgradeShopClient, подсказки ProximityPrompt)
+	-- Магазины (ToolShopClient, подсказки ProximityPrompt)
 	["Shop.Owned"] = { en = "Owned", ru = "Куплено" },
 	["Shop.Buy"] = { en = "Buy", ru = "Купить" },
 	["Shop.CashPrice"] = { en = "{price} Cash", ru = "{price} Cash" },
@@ -471,9 +471,7 @@ return {
 	["Shop.UpgradeBackpack"] = { en = "Upgrade backpack", ru = "Улучшить рюкзак" },
 	["Shop.UpgradeShop"] = { en = "Upgrade Shop", ru = "Магазин апгрейдов" },
 	["Shop.ToolsSign"] = { en = "TOOLS", ru = "ИНСТРУМЕНТЫ" },
-	["World.Purchase.Short"] = { en = "Need more Cash", ru = "Не хватает Cash" },
 	["World.Purchase.Insufficient"] = { en = "Need Cash", ru = "Не хватает" },
-	["World.Purchase.Ready"] = { en = "Ready to use", ru = "Можно использовать" },
 	["World.Backpack.Add"] = { en = "Backpack +{n}", ru = "Рюкзак +{n}" },
 	["World.Backpack.Capacity"] = { en = "Backpack {n}", ru = "Рюкзак {n}" },
 
@@ -556,13 +554,6 @@ return {
 	["Shop.PassOnly"] = { en = "Pass only", ru = "Только по пропуску" },
 	["Shop.PassOnlyPrice"] = { en = "Pass only · R$ {price}", ru = "Только по пропуску · R$ {price}" },
 	["Shop.GetPass"] = { en = "Get pass", ru = "Получить пропуск" },
-	["Shop.X2Sign.On"] = { en = "x2 Cash: ON", ru = "×2 Cash: ВКЛ" },
-	["Shop.X2Sign.Off"] = { en = "x2 Cash: OFF", ru = "×2 Cash: ВЫКЛ" },
-	["World.X2Cash.Title"] = { en = "×2 Cash", ru = "×2 Cash" },
-	["World.X2Cash.Scope"] = { en = "All snow", ru = "Весь снег" },
-	["World.X2Cash.Active"] = { en = "Active", ru = "Активен" },
-	["World.X2Cash.Inactive"] = { en = "Inactive", ru = "Неактивен" },
-	["World.AutoSell.FullBackpack"] = { en = "Sells when full", ru = "Продаёт полный рюкзак" },
 	["Shop.BoostActive"] = { en = "Boost x2: {time}", ru = "Буст ×2: {time}" },
 	["Shop.BlizzardActive"] = { en = "Blizzard x2: {time}", ru = "Метель ×2: {time}" },
 	["Shop.BlizzardBy"] = {
@@ -610,27 +601,15 @@ return {
 	},
 
 	-- Надписи в мире House Map (тег Localized, атрибут LocaleKey — их ставит LocaleClient)
-	["World.Manhole.Title"] = { en = "HEATING MANHOLE", ru = "ЛЮК ТЕПЛОТРАССЫ" },
-	["World.Manhole.Hint"] = {
-		en = "Snow Pusher piles go here",
-		ru = "Затолкай сюда кучу Движком",
-	},
 	["World.Melter.Title"] = { en = "SNOW MELTER", ru = "СНЕГОПЛАВИЛКА" },
 	["World.Melter.Hint"] = { en = "Walk up to sell snow", ru = "Подойди — продать снег" },
-	["World.Spawn"] = { en = "Spawn", ru = "Спавн" },
-	["World.Street"] = { en = "Street", ru = "Улица" },
-	["World.Porch"] = { en = "Porch: selling and upgrades", ru = "Крыльцо: продажа и апгрейды" },
 	["World.Garage"] = { en = "Garage", ru = "Гараж" },
 	["World.House"] = { en = "House", ru = "Дом" },
-	["World.Zone.Driveway"] = { en = "Driveway (zone 2)", ru = "Подъездная дорожка (зона 2)" },
-	["World.Zone.SideYard"] = { en = "Side Yard (zone 3)", ru = "Боковой двор (зона 3)" },
-	["World.Zone.Backyard"] = { en = "Backyard (zone 4)", ru = "Задний двор (зона 4)" },
 	["Gate.Hint"] = {
 		en = "Opens when you clear: {zones}",
 		ru = "Откроется, когда очистите: {zones}",
 	},
 	["Gate.ClearPiles"] = { en = "Clear the piles in: {zones}", ru = "Уберите кучи: {zones}" },
-	["World.Closed"] = { en = "Closed", ru = "Закрыто" },
 
 	-- Сообщения сервера
 	["Kick.SessionBusy"] = {
@@ -659,12 +638,10 @@ return {
 	["Map.House"] = { en = "House", ru = "Дом" },
 
 	-- Надписи площадок и досок (ставит LobbyServer атрибутами LocaleKey / LocaleArgs)
-	["Lobby.Pad.Create"] = { en = "Step aboard to host", ru = "Встань, чтобы создать игру" },
+	["Lobby.Pad.Create"] = { en = "Step aboard to host", ru = "Зайди в кузов" },
 	["Lobby.Pad.Setup"] = { en = "Setting up...", ru = "Настройка..." },
 	["Lobby.Pad.StartIn"] = { en = "Starting in {n}", ru = "Старт через {n}" },
-	["Lobby.Board.Unknown"] = { en = "DEPARTURES", ru = "ОТПРАВЛЕНИЕ" },
-	["Lobby.Board.PickMap"] = { en = "Choose a map", ru = "Выбор карты" },
-	["Lobby.Board.Map"] = { en = "MAP", ru = "КАРТА" },
+	["Lobby.Board.PickMap"] = { en = "Choose a map", ru = "Выбери карту" },
 
 	-- Меню хозяина площадки (LobbyMenuClient)
 	["Lobby.Menu.Truck"] = { en = "Truck {n}", ru = "Грузовик {n}" },

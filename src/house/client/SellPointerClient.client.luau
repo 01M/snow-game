@@ -210,7 +210,6 @@ end
 
 local acc = UPDATE_EVERY
 local rateShown = false
-local signRange = 0
 local zone: BasePart?
 local style = SELL
 RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -233,10 +232,6 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		acc = 0
 		local nextZone, nextStyle = destination(root.Position)
 		zone = nextZone
-		if nextStyle == MANHOLE and nextZone and nextZone.Parent then
-			local sign = nextZone.Parent:FindFirstChild("ManholeBillboard", true)
-			signRange = if sign and sign:IsA("BillboardGui") and sign.Enabled then sign.MaxDistance else 0
-		end
 		if style ~= nextStyle then
 			style = nextStyle
 			Ui.setIcon(markerIcon, style.Icon)
@@ -267,17 +262,12 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		and point.Y < vp.Y - margin.Y
 	arrow.Visible = not onScreen
 	arrowIcon.Visible = not onScreen
-	if style == MANHOLE then
-		-- У крышки уже есть подсказка в мире. Вблизи и при первой стрелке тариф показываем в тосте.
-		local signed = onScreen and (target - camera.CFrame.Position).Magnitude < signRange
-		if not rateShown and (signed or not onScreen) then
+	if style == MANHOLE and not rateShown then
+		-- На метке уже виден тариф. Если первой показалась стрелка, объясняем его один раз.
+		if not onScreen then
 			Toasts.get().show(Locale.t(style.Text, { pct = MANHOLE_RATE }), "info", style.Icon)
 		end
 		rateShown = true
-		if signed then
-			screen.Enabled = false
-			return
-		end
 	end
 	if onScreen then
 		if refresh or not screen.Enabled or not marker.Visible then

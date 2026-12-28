@@ -36,7 +36,7 @@ Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A full
 | Source | Calculation and ownership |
 | --- | --- |
 | [Melters and AutoSell](../src/house/server/SnowGame/MelterServer.server.luau) | The full contents sell for `floor(portions × multiplier + 0.5)`. Both stations and the pass share a one-second cooldown. AutoSell works anywhere at or above capacity. |
-| [Manholes](../src/house/server/SnowGame/PileServer.luau) | The active pusher receives 85% of the portions times the multiplier. Whole Cash and sold portions have separate remainders that carry to the next melt until disconnect. |
+| [Manholes](../src/house/server/SnowGame/PileServer.luau) | The active pusher receives 85% of the portions times the multiplier. Whole Cash and sold portions have separate remainders that carry to the next melt in this match, including after a same-server rejoin. |
 | [Final sale](../src/house/server/SnowGame/MatchServer.server.luau) | At match finish, loaded players sell remaining cargo at the melter rate. This sets `MatchEndSold` and increases career sales separately from `SnowSold`. |
 | [Finds](../src/house/server/SnowGame/FindServer.luau) | Gold pays 75 Cash with normal rounding and multipliers. A paid duplicate gives a flat 10 Cash. Ice adds three portions to cargo, even over capacity. |
 | [Onboarding](../src/house/server/SnowGame/OnboardingServer.server.luau) | Seven steps pay 2, 1, 2, 8, 6, 10 and 25 Cash respectively. Only the completed step count persists across matches. |
@@ -143,7 +143,7 @@ Studio API access errors containing `403` can produce a zero-balance preview. In
 
 ## Rejoins and exits
 
-[MatchCache](../src/house/server/SnowGame/MatchCache.luau) stores Cash, cargo including over-capacity ice, equipment, upgrades and selected match attributes by user ID on disconnect. Returning to the **same running server** consumes that entry before leaderstats appear. The cache includes Crystal, assistance and weather carry. Local cut fractions and manhole remainders disappear on disconnect. Match finish and shutdown close the cache.
+[MatchCache](../src/house/server/SnowGame/MatchCache.luau) stores Cash, cargo including over-capacity ice, equipment, upgrades and selected match attributes by user ID on disconnect. Returning to the **same running server** consumes that entry before leaderstats appear. The cache includes Crystal, assistance and weather carry, along with separate fractions for cut credit, backpack volume, manhole snow and manhole Cash. A later boost applies only to newly delivered portions. Match finish and shutdown close the cache.
 
 [MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) requires a confirmed final write before transferring a player. `MatchSaveStatus` moves from `Saving` to `Saved` or `Failed`. Players with confirmed saves can leave together. A failed player stays in House and can send `retry` for the same destination, including the same reserved replay server. Pending saves and destinations live in memory. Shutdown retries loaded sessions, including disconnected ones, with a 25-second wait budget.
 

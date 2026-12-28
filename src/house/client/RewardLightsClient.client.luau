@@ -24,20 +24,19 @@ local alreadyOn: { [Instance]: boolean } = {}
 local progress: { [string]: number } = {}
 
 -- Перед домом каждый фонарь относится к участку дорожки на его высоте по Z.
--- У гаража последние два встречают полностью свободный выезд.
+-- У выезда RequiredRouteMask задаёт нужные участки независимо от положения фонаря.
 local function earned(part: Instance): boolean
 	if not part:IsA("BasePart") then
 		return false
 	end
 	local zone = part:GetAttribute("Zone")
 	local n = if type(zone) == "string" then progress[zone] or 0 else 0
-	local z = math.round(part.Position.Z)
 	if zone == "Yard" then
-		local bit = 2 ^ (Routes.section(Routes.byZone.Yard, z) - 1)
+		local bit = 2 ^ (Routes.section(Routes.byZone.Yard, math.round(part.Position.Z)) - 1)
 		return bit32.band(n, bit) ~= 0
 	elseif zone == "Driveway" then
-		local bit = if z == -6 then 1 elseif z == 12 then 2 else 0
-		return n == 7 or bit32.band(n, bit) ~= 0
+		local required = part:GetAttribute("RequiredRouteMask")
+		return type(required) == "number" and required > 0 and bit32.band(n, required) == required
 	elseif zone == "Backyard" then
 		local order = part:GetAttribute("Order")
 		return type(order) == "number" and order <= n

@@ -4,7 +4,7 @@
 
 [Генератор](../../house_pass_displays.py) читает [snowmelter.blend](../../snowmelter.blend) для образца мини-плавилки. [Исходник](../../house_pass_displays.blend), [FBX](house_pass_displays.fbx) и [ведомость двенадцати мешей](house_pass_displays.json) составляют комплект с 3 732 треугольниками.
 
-[Снимок оснований RBXM](HousePassDisplays_Playable.rbxm) содержит две модели. Родители находятся в `Workspace.PassShowcase`. [Клиент](../../../src/house/client/PassShowcaseClient.client.luau) ищет лицевые поверхности по именам.
+[Снимок оснований RBXM](HousePassDisplays_Playable.rbxm) содержит две модели старых витрин. В House их хранит `ServerStorage._BeforeCrewYard.PassShowcase`. В текущей игре пропуска продаются через [магазин](../../../src/shared/replicated/Shop/). У витрин больше нет клиентской логики.
 
 | Родитель | Модель и поверхность |
 | --- | --- |

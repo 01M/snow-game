@@ -301,6 +301,7 @@ local function showTaskDone(reward: number)
 	taskToastUntil = os.clock() + TASK_TOAST_TIME
 	taskCard.Visible = true
 	taskTag.Text = L("Hud.CurrentTask")
+	hud:SetAttribute("RouteZone", nil)
 	taskText.Text = L("Hud.TaskDone", { cash = reward })
 	taskBar.Visible = false
 	taskHint.Visible = false
@@ -2249,6 +2250,7 @@ local function nextGoal(cash: number)
 				share = route / 100,
 				count = ZoneProgress.percent(route / 100),
 				optional = true,
+				routeZone = zone.Name,
 				pileZone = if folder:GetAttribute("RoutePile") then zone.Name else nil,
 			}
 		end
@@ -2333,12 +2335,15 @@ local function refreshHud()
 	-- задачи: nil — данные ещё не загружены
 	local stepsDone = player:GetAttribute("OnboardingStep")
 	local current, currentGoal, currentValue = nil, 1, 0
+	local currentText = ""
 	local currentZoneShare, currentZoneWaiting
 	for i, t in ipairs(tasks) do
 		local done = stepsDone ~= nil and i <= stepsDone
 		local row = taskRows[i]
+		local stepText = t.text
 		if t.id == "Sell" then
-			row.text.Text = if autoSell then L("Task.AutoSell") elseif atSide then t.sideText else t.text
+			stepText = if autoSell then L("Task.AutoSell") elseif atSide then t.sideText else t.text
+			row.text.Text = stepText
 		end
 		row.check.Visible = done
 		local active = stepsDone ~= nil and i == stepsDone + 1
@@ -2359,9 +2364,11 @@ local function refreshHud()
 				row.progress.Text = string.format("(%d/%d)", currentValue, currentGoal)
 			end
 			current = t
+			currentText = stepText
 		end
 	end
 	if os.clock() >= taskToastUntil then
+		local routeZone: string? = nil
 		paidSeal.Visible = false
 		taskHint.Visible = false
 		local matchState = workspace:GetAttribute("MatchState")
@@ -2409,7 +2416,7 @@ local function refreshHud()
 		elseif current then
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.CurrentTask")
-			taskText.Text = taskRows[stepsDone + 1].text.Text
+			taskText.Text = currentText
 			setTaskReward(current.reward)
 			if currentZoneShare then
 				taskBar.Visible = not currentZoneWaiting
@@ -2430,6 +2437,7 @@ local function refreshHud()
 			taskCard.Visible = goal ~= nil
 			if goal then
 				taskTag.Text = L(if goal.optional then "Route.Optional" else "Hud.NextGoal")
+				routeZone = goal.routeZone
 				taskText.Text = goal.text
 				setTaskReward(nil)
 				taskBar.Visible = not goal.pileZone
@@ -2443,28 +2451,35 @@ local function refreshHud()
 		else
 			taskCard.Visible = false
 		end
+		if hud:GetAttribute("RouteZone") ~= routeZone then
+			hud:SetAttribute("RouteZone", routeZone)
+		end
 		taskCard.Size = UDim2.new(1, 0, 0, if taskBar.Visible or taskHint.Visible then 96 else 72)
 	end
 
 	-- зона, в которой стоит игрок
 	local share = ZoneProgress.share(barProgress.score, barProgress.total, barProgress.state == "finished")
-	zoneLabel.Text = L("Zone." .. barZone.Name)
+	local zoneText = L("Zone." .. barZone.Name)
 		.. " · "
 		.. ZoneProgress.percent(share)
 		.. (barProgress.waitingForPiles and "\n" .. L("Zone.ClearPiles") or "")
 
+	zoneLabel.Text = zoneText
 	-- таймер
 	local startTime = workspace:GetAttribute("MatchStartTime")
+	local elapsed = ""
 	timerLabel.Parent.Visible = startTime ~= nil
 	if startTime then
 		local endTime = workspace:GetAttribute("MatchEndTime") or workspace:GetServerTimeNow()
-		timerLabel.Text = formatTime(endTime - startTime)
+		elapsed = formatTime(endTime - startTime)
+		timerLabel.Text = elapsed
 	end
+	return zoneText, elapsed
 end
 
-local function refreshJournal()
-	journalZone.Text = string.gsub(zoneLabel.Text, "\n", " · ")
-	journalTime.Text = if timerLabel.Parent.Visible then timerLabel.Text else ""
+local function refreshJournal(zoneText: string, elapsed: string)
+	journalZone.Text = string.gsub(zoneText, "\n", " · ")
+	journalTime.Text = elapsed
 	-- игроки
 	local list = Players:GetPlayers()
 	taskDoneCount.Text = string.format("%d / %d", player:GetAttribute("OnboardingStep") or 0, #tasks)
@@ -2608,9 +2623,9 @@ end
 selectUpgrade(UPGRADE_ROWS[1].items[1])
 
 while true do
-	refreshHud()
+	local zoneText, elapsed = refreshHud()
 	if journalWindow.isOpen() then
-		refreshJournal()
+		refreshJournal(zoneText, elapsed)
 	end
 	task.wait(0.2)
 end

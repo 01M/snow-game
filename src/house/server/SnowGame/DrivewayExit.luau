@@ -1,58 +1,23 @@
 --!strict
 -- Только окружение текущего матча. Граница для игроков и маска UnderCar не двигаются.
+local CollectionService = game:GetService("CollectionService")
 local DrivePath = require(game:GetService("ReplicatedStorage"):WaitForChild("SnowGame"):WaitForChild("DrivePath"))
 local DrivewayExit = {}
 
-local function shift(model: Model, dx: number)
-	model:PivotTo(model:GetPivot() + Vector3.new(dx, 0, 0))
-end
-
--- Декор собран из повторяющихся моделей без уникальных имён. Выбираем только соседей выезда.
-local function clearStreet(block: Instance): Model?
+-- Секция остаётся обычным Picket для редактора ограды. В игре её определяет тег.
+local function streetGate(block: Instance): Model?
 	local gate: Model? = nil
-	for _, part in block:GetDescendants() do
-		if not part:IsA("BasePart") then
-			continue
+	for _, model in CollectionService:GetTagged("DrivewayGate") do
+		if model:IsA("Model") and model:IsDescendantOf(block) then
+			if gate then
+				warn("[DrivewayExit] В Blockout несколько створок DrivewayGate")
+				return nil
+			end
+			gate = model
 		end
-		local model = part.Parent
-		if not model or not model:IsA("Model") then
-			continue
-		end
-		local x, z = part.Position.X, part.Position.Z
-		if model.Name == "Picket" and part.Name == "Trim" and math.abs(z - 31.5) < 0.5 then
-			if math.abs(x - 42.5) < 1 then
-				gate = model
-			elseif math.abs(x - 35.4) < 1 then
-				shift(model, -1.55)
-			elseif math.abs(x - 49.4) < 1 then
-				shift(model, 1.55)
-			end
-		elseif
-			model.Name == "StreetLamp"
-			and part.Name == "Iron"
-			and math.abs(x - 45) < 0.5
-			and math.abs(z - 33) < 0.5
-		then
-			shift(model, 9)
-		elseif model.Name == "Bush" and part.Name == "Collision" then
-			if math.abs(x - 36.5) < 0.5 and math.abs(z - 4) < 0.5 then
-				shift(model, -2.55)
-			end
-			if math.abs(x - 47.8) < 0.5 and math.abs(z - 22) < 0.5 then
-				shift(model, 2.55)
-			end
-		elseif part.Name == "Snow" and z > 31 and z < 48 then
-			if model.Name == "RoadBank" and math.abs(x - 48.6) < 1 then
-				-- Широкий вал на внешней стороне поворота перекрывал всю полосу.
-				part.Transparency = 1
-			elseif model.Name == "RoadBank" and math.abs(x - 28.2) < 1 then
-				shift(model, -4)
-			elseif model.Name == "SideBank" and math.abs(x - 34.6) < 1 then
-				shift(model, -5)
-			elseif model.Name == "Snowbank" and math.abs(x - 42.7) < 1 then
-				shift(model, 18)
-			end
-		end
+	end
+	if not gate then
+		warn("[DrivewayExit] В Blockout нет створки DrivewayGate")
 	end
 	return gate
 end
@@ -66,8 +31,7 @@ function DrivewayExit.prepare(): (Instance) -> ()
 		return function() end
 	end
 	local vehicle: Model = car
-	vehicle.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	local gate = clearStreet(block)
+	local gate = streetGate(block)
 	local started = false
 	return function(folder: Instance)
 		if started then

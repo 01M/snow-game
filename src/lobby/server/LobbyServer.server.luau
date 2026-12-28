@@ -4,7 +4,6 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
-local CollectionService = game:GetService("CollectionService")
 
 local SaveStore = require(script.Parent:WaitForChild("Shared"):WaitForChild("SaveStore"))
 local Analytics = require(script.Parent:WaitForChild("Shared"):WaitForChild("Analytics"))
@@ -20,7 +19,7 @@ local PadsFolder = workspace:WaitForChild("Blockout"):WaitForChild("QueuePads")
 local CHECK_INTERVAL = 0.2
 local PAD_HEIGHT = 8 -- насколько выше площадки игрок ещё считается на ней
 
--- pads[i] = { index, pad, sign, phase, owner, players = {Player}, maxPlayers, mapId, deadline }
+-- pads[i] = { index, pad, phase, owner, players = {Player}, maxPlayers, mapId, deadline }
 local pads = {}
 local trips = {} -- [player] = текущая попытка отправки, включая ожидание повтора
 local pendingQuick = {} -- запрос отменяется при любой успешной посадке
@@ -57,39 +56,9 @@ end
 for _, folder in ipairs(PadsFolder:GetChildren()) do
 	local pad = folder:FindFirstChild("Pad")
 	if pad and pad:GetAttribute("QueueIndex") then
-		local q = { index = pad:GetAttribute("QueueIndex"), pad = pad, sign = folder:FindFirstChild("Sign") }
+		local q = { index = pad:GetAttribute("QueueIndex"), pad = pad }
 		resetPad(q)
 		pads[q.index] = q
-	end
-end
-
-local GREEN = Color3.fromRGB(120, 235, 80)
-local YELLOW = Color3.fromRGB(255, 215, 80)
-
--- Текст надписи — ключ Locale (+ значения для {имя}): сервер ставит атрибуты,
--- а сам текст на языке каждого игрока рисует LocaleClient
-local function setLocaleText(label, key, args)
-	CollectionService:AddTag(label, "Localized")
-	label:SetAttribute("LocaleArgs", args and HttpService:JSONEncode(args) or nil)
-	label:SetAttribute("LocaleKey", key)
-end
-
--- Доска: Sign.BoardGui.Board (Strip.Top — маленькая строка, Main — крупный текст); top и main — ключи Locale
-local function setBoard(sign, top, main)
-	local board = sign and sign:FindFirstChild("BoardGui") and sign.BoardGui:FindFirstChild("Board")
-	if board then
-		setLocaleText(board.Strip.Top, top)
-		setLocaleText(board.Main, main)
-	end
-end
-
--- Надпись над площадкой: Pad.PadGui (Count — "0/4", Status — цветная строка, ключ Locale)
-local function setPadText(pad, count, status, statusArgs, color)
-	local gui = pad:FindFirstChild("PadGui")
-	if gui then
-		gui.Count.Text = count
-		setLocaleText(gui.Status, status, statusArgs)
-		gui.Status.TextColor3 = color
 	end
 end
 
@@ -111,13 +80,13 @@ local function findPadOf(player)
 	return nil
 end
 
-local function broadcast(q)
+local function snapshot(q)
 	local ids = {}
 	for _, p in ipairs(q.players) do
 		table.insert(ids, p.UserId)
 	end
 	local timeLeft = q.deadline > 0 and math.max(0, math.ceil(q.deadline - os.clock())) or 0
-	QueueState:FireAllClients(q.index, {
+	return {
 		phase = q.phase,
 		ownerUserId = q.owner and q.owner.UserId or 0,
 		players = ids,
@@ -125,22 +94,11 @@ local function broadcast(q)
 		mapId = q.mapId,
 		timeLeft = timeLeft,
 		friendsOnly = q.friendsOnly,
-	})
+	}
+end
 
-	local count = #q.players .. "/" .. q.maxPlayers
-	if q.phase == "empty" then
-		setPadText(q.pad, "0/" .. Maps.MaxPlayers, "Lobby.Pad.Create", nil, GREEN)
-		setBoard(q.sign, "Lobby.Board.Unknown", "Lobby.Board.PickMap")
-	else
-		local status, args = "Lobby.Teleporting", nil
-		if q.phase == "setup" then
-			status = "Lobby.Pad.Setup"
-		elseif q.phase == "starting" then
-			status, args = "Lobby.Pad.StartIn", { n = timeLeft }
-		end
-		setPadText(q.pad, count, status, args, YELLOW)
-		setBoard(q.sign, "Lobby.Board.Map", "Map." .. q.mapId)
-	end
+local function broadcast(q)
+	QueueState:FireAllClients(q.index, snapshot(q))
 end
 
 -- Выталкиваем игрока с площадки к спавну
@@ -470,12 +428,16 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Новому игроку отправляем текущее состояние всех площадок
-Players.PlayerAdded:Connect(function(player)
+local function joined(player)
 	Analytics.onboarding(player, "Joined lobby")
 	for _, q in pairs(pads) do
-		broadcast(q)
+		QueueState:FireClient(player, q.index, snapshot(q))
 	end
-end)
+end
+Players.PlayerAdded:Connect(joined)
+for _, player in Players:GetPlayers() do
+	joined(player)
+end
 
 local acc = 0
 local lastSecond = {}

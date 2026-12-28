@@ -4,7 +4,7 @@
 -- поэтому снег доходит до стен и заборов, а веранда и ступени — отдельные поля на своей высоте.
 -- Depth — толщина снега в прямоугольнике относительно Config.SnowBaseDepth, Drift — сила сугробов у краёв формы.
 -- Profile — местный множитель толщины. SnowField сглаживает переходы на 3 studs до добавления шума и сугробов.
--- Первое поле зоны — самое большое (по нему стоит ZoneBounds). Соседние поля делят общую линию под забором или воротами.
+-- Первое поле зоны — самое большое. Соседние поля делят общую линию под забором или воротами.
 -- Stage — этап: зоны этапа открываются вместе и рисуются одним мешем (SnowMeshClient), поэтому веранда и сарай
 -- не тратят бюджет мешей. Первый этап открыт сразу, следующий — когда очищены все зоны предыдущего.
 -- KeepDrift — прямоугольники, где сугробы рисуются в исходном размере, а не растут вместе со снегом (SnowMeshClient):
@@ -129,8 +129,6 @@ local ZoneConfig = {
 			Stage = 1,
 			DisplayName = "Двор",
 			Gate = nil,
-			RegenDelay = 5, -- seconds after full clear before regen starts
-			RegenDuration = 8, -- seconds for cells to regrow
 			Fields = {
 				makeField("Yard", 1.0, {
 					rect(-32, 32, -30, 31), -- лужайка
@@ -158,8 +156,6 @@ local ZoneConfig = {
 			Stage = 1,
 			DisplayName = "Веранда",
 			Gate = nil,
-			RegenDelay = 5,
-			RegenDuration = 8,
 			Fields = {
 				makeField("Veranda", 2.4, {
 					rect(-10, 10, -52, -46, 0.5),
@@ -174,8 +170,6 @@ local ZoneConfig = {
 			Stage = 1,
 			DisplayName = "Сарай",
 			Gate = nil,
-			RegenDelay = 5,
-			RegenDuration = 8,
 			Fields = {
 				makeField("Shed", 1.4, { rect(-26, -13, -51, -42, 0.4) }, { Drift = 0.3 }),
 			},
@@ -184,8 +178,6 @@ local ZoneConfig = {
 			Name = "Driveway", -- Blockout.Zones.Zone2_Driveway
 			Stage = 2,
 			DisplayName = "Подъездная дорожка",
-			RegenDelay = 5,
-			RegenDuration = 8,
 			Gate = "Gate_Driveway",
 			Fields = {
 				makeField("Driveway", 1.0, { rect(32, 52, -52, 31) }, {
@@ -198,8 +190,6 @@ local ZoneConfig = {
 			Name = "SideYard", -- Blockout.Zones.Zone3_SideYard
 			Stage = 3,
 			DisplayName = "Боковой двор",
-			RegenDelay = 5,
-			RegenDuration = 8,
 			Gate = "Gate_SideYard",
 			Fields = {
 				makeField("SideYard", 1.0, { rect(-60, -32, -85, 31) }, {
@@ -214,8 +204,6 @@ local ZoneConfig = {
 			Name = "Backyard", -- Blockout.Zones.Zone4_Backyard
 			Stage = 4,
 			DisplayName = "Задний двор",
-			RegenDelay = 5,
-			RegenDuration = 8,
 			Gate = "Gate_Backyard",
 			Fields = {
 				makeField("Backyard", 1.0, {

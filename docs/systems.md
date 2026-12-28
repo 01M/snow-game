@@ -13,9 +13,9 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 
 ## Lobby and departure
 
-[LobbyServer](../src/lobby/server/LobbyServer.server.luau) checks character roots against each pad in `Blockout.QueuePads` every 0.2 seconds in the pad's local coordinates. `QueueAction` carries player requests. `QueueState` drives the menu and truck effects. The moving truck body is cosmetic and the pad stays fixed.
+[LobbyServer](../src/lobby/server/LobbyServer.server.luau) checks character roots against each pad in `Blockout.QueuePads` every 0.2 seconds in the pad's local coordinates. `QueueAction` carries player requests. The server sends the initial `QueueState` snapshots to the joining player and broadcasts subsequent changes. [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau) retains the latest snapshot per pad for the HUD, menu, truck effects and signs, including signs that stream back in. The moving truck body is cosmetic and the pad stays fixed.
 
-1. On foot, the first player on an empty pad becomes host. During `setup` the host can choose a map, capacity and friends-only admission. [Maps](../src/lobby/replicated/Lobby/Maps.luau) currently lists only House and caps a party at four. A departing host passes ownership to the first remaining member. Empty groups reset.
+1. On foot, the first player on an empty pad becomes host. During `setup` the host can choose capacity and friends-only admission. The idle board says “Choose a map”. The map selector becomes interactive when the list has more than one entry. [Maps](../src/lobby/replicated/Lobby/Maps.luau) currently lists only House and caps a party at four. A departing host passes ownership to the first remaining member. Empty groups reset.
 2. Confirming or waiting 30 seconds starts a 10-second countdown. Players can leave by walking off or jumping, including with the menu dismissed, before `teleporting`.
 3. **Play** sends `quickPlay`. It prefers eligible groups already counting down, then groups in setup. Within each phase it prefers the fullest group and then the earliest deadline. The server rechecks friends-only seats for up to three seconds while a lookup is pending. Boarding manually cancels that search. One player can occupy one pad. An empty pad starts the countdown immediately. Only a matching server reply can show the no-free-pads message.
 4. The server reserves the destination and sends the group with `TeleportAsync`. [MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) accepts known map IDs and defaults to House. Adding a map needs updates in both places and a `Map.<Id>` locale key.
@@ -26,7 +26,7 @@ While waiting, players can throw snowballs or use the slide. `SnowballServer` ch
 
 ## House Map and stage gates
 
-`MatchServer` sets `MatchStartTime` and `MatchState` on Workspace. `LeaderstatsServer` loads each player through `PlayerData`. Cutting waits for the player's backpack. `BlowServer` creates the runtime zone folders in `Workspace.SnowYard`. Each exposes `State`, `Score` and `Total`. In match mode the state sequence is `locked` → `active` → `finished` and cleared areas stay clear.
+`MatchServer` sets `MatchStartTime` and `MatchState` on Workspace. `LeaderstatsServer` loads each player through `PlayerData`. Cutting waits for the player's backpack. `BlowServer` creates the runtime zone folders in `Workspace.SnowYard`. Each exposes `State`, `Score` and `Total`. The state sequence is `locked` → `active` → `finished` and cleared areas stay clear.
 
 | Stage | Zones | What changes |
 | --- | --- | --- |
@@ -152,13 +152,13 @@ Touch players use `ToolTouchGui.UseGroup.UseTool` and the HUD buttons. [Guidance
 - [Ui](../src/shared/replicated/Ui/init.luau) owns Builder Sans styles, icon mappings, cards, toasts and windows. `Ui.window` chooses among the layouts supplied by its caller and refits on viewport changes. A portrait layout is optional. `Ui.Motion` checks the player's reduced motion preference. See [artwork sources](../assets/ui/) for the illustrated sets.
 - Nearby players receive `BlowParticles` samples after successful collection. `SnowParticles` handles hand scoops, movement toward a pile and Snowblower intake and discharge. `ShovelChunksClient` reuses a pool of template meshes, falling back to spheres. The local Snowblower varies its discharge with the number of cut samples and stops the sustained stream after 115 ms without another cut. On the full effects path, the player’s shovel checks the surface again before a clump lands. Local `ShovelSwing` impact and throw signals time the sound, camera motion and clumps independently of server ticks.
 - `ToolSfxClient` combines local hold state with cut and pile feedback. The Snowblower motor follows the hold while the auger responds to loaded cuts. `ToolUse` expires stale local audio holds after 0.3 seconds. Lite effects apply on touch devices without a keyboard and at manually selected graphics levels 1–3.
-- [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) mixes interface cues and wind through `SoundService.WinterAudio`. Modal windows lower the tool groups. Losing window focus mutes the mix. `SnowfallClient` scales camera-local snowfall with frame rate. `DayShift` preserves the place's daylight when `WinterLight` runs.
+- [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) mixes interface cues and wind through `SoundService.WinterAudio`. Modal windows lower the tool groups. Losing window focus mutes the mix. `SnowfallClient` scales camera-local snowfall with frame rate. Each place stores its baseline lighting in Studio.
 
 ### Localization
 
 Use [Locale](../src/shared/replicated/Locale/init.luau) and [Strings](../src/shared/replicated/Locale/Strings.luau) for both places. Clients call `Locale.t`. Servers use `Locale.forPlayer` for a specific recipient. The first two characters of `Player.LocaleId` select the language, with English fallback. Keep `{name}` placeholders consistent between translations. Missing keys warn once and display the key.
 
-`LocaleClient` watches the `Localized` tag. Labels use `LocaleKey` and optional JSON `LocaleArgs`. Prompts use `LocaleAction` and `LocaleObject`. The client also localizes tool names from the tool ID. `WorldSignsClient` handles the front melter sign separately from navigation.
+`LocaleClient` watches the `Localized` tag. Labels use `LocaleKey` and optional JSON `LocaleArgs`. Prompts use `LocaleAction` and `LocaleObject`. The client also localizes tool names from the tool ID. The front melter streams with its localized print. `ToolShopClient` updates the four `PricePrompt` displays for the current player.
 
 ## Results and replay
 

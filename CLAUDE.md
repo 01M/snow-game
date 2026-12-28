@@ -90,7 +90,7 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | [Crew arrival](scripts/studio-crew-check.luau) | Same-server overlap, partial returns, full groups, rejoining and invalid metadata |
 | [Receipts](scripts/studio-receipt-check.luau) | Both catalogues, migration, per-product confirmation counters, lock expiry and replayed IDs. Either place. |
 | [Shared work](scripts/studio-coop-check.luau) | Contested piles, handoff, merged sources, eligibility, distinct items and final claim |
-| [Assistance](scripts/studio-assist-check.luau) | Partial deliveries, merged sources, fractional credit across rejoin and double counting |
+| [Assistance](scripts/studio-assist-check.luau) | Partial deliveries, merged sources, thin-layer capacity limits, fractional credit across rejoin and double counting |
 | [Routes](scripts/studio-route-check.luau) | Route progress and completion |
 | [Weather](scripts/studio-weather-check.luau) | Event lifecycle with a controlled clock |
 | [Career](scripts/studio-career-check.luau) | Profile fixtures on either place's server |

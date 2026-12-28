@@ -27,6 +27,7 @@ local DrivewayExit = require(script.Parent:WaitForChild("DrivewayExit"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local MatchCache = require(script.Parent:WaitForChild("MatchCache"))
 local remotes = snowGame:WaitForChild("Remotes")
 local findEvent = remotes:WaitForChild("FindEvent") :: RemoteEvent
 local blowState = remotes:WaitForChild("BlowState")
@@ -36,10 +37,6 @@ local toolClick = remotes:WaitForChild("ToolClick")
 
 local yard = workspace:WaitForChild("SnowYard")
 local globalScore = yard:WaitForChild("Score") :: IntValue
-
--- В режиме матча очищенная зона не регенерирует: когда очищены все зоны,
--- ставим workspace.MatchState = "finished", дальше работает MatchServer
-local MATCH_MODE = true
 
 -- Зона считается очищенной, когда осталось меньше этой доли снега (чтобы не искать крошки)
 local FINISH_REMAINING_RATIO = 0.01
@@ -60,6 +57,13 @@ local function collectObstacles(): { BasePart }
 end
 
 -- Ворота зоны исчезают (сами детали не удаляем, только прячем на время матча) вместе с табличкой «Закрыто».
+local function hideGatePart(part: BasePart)
+	part.Transparency = 1
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+end
+
 -- Сама деталь ворот — невидимая коллизия, видимые меши лежат внутри неё
 local function openGate(gateName: string?)
 	local blockout = workspace:FindFirstChild("Blockout")
@@ -76,15 +80,10 @@ local function openGate(gateName: string?)
 	table.insert(parts, caps and caps:FindFirstChild(gateName .. "_Snow"))
 	for _, p in parts do
 		if p and p:IsA("BasePart") then
-			p.Transparency = 1
-			p.CanCollide = false
-			p.CanQuery = false
-			p.CanTouch = false
+			hideGatePart(p)
 			for _, child in p:GetDescendants() do
-				if child:IsA("BillboardGui") or child:IsA("SurfaceGui") then
-					child.Enabled = false
-				elseif child:IsA("BasePart") then
-					child.Transparency = 1
+				if child:IsA("BasePart") then
+					hideGatePart(child)
 				end
 			end
 		end
@@ -116,7 +115,7 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 	zoneScore.Value = 0
 	zoneScore.Parent = zoneFolder
 
-	-- Per-zone state ("locked", "active", "regenerating" or "finished")
+	-- Per-zone state ("locked", "active" or "finished")
 	local zoneState = Instance.new("StringValue")
 	zoneState.Name = "State"
 	zoneState.Value = initialState
@@ -149,19 +148,6 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 	zoneTotal.Value = portions
 	zoneTotal.Parent = zoneFolder
 
-	-- Invisible zone bounds part for player detection
-	local ground = zc.Fields[1]
-	local bounds = Instance.new("Part")
-	bounds.Name = "ZoneBounds"
-	bounds.Size = Vector3.new(ground.SizeX, 50, ground.SizeZ)
-	bounds.Position = Vector3.new(ground.Center.X, ground.GroundTopY + 25, ground.Center.Z)
-	bounds.Transparency = 1
-	bounds.CanCollide = false
-	bounds.CanTouch = false
-	bounds.CanQuery = false
-	bounds.Anchored = true
-	bounds.Parent = zoneFolder
-
 	table.insert(zones, {
 		index = zoneIndex,
 		checkRoute = RouteProgress.new(fields[1], zoneFolder, yard:WaitForChild("Piles")),
@@ -171,7 +157,6 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 		folder = zoneFolder,
 		score = zoneScore,
 		stateValue = zoneState,
-		bounds = bounds,
 		fields = fields,
 		total = total, -- сумма высот всех полей в начале цикла
 		portions = portions,
@@ -191,61 +176,17 @@ local weather = WeatherRound.new(Random.new(), function(event)
 end)
 
 -- ============================================================
--- Regeneration / finish
+-- Завершение зоны и матча
 -- ============================================================
-local function startRegen(zone)
-	zone.state = "regenerating"
-	zone.stateValue.Value = "regenerating"
-
-	task.delay(zone.config.RegenDelay, function()
-		local targets = {}
-		for k, field in zone.fields do
-			targets[k] = field:computeFresh()
-		end
-		local steps = 25
-		for s = 1, steps do
-			for k, field in zone.fields do
-				local step = {}
-				for i, v in targets[k] do
-					step[i] = v * s / steps
-				end
-				field:setAll(step)
-			end
-			task.wait(zone.config.RegenDuration / steps)
-		end
-		zone.total = 0
-		for _, field in zone.fields do
-			field.total = field.remaining
-			zone.total += field.total
-		end
-		zone.portionVolume = zone.total / zone.portions
-		zone.score.Value = 0
-		table.clear(zone.work)
-		zone.cleared = false
-
-		zone.state = "active"
-		zone.stateValue.Value = "active"
-	end)
-end
-
--- Работа игрока в матче: срезанные порции (в рюкзак и в кучу Движка). Атрибут SnowCut — целые порции
--- (его хранит MatchCache при перезаходе и читает таблица рекордов), дробный остаток — здесь
-local cutFraction: { [Player]: number } = {}
-
+-- SnowCut включает работу Движка. Забранный из кучи снег повторно в рекорд не входит.
 local function addCut(player: Player, portions: number)
-	local previous = (player:GetAttribute("SnowCut") or 0) :: number
-	local total = previous + (cutFraction[player] or 0) + portions
-	local whole = math.floor(total + 1e-6)
-	cutFraction[player] = total - whole
-	if whole ~= player:GetAttribute("SnowCut") then
-		player:SetAttribute("SnowCut", whole)
-		PlayerData.recordCareer(player, "Cut", whole - previous)
+	local previous = player:GetAttribute("SnowCut")
+	local added = MatchCache.takeWhole(player, "CutCarry", portions)
+	if added > 0 or previous == nil then
+		player:SetAttribute("SnowCut", (previous or 0) + added)
+		PlayerData.recordCareer(player, "Cut", added)
 	end
 end
-
-Players.PlayerRemoving:Connect(function(player)
-	cutFraction[player] = nil
-end)
 
 -- Первые три зоны дают одну награду при открытии ворот. Дальше у каждого этапа своя зона.
 local function rewardStage(zone, matchFinished: boolean)
@@ -390,10 +331,6 @@ local function tryFinish(zone)
 		end
 		return
 	end
-	if not MATCH_MODE then
-		startRegen(zone)
-		return
-	end
 	-- Куча, задвинутая за пределы формы (в стену дома), зону не держит: её оттуда не достать
 	local pile = PileServer.firstIn(function(x: number, z: number): boolean
 		for _, fc in zone.config.Fields do
@@ -436,7 +373,7 @@ task.spawn(function()
 		for _, zone in ipairs(zones) do
 			tryFinish(zone)
 		end
-		if MATCH_MODE and workspace:GetAttribute("MatchState") == "playing" then
+		if workspace:GetAttribute("MatchState") == "playing" then
 			weather.update(zones, workspace:GetServerTimeNow())
 		end
 	end
@@ -451,9 +388,7 @@ local blowingPlayers: { [Player]: number } = {}
 local rateWindow: { [Player]: { start: number, count: number } } = {}
 -- Последнее направление взгляда от клиента (unit Vector3, проверено по типу и длине)
 local aimDirs: { [Player]: Vector3 } = {}
--- Снег, собранный игроком, но ещё не дотянувший до целой порции
-local carry: { [Player]: number } = {}
--- Инструмент, которым игрок сейчас убирает (для пыли/звука и проверки, что он всё ещё в руках); у Руки его нет
+-- Инструмент, которым игрок сейчас убирает (для проверки, что он всё ещё в руках); у Руки его нет
 local blowTools: { [Player]: Tool } = {}
 
 -- Чем игрок убирает: Tool в персонаже с SnowToolId из Config.Tools, купленный игроком.
@@ -540,49 +475,8 @@ local function updateZoneScore(zone)
 	end
 end
 
--- Громкость звука пылесоса: тише вхолостую, громче, когда реально тянет снег
-local SOUND_IDLE_VOLUME = 0.25
-local SOUND_WORK_VOLUME = 0.6
-
-local function findNozzle(player: Player): BasePart?
-	-- Инструмент запомнен при старте: после Unequip он уже в Backpack, но пыль/звук выключить надо
-	local tool = blowTools[player]
-	local nozzle = tool and tool:FindFirstChild("Nozzle")
-	return nozzle and nozzle:IsA("BasePart") and nozzle or nil
-end
-
-local function setSoundVolume(player: Player, volume: number)
-	local nozzle = findNozzle(player)
-	local sound = nozzle and nozzle:FindFirstChild("SuctionLoop")
-	if sound and sound:IsA("Sound") and sound.Volume ~= volume then
-		sound.Volume = volume
-	end
-end
-
--- Пыль и звук у сопла: лежат в Tool, сервер переключает их — видно и слышно всем игрокам
-local function setDust(player: Player, on: boolean)
-	local nozzle = findNozzle(player)
-	local dust = nozzle and nozzle:FindFirstChild("SuctionDust")
-	if dust and dust:IsA("ParticleEmitter") and dust.Enabled ~= on then
-		dust.Enabled = on
-	end
-	local sound = nozzle and nozzle:FindFirstChild("SuctionLoop")
-	if sound and sound:IsA("Sound") then
-		if on and not sound.Playing then
-			sound.Volume = SOUND_IDLE_VOLUME
-			sound.TimePosition = sound.PlaybackRegion.Min
-			sound:Play()
-		elseif not on and sound.Playing then
-			sound:Stop()
-		end
-	end
-end
-
 local function stopBlowing(player: Player)
-	if blowingPlayers[player] then
-		blowingPlayers[player] = nil
-		setDust(player, false)
-	end
+	blowingPlayers[player] = nil
 	blowTools[player] = nil
 	PileServer.release(player)
 end
@@ -633,16 +527,12 @@ blowState.OnServerEvent:Connect(function(player: Player, isBlowing: any, aim: an
 		stopBlowing(player)
 	end
 
-	if not blowingPlayers[player] then
-		blowTools[player] = tool
-		setDust(player, true)
-	end
+	blowTools[player] = tool
 	blowingPlayers[player] = now
 end)
 
 Players.PlayerRemoving:Connect(function(player)
 	blowingPlayers[player] = nil
-	carry[player] = nil
 	aimDirs[player] = nil
 	rateWindow[player] = nil
 	blowTools[player] = nil
@@ -707,11 +597,10 @@ end
 -- Инструмент с Pile (Движок) складывает снег в кучу перед игроком (PileServer), а не в рюкзак;
 -- инструмент с PileTake (Рука, Лопата) сначала берёт из куч в конусе.
 -- tool = nil — Рука, сопла у неё нет.
--- Возвращает собранное в порциях (0 — ничего не взяли).
 -- ============================================================
-local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: number, dt: number): number
+local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: number, dt: number)
 	if player:GetAttribute("MatchSaveStatus") ~= nil then
-		return 0
+		return
 	end
 	local range = stats.Range
 	local coneAngle = math.rad(math.min(stats.HalfAngle, 85))
@@ -723,13 +612,13 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 
 	local root = getRootPart(player)
 	if not root then
-		return 0
+		return
 	end
 
 	local origin = root.Position
 	local look, reach, apex, minDist = cutAim(root.CFrame, aimDirs[player], range, toolCfg)
 	if not look then
-		return 0
+		return
 	end
 
 	-- Backpack capacity check
@@ -738,19 +627,19 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	local capacity = player:GetAttribute("BackpackCapacity") or config.BackpackCapacity
 	-- Пока PlayerData не создал leaderstats (ждёт блокировку сохранения), снег не тает
 	if not backpack then
-		return 0
+		return
 	end
 
 	-- Сколько порций ещё влезет в рюкзак: больше этого не срезаем,
-	-- иначе снег пропадёт мимо рюкзака (carry — доли порции). Движку рюкзак не нужен.
+	-- иначе снег пропадёт мимо рюкзака. Движку рюкзак не нужен.
 	local freePortions = math.huge
 	if not toPile then
 		if backpack.Value >= capacity then
-			return 0
+			return
 		end
-		freePortions = capacity - backpack.Value - (carry[player] or 0)
+		freePortions = capacity - backpack.Value - (player:GetAttribute("BackpackCarry") or 0)
 		if freePortions <= 0 then
-			return 0
+			return
 		end
 	end
 
@@ -853,7 +742,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 					* (config.EdgeMeltRatio + (1 - config.EdgeMeltRatio) * t)
 					* (1 - 0.5 * d * d)
 
-				local got = field:remove(i, math.min(rate, (freePortions - gained) * pv))
+				local got = field:remove(i, rate, (freePortions - gained) * pv)
 				if got > 0 then
 					gained += got / pv
 					if target and target[i] then
@@ -900,7 +789,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 			-- Снега впереди нет, но кучу Движок всё равно толкает
 			PileServer.push(player, origin, look, 0)
 		end
-		return 0
+		return
 	end
 
 	-- В рекорд идёт только срез. Зачёт помощи с кучами хранится в ZoneWork.
@@ -914,18 +803,14 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 			nozzlePos = Vector3.new(at.X, config.GroundTopY + 1, at.Z)
 		end
 	else
-		-- Целые порции → рюкзак
-		local c = (carry[player] or 0) + gained
 		-- Место под срез зарезервировано в freePortions. Ледышка могла уже заполнить
 		-- рюкзак сверх лимита прямо в onCut — вычесть её ещё раз значило бы потерять груз.
-		local got = math.floor(c + 1e-6)
+		local got = MatchCache.takeWhole(player, "BackpackCarry", gained)
 		if got > 0 then
-			c -= got
 			backpack.Value += got
 			-- Итог матча: сколько снега игрок собрал в рюкзак
 			player:SetAttribute("SnowCollected", (player:GetAttribute("SnowCollected") or 0) + got)
 		end
-		carry[player] = math.max(c, 0)
 	end
 
 	-- Комья снега только игрокам рядом (дальше их всё равно не видно)
@@ -956,7 +841,6 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 			updateZoneScore(zone)
 		end
 	end
-	return gained
 end
 
 -- ============================================================
@@ -990,8 +874,7 @@ RunService.Heartbeat:Connect(function()
 		end
 
 		local stats = toolStats(player, toolCfg)
-		local gained = cutSnow(player, tool, toolCfg, stats, stats.MeltRate, config.MeltTickRate)
-		setSoundVolume(player, gained > 0 and SOUND_WORK_VOLUME or SOUND_IDLE_VOLUME)
+		cutSnow(player, tool, toolCfg, stats, stats.MeltRate, config.MeltTickRate)
 	end
 
 	-- Срез этого тика сразу к клиентам (15 Гц), чтобы яма росла без ступенек

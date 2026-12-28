@@ -4,6 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
@@ -17,7 +18,7 @@ local DailyGui = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("D
 local StatsGui = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("StatsGui"))
 local LobbyRemotes = ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("Remotes")
 local QueueAction = LobbyRemotes:WaitForChild("QueueAction")
-local QueueState = LobbyRemotes:WaitForChild("QueueState")
+local QueueFeed = require(ReplicatedStorage:WaitForChild("Lobby"):WaitForChild("QueueFeed"))
 
 local player = Players.LocalPlayer
 local new = Ui.new
@@ -213,93 +214,37 @@ dailyDot.Size = UDim2.fromOffset(21, 21)
 dailyDot.BackgroundColor3 = C.red
 dailyDot.Position = UDim2.new(1, -10, 0, 10)
 Ui.spark(dailyDot, UDim2.fromScale(0.5, 0.5), 13, C.goldLight)
-local function refreshDailyDot()
+-- Один слушатель на все три прилавка. Стриминг может возвращать один и тот же prompt.
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player then
+		return
+	end
+	if prompt:HasTag("StatsPrompt") then
+		StatsGui.open()
+	elseif prompt:HasTag("DailyPrompt") then
+		DailyGui.open()
+	elseif prompt:HasTag("ShopPrompt") then
+		ShopGui.open()
+	end
+end)
+
+local function updateMarker(marker: Instance)
+	if marker:IsA("Frame") then
+		local ready = player:GetAttribute("DailyReady") == true
+		marker.BackgroundColor3 = if ready then C.red else C.nightRaised
+		marker.BackgroundTransparency = if ready then 0.04 else 0.28
+	end
+end
+
+local function refreshDaily()
 	dailyDot.Visible = player:GetAttribute("DailyReady") == true
-end
-player:GetAttributeChangedSignal("DailyReady"):Connect(refreshDailyDot)
-refreshDailyDot()
-
--- Прилавок Upgrades: ProximityPrompt с тегом StatsPrompt (лежит в месте, не в Rojo) открывает окно постоянных улучшений
-local function hookStatsPrompt(prompt: Instance)
-	if prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function(who)
-			if who == player then
-				StatsGui.open()
-			end
-		end)
+	for _, marker in CollectionService:GetTagged("DailyMarker") do
+		updateMarker(marker)
 	end
 end
-CollectionService:GetInstanceAddedSignal("StatsPrompt"):Connect(hookStatsPrompt)
-for _, prompt in CollectionService:GetTagged("StatsPrompt") do
-	hookStatsPrompt(prompt)
-end
-
--- Награды в беседке: ProximityPrompt с тегом DailyPrompt (лежит в месте, не в Rojo) открывает окно наград
-local DAILY_PROMPT_TAG = "DailyPrompt"
-local function hookDailyPrompt(prompt: Instance)
-	if prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function(who)
-			if who == player then
-				DailyGui.open()
-			end
-		end)
-	end
-end
-CollectionService:GetInstanceAddedSignal(DAILY_PROMPT_TAG):Connect(hookDailyPrompt)
-for _, prompt in CollectionService:GetTagged(DAILY_PROMPT_TAG) do
-	hookDailyPrompt(prompt)
-end
-
--- The reward marker uses the same colour cue as the navigation strip.
-local function hookDailyMarker(marker: Instance)
-	if marker:IsA("BillboardGui") and not marker:FindFirstChild("Gift") then
-		local markerFace = new("Frame", {
-			Name = "Gift",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.8, 0.8),
-			SizeConstraint = Enum.SizeConstraint.RelativeYY,
-			BackgroundColor3 = C.red,
-			Parent = marker,
-		}, { Ui.corner(Ui.Radius.button) })
-		local gift = Ui.icon("Gift", {
-			Position = UDim2.fromScale(0.16, 0.16),
-			Size = UDim2.fromScale(0.68, 0.68),
-			Parent = markerFace,
-		})
-		local function update()
-			local ready = player:GetAttribute("DailyReady") == true
-			gift.ImageColor3 = cream
-			markerFace.BackgroundColor3 = if ready then C.red else C.nightRaised
-			markerFace.BackgroundTransparency = if ready then 0.04 else 0.28
-		end
-		local link = player:GetAttributeChangedSignal("DailyReady"):Connect(update)
-		markerFace.Destroying:Once(function()
-			link:Disconnect()
-		end)
-		update()
-	end
-end
-CollectionService:GetInstanceAddedSignal("DailyMarker"):Connect(hookDailyMarker)
-for _, marker in CollectionService:GetTagged("DailyMarker") do
-	hookDailyMarker(marker)
-end
-
--- Прилавок «Магазин» в мире: ProximityPrompt с тегом ShopPrompt (лежит в месте, не в Rojo) открывает то же окно
-local SHOP_PROMPT_TAG = "ShopPrompt"
-local function hookShopPrompt(prompt: Instance)
-	if prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function(who)
-			if who == player then
-				ShopGui.open()
-			end
-		end)
-	end
-end
-CollectionService:GetInstanceAddedSignal(SHOP_PROMPT_TAG):Connect(hookShopPrompt)
-for _, prompt in CollectionService:GetTagged(SHOP_PROMPT_TAG) do
-	hookShopPrompt(prompt)
-end
+CollectionService:GetInstanceAddedSignal("DailyMarker"):Connect(updateMarker)
+player:GetAttributeChangedSignal("DailyReady"):Connect(refreshDaily)
+refreshDaily()
 
 inviteBtn.Activated:Connect(function()
 	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
@@ -559,7 +504,7 @@ issueTicket()
 local myPadIndex = nil
 local pendingPlay = nil
 local playSequence = 0
-QueueState.OnClientEvent:Connect(function(padIndex, state)
+QueueFeed.observe(function(padIndex, state)
 	if table.find(state.players, player.UserId) then
 		-- Посадка подтверждена. Прыжок или «Выйти» до конца таймера не означают отказ.
 		pendingPlay = nil
@@ -567,6 +512,8 @@ QueueState.OnClientEvent:Connect(function(padIndex, state)
 	elseif myPadIndex == padIndex then
 		myPadIndex = nil
 		issueTicket()
+	else
+		return
 	end
 	playGroup.Visible = myPadIndex == nil
 end)

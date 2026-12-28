@@ -131,6 +131,10 @@ local function onPlayerAdded(player: Player)
 				MatchCache.store(player.UserId, captured)
 				local back = MatchCache.take(player.UserId)
 				if back then
+					-- The same Player survives DebugRejoin. Remove its old counters before restoring the snapshot.
+					for _, name in MatchCache.ATTRIBUTES do
+						player:SetAttribute(name, nil)
+					end
 					applyMatch(
 						player,
 						{ Cash = 0, OwnedTools = {}, ToolUpgrades = {}, Attributes = {} },

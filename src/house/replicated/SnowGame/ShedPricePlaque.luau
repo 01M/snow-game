@@ -6,87 +6,21 @@ local shared = ReplicatedStorage:WaitForChild("Shared")
 local Ui = require(shared:WaitForChild("Ui"))
 local L = require(shared:WaitForChild("Locale")).t
 
+local WorldUi = require(script.Parent:WaitForChild("WorldUi"))
 local Plaque = {}
 export type Update = (name: string, price: number, owned: boolean, affordable: boolean) -> ()
 
-local function warning(parent: Instance): Frame
-	local glyph = Ui.new("Frame", {
-		Name = "Warning",
-		Size = UDim2.fromOffset(56, 76),
-		BackgroundTransparency = 1,
-		Parent = parent,
-	})
-	-- Vector outline, not a small badge on the currency icon. No extra image upload is needed.
-	local points = { Vector2.new(28, 15), Vector2.new(4, 61), Vector2.new(52, 61) }
-	for i, a in points do
-		local b = points[i % #points + 1]
-		local delta = b - a
-		Ui.new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2),
-			Size = UDim2.fromOffset(delta.Magnitude, 4.5),
-			Rotation = math.deg(math.atan2(delta.Y, delta.X)),
-			BackgroundColor3 = Ui.Color.ink,
-			BorderSizePixel = 0,
-			Parent = glyph,
-		}, { Ui.corner("full") })
-	end
-	for _, bar in { { 26, 31, 4, 16 }, { 26, 52, 4, 4 } } do
-		Ui.new("Frame", {
-			Position = UDim2.fromOffset(bar[1], bar[2]),
-			Size = UDim2.fromOffset(bar[3], bar[4]),
-			BackgroundColor3 = Ui.Color.ink,
-			BorderSizePixel = 0,
-			Parent = glyph,
-		}, { Ui.corner("full") })
-	end
-	return glyph
-end
-
-function Plaque.create(anchor: BasePart, rail: BasePart): Update
-	-- 200 pixels/stud; inset the ink horizontally from the enamel's clipped corners.
-	-- Parent the print to the existing anchor so it survives the mesh streaming out independently.
-	local gui = Ui.new("SurfaceGui", {
-		Name = "Print",
-		Face = Enum.NormalId.Front,
-		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-		CanvasSize = Vector2.new(530, 150),
-		AlwaysOnTop = false,
-		LightInfluence = 0.5,
-		Brightness = 1,
-		MaxDistance = 40,
-		Enabled = false,
-		Parent = anchor,
-	})
-	local shelf = rail.Parent
-	assert(shelf, "Shelf rail has no parent")
-	local function bindFace(inst: Instance)
-		local model = inst.Parent
-		if
-			inst:IsA("BasePart")
-			and inst.Name == "Plaque_CreamEnamel"
-			and model
-			and model.Name == "ShedPricePlaque_ArtPrototype"
-			and model.Parent == shelf
-		then
-			gui.Adornee = inst
-			gui.Enabled = true
-		end
-	end
-	local added = shelf.DescendantAdded:Connect(bindFace)
-	local removing = shelf.DescendantRemoving:Connect(function(inst: Instance)
-		if gui.Adornee == inst then
-			gui.Enabled = false
-			gui.Adornee = nil
-		end
-	end)
-	gui.Destroying:Once(function()
-		added:Disconnect()
-		removing:Disconnect()
-	end)
-	for _, inst in shelf:GetDescendants() do
-		bindFace(inst)
-	end
+function Plaque.create(anchor: BasePart): (Update, SurfaceGui)
+	local shelf = anchor.Parent
+	assert(shelf, "Prompt anchor has no shelf")
+	local gui = WorldUi.plaque(
+		anchor,
+		shelf,
+		"Print",
+		"ShedPricePlaque_ArtPrototype",
+		"Plaque_CreamEnamel",
+		Vector2.new(530, 150)
+	)
 
 	local title = Ui.label({
 		Name = "Title",
@@ -147,7 +81,7 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 		Parent = state,
 	})
 	check.ImageColor3 = Ui.Color.ink
-	local alert = warning(state)
+	local alert = WorldUi.warning(state, 7)
 	local status = Ui.label({
 		Name = "Label",
 		Position = UDim2.fromOffset(64, 0),
@@ -158,7 +92,7 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 		TextColor3 = Ui.Color.ink,
 		Parent = state,
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 44 }) })
-	return function(name: string, price: number, owned: boolean, affordable: boolean)
+	local function update(name: string, price: number, owned: boolean, affordable: boolean)
 		title.Text = name
 		-- Keep the list price as reference after purchase; ownership is communicated in its own column.
 		detail.Text = Ui.number(price)
@@ -168,6 +102,7 @@ function Plaque.create(anchor: BasePart, rail: BasePart): Update
 		check.Visible = owned
 		alert.Visible = not owned and not affordable
 	end
+	return update, gui
 end
 
 return Plaque

@@ -206,16 +206,19 @@ for i, spec in ipairs({
 		TextColor3 = if i == 3 then C.goldDark else C.ink,
 		Parent = card,
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 42, MinTextSize = 20 }) })
-	results[i] = {
+	local row = {
 		attribute = spec.attribute,
 		art = art,
 		caption = caption,
 		iconScale = Ui.new("UIScale", { Parent = art }),
 		amount = amount,
-		format = function(n)
-			return (if i == 3 then "+" else "") .. Ui.number(n)
-		end,
+		shown = 0,
 	}
+	function row.format(n)
+		row.shown = n
+		return (if i == 3 then "+" else "") .. Ui.number(n)
+	end
+	results[i] = row
 end
 
 local teamHeading = Ui.label({
@@ -559,9 +562,6 @@ local function refreshDelivered()
 		help = Ui.number(helped),
 	})
 end
-local function shownValue(row)
-	return tonumber((string.gsub(row.amount.Text, "[^%d]", ""))) or 0
-end
 local animationToken = 0
 local presented = false
 local function settleResults()
@@ -605,7 +605,7 @@ local function refreshResults()
 		if value ~= row.target then
 			row.target = value
 			if row.amount.Visible then
-				Ui.Motion.countUp(row.amount, shownValue(row), value, if window.isOpen() then 0.4 else 0, row.format)
+				Ui.Motion.countUp(row.amount, row.shown, value, if window.isOpen() then 0.4 else 0, row.format)
 			end
 		end
 	end

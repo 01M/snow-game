@@ -182,9 +182,7 @@ local function show(): boolean
 		local jobKey = if name == "Yard" and workspace:GetAttribute("PorchShortcut")
 			then "Route.Shortcut"
 			else "Route." .. name
-		local job = L(jobKey)
-		local taskText = hud:FindFirstChild("TaskText", true)
-		local compact = not pile and progress < 75 and taskText and taskText:IsA("TextLabel") and taskText.Text == job
+		local compact = not pile and progress < 75 and hud:GetAttribute("RouteZone") == name
 		marker.Size = UDim2.fromOffset(if compact then 132 else 226, 64)
 		title.Visible = not compact
 		title.Text = L(if pile then "Route.Pile" elseif progress >= 75 then "Route.Gap" else jobKey)

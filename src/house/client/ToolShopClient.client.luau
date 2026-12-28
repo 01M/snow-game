@@ -1,114 +1,80 @@
--- ToolShopClient: персональная локализованная печать на физических ценниках полок сарая.
--- Цена и состояние обновляются от Cash/OwnedTools; у купленного инструмента промпт выключен только локально.
--- Покупку проверяет сервер (ToolShopServer → ToolServer.buyTool).
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
-local WorldUi = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("WorldUi"))
-local ShedPricePlaque = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ShedPricePlaque"))
-local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
-local localeModule = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")
+-- Tool and backpack prices belong to the local player. The server validates each purchase.
+local CollectionService = game:GetService("CollectionService")
+local player = game:GetService("Players").LocalPlayer
+local storage = game:GetService("ReplicatedStorage")
+local gameFolder = storage:WaitForChild("SnowGame")
+local shared = storage:WaitForChild("Shared")
+local config = require(gameFolder:WaitForChild("Config"))
+local Guidance = require(gameFolder:WaitForChild("Guidance"))
+local ShedPricePlaque = require(gameFolder:WaitForChild("ShedPricePlaque"))
+local StallSigns = require(gameFolder:WaitForChild("UpgradeStallSigns"))
+local Shop = require(shared:WaitForChild("Shop"))
+local localeModule = shared:WaitForChild("Locale")
 local L = require(localeModule).t
-local player = Players.LocalPlayer
-local shop = workspace:WaitForChild("ToolShop")
-
 local entries = {}
-local pending = {}
-
-local function owns(toolId: string): boolean
-	for id in string.gmatch(player:GetAttribute("OwnedTools") or "", "[^,]+") do
-		if id == toolId then
-			return true
-		end
-	end
-	return false
-end
-
-local function cash(): number
-	local ls = player:FindFirstChild("leaderstats")
-	local c = ls and ls:FindFirstChild("Cash")
-	return c and c.Value or 0
-end
 
 local function refresh()
-	for _, entry in entries do
-		local have = owns(entry.tool.Id)
-		local price = config.toolPrice(entry.tool, player:GetAttribute("HasHold") == true)
-		entry.print(L("Tool." .. entry.tool.Id), price, have, cash() >= price)
-		entry.prompt.Enabled = not have
+	local stats = player:FindFirstChild("leaderstats")
+	local cash = stats and stats:FindFirstChild("Cash")
+	local balance = if cash then cash.Value else 0
+	for prompt, entry in entries do
+		local tool = entry.tool
+		if tool then
+			local have = Guidance.ownsTool(player, tool.Id)
+			local price = Guidance.price(player, tool)
+			entry.print(L("Tool." .. tool.Id), price, have, balance >= price)
+			prompt.Enabled = not have
+		else
+			local level = player:GetAttribute("BackpackUpgradeLevel") or 0
+			local price, gain = config.getBackpackUpgrade(level)
+			local amount = if price
+				then gain * Shop.backpackMultiplier(player)
+				else player:GetAttribute("BackpackCapacity") or config.BackpackCapacity
+			prompt.Enabled = price ~= nil
+			entry.print(amount, price, price ~= nil and balance >= price)
+		end
 	end
 end
 
-local function consider(inst: Instance)
-	if inst:IsA("SurfaceGui") and inst.Parent and inst.Parent.Name == "Sign" then
-		task.spawn(function()
-			inst.Face = Enum.NormalId.Back -- the entrance faces +Z
-			inst.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-			inst.CanvasSize = Vector2.new(700, 140)
-			inst.LightInfluence = 0
-			local title = inst:WaitForChild("TextLabel", 5)
-			if title then
-				title.FontFace = Ui.Font.heavy
-				title.TextScaled = true
-				title.TextColor3 = Ui.Color.text
-				title.BackgroundColor3 = Ui.Color.nightRaised
-				title.BackgroundTransparency = 0
-				title.TextStrokeTransparency = 1
-				title.Text = L("Shop.ToolsSign")
-				for _, child in title:GetChildren() do
-					if child:IsA("UIStroke") then
-						child.Enabled = false
-					end
-				end
-			end
-		end)
-	end
-	local anchor = if inst:IsA("BasePart") then inst else inst.Parent
-	if not anchor or not anchor:IsA("BasePart") or entries[anchor] or pending[anchor] then
+local function mount(prompt: Instance)
+	local anchor = prompt.Parent
+	if
+		entries[prompt]
+		or not prompt:IsA("ProximityPrompt")
+		or not anchor
+		or not anchor:IsA("BasePart")
+		or not anchor:IsDescendantOf(workspace)
+	then
 		return
 	end
-	local tool = config.getTool(anchor:GetAttribute("ShopToolId"))
-	if not tool then
-		return
+	if prompt.Name == "UpgradePrompt" then
+		local update, gui = StallSigns.upgrade(anchor)
+		entries[prompt] = { print = update, gui = gui }
+	elseif prompt.Name == "BuyPrompt" then
+		local tool = config.getTool(anchor:GetAttribute("ShopToolId"))
+		if tool then
+			local update, gui = ShedPricePlaque.create(anchor)
+			entries[prompt] = { tool = tool, print = update, gui = gui }
+		end
 	end
-	pending[anchor] = true
-	task.spawn(function()
-		local old = anchor:WaitForChild("PriceBillboard", 5)
-		local prompt = anchor:WaitForChild("BuyPrompt", 5)
-		if not old or not prompt or not anchor:IsDescendantOf(shop) then
-			pending[anchor] = nil
-			return
-		end
-		-- Keep the legacy billboard for rollback; each shelf now has its own imported enamel plaque.
-		old.Enabled = false
-		local rail = anchor.Parent:WaitForChild("Board", 5)
-		if not rail or not rail:IsA("BasePart") or not anchor:IsDescendantOf(shop) then
-			pending[anchor] = nil
-			return
-		end
-		entries[anchor] = { tool = tool, prompt = prompt, print = ShedPricePlaque.create(anchor, rail) }
-		pending[anchor] = nil
-		WorldUi.prompt(prompt)
-		refresh()
-	end)
-end
-
--- The model can arrive before its shelves when StreamingEnabled is on.
-shop.DescendantAdded:Connect(consider)
-shop.DescendantRemoving:Connect(function(inst)
-	entries[inst] = nil
-end)
-for _, inst in shop:GetDescendants() do
-	consider(inst)
-end
-
-player:GetAttributeChangedSignal("HasHold"):Connect(refresh)
-player:GetAttributeChangedSignal("OwnedTools"):Connect(refresh)
-localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(refresh)
-task.spawn(function()
-	local ls = player:WaitForChild("leaderstats")
-	ls:WaitForChild("Cash").Changed:Connect(refresh)
 	refresh()
+end
+
+CollectionService:GetInstanceAddedSignal("PricePrompt"):Connect(mount)
+CollectionService:GetInstanceRemovedSignal("PricePrompt"):Connect(function(prompt)
+	local entry = entries[prompt]
+	if entry then
+		entries[prompt] = nil
+		entry.gui:Destroy()
+	end
 end)
+for _, prompt in CollectionService:GetTagged("PricePrompt") do
+	mount(prompt)
+end
+for _, attribute in { "HasHold", "OwnedTools", "BackpackUpgradeLevel", "BackpackCapacity", "Pass_BigBackpack" } do
+	player:GetAttributeChangedSignal(attribute):Connect(refresh)
+end
+localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(refresh)
+local cash = player:WaitForChild("leaderstats"):WaitForChild("Cash")
+cash.Changed:Connect(refresh)
 refresh()

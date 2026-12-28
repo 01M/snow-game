@@ -10,7 +10,8 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
+local localeModule = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")
+local Locale = require(localeModule)
 
 local TAG = "Localized"
 local ATTRIBUTES = { LocaleKey = true, LocaleArgs = true, LocaleAction = true, LocaleObject = true }
@@ -42,9 +43,13 @@ local function apply(inst: Instance)
 	end
 end
 
+local tracked: { [Instance]: RBXScriptConnection } = {}
 local function track(inst: Instance)
+	if tracked[inst] then
+		return
+	end
 	apply(inst)
-	inst.AttributeChanged:Connect(function(name)
+	tracked[inst] = inst.AttributeChanged:Connect(function(name)
 		if ATTRIBUTES[name] then
 			apply(inst)
 		end
@@ -52,6 +57,13 @@ local function track(inst: Instance)
 end
 
 CollectionService:GetInstanceAddedSignal(TAG):Connect(track)
+CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(inst)
+	local connection = tracked[inst]
+	if connection then
+		connection:Disconnect()
+		tracked[inst] = nil
+	end
+end)
 for _, inst in CollectionService:GetTagged(TAG) do
 	track(inst)
 end
@@ -92,3 +104,14 @@ player.CharacterAdded:Connect(watch)
 if player.Character then
 	watch(player.Character)
 end
+
+localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(function()
+	for inst in tracked do
+		apply(inst)
+	end
+	for _, container in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+		for _, child in container:GetChildren() do
+			nameTool(child)
+		end
+	end
+end)

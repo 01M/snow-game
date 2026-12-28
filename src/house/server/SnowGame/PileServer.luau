@@ -13,6 +13,7 @@ local ZoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChi
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local MatchCache = require(script.Parent:WaitForChild("MatchCache"))
 
 local yard = workspace:WaitForChild("SnowYard")
 local pileFolder = yard:FindFirstChild("Piles") or Instance.new("Folder")
@@ -110,10 +111,6 @@ local function attach(player: Player, pile: Pile?)
 		pile.part:SetAttribute("PusherId", player.UserId)
 	end
 end
-
--- Дробные остатки Cash и порций от люков (чтобы не терять при округлении)
-local cashCarry: { [Player]: number } = {}
-local snowCarry: { [Player]: number } = {}
 
 local groundY = config.GroundTopY
 
@@ -233,13 +230,10 @@ local function melt(pile: Pile, manhole)
 		return
 	end
 	creditAssistance(player, ZoneWork.deliver(pile.sources, player, 1))
-	local c = (cashCarry[player] or 0) + portions * config.ManholePayRatio * Shop.cashMultiplier(player)
-	local pay = math.floor(c + 1e-6)
-	cashCarry[player] = c - pay
+	local payment = portions * config.ManholePayRatio * Shop.cashMultiplier(player)
+	local pay = MatchCache.takeWhole(player, "ManholeCashCarry", payment)
 	cash.Value += pay
-	local s = (snowCarry[player] or 0) + portions
-	local whole = math.floor(s + 1e-6)
-	snowCarry[player] = s - whole
+	local whole = MatchCache.takeWhole(player, "ManholeSnowCarry", portions)
 	-- Итоги матча и задачи журнала: снег собран и «продан»
 	addStat(player, "SnowCollected", whole)
 	addStat(player, "SnowSold", whole)
@@ -395,9 +389,8 @@ function PileServer.take(
 			pile.portions -= got
 			taken += got
 			sample = Vector3.new(pile.part.Position.X, groundY + r, pile.part.Position.Z)
-			if pile.portions < 0.05 then
-				-- крошки добираем сразу, чтобы не оставалось видимых шариков
-				taken += pile.portions
+			-- Полный зачёт только при разборе последней порции. Доли тоже занимают рюкзак.
+			if got == original then
 				assisted += ZoneWork.deliver(pile.sources, player, 1)
 				destroyPile(pile)
 			else
@@ -424,8 +417,6 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	attach(player, nil)
-	cashCarry[player] = nil
-	snowCarry[player] = nil
 end)
 
 return PileServer

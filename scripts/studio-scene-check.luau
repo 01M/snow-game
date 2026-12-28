@@ -1,0 +1,95 @@
+--!strict
+-- Read-only. Run in either Edit place after Rojo sync and before a coordinated release.
+local run = game:GetService("RunService")
+assert(run:IsStudio() and run:IsEdit(), "Run in Edit")
+local lobby = game.PlaceId == 91608833946402
+assert(lobby or game.PlaceId == 77433112786408, "Unknown place")
+local tags = game:GetService("CollectionService")
+local shared = game:GetService("ReplicatedStorage").Shared
+local Locale = require(shared.Locale)
+local function path(root: Instance, names: string): Instance
+	for _, name in string.split(names, ".") do
+		root = assert(root:FindFirstChild(name), root:GetFullName() .. "." .. name)
+	end
+	return root
+end
+local function active(tag: string, count: number)
+	local items = {}
+	for _, item in tags:GetTagged(tag) do
+		if item:IsDescendantOf(workspace) then
+			table.insert(items, item)
+		end
+	end
+	assert(#items == count, ("%s expected %d, found %d"):format(tag, count, #items))
+	return items
+end
+local function text(parent: Instance, name: string): string
+	local label = path(parent, name)
+	assert(label:IsA("TextLabel") and label.Visible, label:GetFullName())
+	return label.Text
+end
+
+local retired =
+	{ PadGui = true, PriceBillboard = true, ShopBillboard = true, ManholeBillboard = true, MelterBillboard = true }
+for _, item in workspace:GetDescendants() do
+	if item:IsA("BillboardGui") then
+		assert(not retired[item.Name] and item.Name ~= "BillboardGui", "Legacy sign " .. item:GetFullName())
+	end
+	if item:HasTag("Localized") then
+		for _, attribute in if item:IsA("ProximityPrompt") then { "LocaleAction", "LocaleObject" } else { "LocaleKey" } do
+			local key = item:GetAttribute(attribute)
+			assert(typeof(key) == "string" and Locale.has(key), item:GetFullName() .. "." .. attribute)
+		end
+	end
+end
+
+if lobby then
+	active("QueueBoard", 5)
+	local seen = {}
+	-- The current depot and ticket have four seats per truck.
+	for _, queue in path(workspace, "Blockout.QueuePads"):GetChildren() do
+		local index = path(queue, "Pad"):GetAttribute("QueueIndex")
+		assert(
+			typeof(index) == "number" and index % 1 == 0 and index >= 1 and index <= 5 and not seen[index],
+			queue.Name
+		)
+		seen[index] = true
+		local board = path(queue, "Sign.BoardGui.Board")
+		assert(board:HasTag("QueueBoard") and board:GetAttribute("QueueIndex") == index, queue.Name)
+		assert(not board:FindFirstChild("Strip") and board:FindFirstChild("ServiceLine"), queue.Name)
+		assert(text(board, "Main") == Locale.format("en", "Lobby.Board.PickMap"), queue.Name)
+		assert(text(board, "QueueStatus") == Locale.format("en", "Lobby.Pad.Create"), queue.Name)
+		assert(text(board, "QueueCount") == "0/4", queue.Name)
+		assert(text(queue, "Truck.ThawFleet.Presswork.FleetPlate.Fleet.Number") == ("%02d"):format(index), queue.Name)
+	end
+	for _, face in active("LobbySignFace", 3) do
+		local title = path(face, "LobbyPrint.Title")
+		assert(
+			title:HasTag("Localized") and title:GetAttribute("LocaleKey") == face:GetAttribute("SignText"),
+			face.Name
+		)
+	end
+	local records = active("RecordsBoard", 1)[1]
+	assert(records:IsA("SurfaceGui") and records.Enabled, "Missing records board")
+	for i = 1, 8 do
+		local row = path(records, "Print.Row" .. i)
+		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
+	end
+	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
+	return "PASS Lobby: five boards and numbers, three directories, eight record rows and gift"
+end
+
+for _, prompt in active("PricePrompt", 4) do
+	assert(prompt:IsA("ProximityPrompt") and prompt:HasTag("Localized"), prompt.Name)
+end
+active("ShopPass", 0)
+local melter = path(workspace, "SnowYard.Snowmelter")
+assert(melter:IsA("Model") and melter.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Melter streaming")
+path(melter, "SellZone.IndustrialNameplate.Melter_Enamel.MelterNameplatePrint.Instruction")
+path(melter, "Melter_Fire.FireSpill")
+local car = path(workspace, "Blockout.Props.Car")
+assert(car:IsA("Model") and car.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Car streaming")
+assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
+local tools = path(game:GetService("ServerStorage"), "SnowTools")
+assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
+return "PASS House: four prices, melter, driveway, tools and localized signs"

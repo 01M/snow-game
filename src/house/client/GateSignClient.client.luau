@@ -107,22 +107,19 @@ local function buildFace(part: BasePart, face: Enum.NormalId, sign: Sign)
 	table.insert(sign.setBars, setBar)
 end
 
-local signs: { Sign } = {}
+local signs: { [Instance]: Sign } = {}
 local fences = workspace:WaitForChild("Blockout"):WaitForChild("Fences")
+local zonesByGate: { [string]: Zone } = {}
 for _, zone in zoneConfig.Zones do
-	local gateName = zone.Gate
-	if type(gateName) ~= "string" then
-		continue
+	if type(zone.Gate) == "string" then
+		zonesByGate[zone.Gate] = zone
 	end
-	local gate = fences:WaitForChild(gateName, 10)
-	if not gate or not gate:IsA("BasePart") then
-		warn("[GateSignClient] нет ворот " .. tostring(gateName))
-		continue
-	end
-	-- старая висящая надпись «Закрыто» больше не нужна
-	local old = gate:FindFirstChildOfClass("BillboardGui")
-	if old then
-		old.Enabled = false
+end
+
+local function mount(gate: Instance)
+	local zone = zonesByGate[gate.Name]
+	if not zone or not gate:IsA("BasePart") or signs[gate] or gate.Parent ~= fences then
+		return
 	end
 	local previous: { Zone } = {}
 	for _, z in zoneConfig.Zones do
@@ -134,7 +131,21 @@ for _, zone in zoneConfig.Zones do
 	for _, face in wideFaces(gate) do
 		buildFace(gate, face, sign)
 	end
-	table.insert(signs, sign)
+	signs[gate] = sign
+end
+
+fences.ChildAdded:Connect(mount)
+fences.ChildRemoved:Connect(function(gate)
+	local sign = signs[gate]
+	if sign then
+		signs[gate] = nil
+		for _, gui in sign.guis do
+			gui:Destroy()
+		end
+	end
+end)
+for _, gate in fences:GetChildren() do
+	mount(gate)
 end
 
 local function update()

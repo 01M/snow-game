@@ -252,33 +252,3 @@ blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
 		end
 	end
 end)
-
--- Старое облако из модели шло даже на асфальте, пока была зажата кнопка.
--- Клиент убирает только автоматический поток этих сопел. Серверный Enabled и аудио не трогаем.
-local function onAdded(child: Instance)
-	if not child:IsA("ParticleEmitter") or child.Name ~= "SuctionDust" then
-		return
-	end
-	local nozzle = child.Parent
-	local tool = nozzle and nozzle.Parent
-	if nozzle and nozzle.Name == "Nozzle" and tool and tool:IsA("Tool") and tool:GetAttribute("SnowToolId") then
-		child.Rate = 0
-	end
-end
-
-local function watchCharacter(character: Model)
-	character.DescendantAdded:Connect(onAdded)
-	for _, child in character:GetDescendants() do
-		onAdded(child)
-	end
-end
-local function watchPlayer(p: Player)
-	p.CharacterAdded:Connect(watchCharacter)
-	if p.Character then
-		watchCharacter(p.Character)
-	end
-end
-Players.PlayerAdded:Connect(watchPlayer)
-for _, p in Players:GetPlayers() do
-	watchPlayer(p)
-end

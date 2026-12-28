@@ -12,29 +12,21 @@ local MIN_TIME = 1 -- сек, раньше не встаём
 local MAX_TIME = 6 -- сек, позже встаём в любом случае: застрять в рэгдолле нельзя
 local REST_SPEED = 5 -- studs/с, медленнее считается «докатился»
 local REST_TIME = 0.5 -- сек так медленно, и встаём
-local TAG = "RagdollJoint"
 
-type Ride = { started: number, slowSince: number?, collide: { [BasePart]: boolean } }
+type Ride = {
+	started: number,
+	slowSince: number?,
+	humanoid: Humanoid,
+	breakJointsOnDeath: boolean,
+	joints: { Motor6D | AnimationConstraint },
+	sockets: { Instance },
+	collide: { [BasePart]: boolean },
+}
 
 local rides: { [Model]: Ride } = {}
 
--- Суставы конечностей двух видов: Motor6D (старый риг) и AnimationConstraint (новый, в нём уже есть BallSocketConstraint)
-local function limbJoints(character: Model): { Instance }
-	local joints: { Instance } = {}
-	for _, d in character:GetDescendants() do
-		if (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) and d.Name ~= "Root" and d.Name ~= "RootJoint" then
-			table.insert(joints, d)
-		end
-	end
-	return joints
-end
-
-local function setJoint(joint: Instance, enabled: boolean)
-	(joint :: any).Enabled = enabled
-end
-
 -- Для старого рига: шарнир на месте Motor6D. Новому свой не нужен.
-local function addSocket(motor: Motor6D)
+local function addSocket(motor: Motor6D, created: { Instance })
 	if not motor.Part0 or not motor.Part1 then
 		return
 	end
@@ -53,54 +45,63 @@ local function addSocket(motor: Motor6D)
 	socket.TwistLowerAngle = -40
 	socket.TwistUpperAngle = 40
 	socket.Parent = motor.Part1
-	CollectionService:AddTag(a0, TAG)
-	CollectionService:AddTag(a1, TAG)
-	CollectionService:AddTag(socket, TAG)
+	table.insert(created, socket)
+	table.insert(created, a0)
+	table.insert(created, a1)
 end
 
--- Конечности в обычном состоянии не сталкиваются с миром; на время спуска включаем, иначе провалятся сквозь жёлоб
-local function limbParts(character: Model): { BasePart }
-	local parts = {}
-	for _, d in character:GetChildren() do
-		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
-			table.insert(parts, d)
+local function startRide(character: Model, humanoid: Humanoid)
+	local ride: Ride = {
+		started = os.clock(),
+		humanoid = humanoid,
+		breakJointsOnDeath = humanoid.BreakJointsOnDeath,
+		joints = {},
+		sockets = {},
+		collide = {},
+	}
+	rides[character] = ride
+	humanoid.BreakJointsOnDeath = false
+	for _, joint in character:GetDescendants() do
+		if
+			(joint:IsA("Motor6D") or joint:IsA("AnimationConstraint"))
+			and joint.Name ~= "Root"
+			and joint.Name ~= "RootJoint"
+			and joint.Enabled
+		then
+			if joint:IsA("Motor6D") then
+				addSocket(joint, ride.sockets)
+			end
+			table.insert(ride.joints, joint)
+			joint.Enabled = false
 		end
 	end
-	return parts
-end
-
-local function startRide(character: Model)
-	if rides[character] then
-		return
-	end
-	local collide = {}
-	for _, joint in limbJoints(character) do
-		if joint:IsA("Motor6D") then
-			addSocket(joint)
+	-- На время спуска конечности должны сталкиваться с жёлобом.
+	for _, part in character:GetChildren() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			ride.collide[part] = part.CanCollide
+			part.CanCollide = true
 		end
-		setJoint(joint, false)
 	end
-	for _, part in limbParts(character) do
-		collide[part] = part.CanCollide
-		part.CanCollide = true
-	end
-	rides[character] = { started = os.clock(), collide = collide }
 	character:SetAttribute("Ragdoll", true)
 end
 
-local function endRide(character: Model)
-	local ride = rides[character]
+local function endRide(character: Model, ride: Ride)
 	rides[character] = nil
 	for part, value in ride.collide do
-		part.CanCollide = value
-	end
-	for _, d in character:GetDescendants() do
-		if CollectionService:HasTag(d, TAG) then
-			d:Destroy()
+		if part.Parent == character then
+			part.CanCollide = value
 		end
 	end
-	for _, joint in limbJoints(character) do
-		setJoint(joint, true)
+	for _, object in ride.sockets do
+		object:Destroy()
+	end
+	for _, joint in ride.joints do
+		if joint:IsDescendantOf(character) then
+			joint.Enabled = true
+		end
+	end
+	if ride.humanoid.Parent == character then
+		ride.humanoid.BreakJointsOnDeath = ride.breakJointsOnDeath
 	end
 	character:SetAttribute("Ragdoll", false)
 end
@@ -135,8 +136,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		then
 			for _, start in starts do
 				if start:IsA("BasePart") and inPart(start, root.Position) then
-					humanoid.BreakJointsOnDeath = false
-					startRide(character)
+					startRide(character, humanoid)
 					break
 				end
 			end
@@ -145,13 +145,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	for character, ride in rides do
 		local root = character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if not character.Parent or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
-			if character.Parent then
-				endRide(character)
-			else
-				rides[character] = nil
-			end
+		if
+			not character.Parent
+			or not root
+			or not root:IsA("BasePart")
+			or ride.humanoid.Parent ~= character
+			or ride.humanoid.Health <= 0
+		then
+			endRide(character, ride)
 		else
 			local elapsed = now - ride.started
 			if root.AssemblyLinearVelocity.Magnitude < REST_SPEED then
@@ -161,7 +162,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 			local rested = ride.slowSince ~= nil and now - ride.slowSince >= REST_TIME
 			if elapsed >= MAX_TIME or (elapsed >= MIN_TIME and rested) then
-				endRide(character)
+				endRide(character, ride)
 			end
 		end
 	end

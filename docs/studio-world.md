@@ -14,6 +14,8 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
+Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby это [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [беседка и рекорды](../scripts/studio-lobby-extras.luau). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
+
 На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). У `Blockout.Town` установлен `ModelStreamingMode.Persistent`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
 Далее пути к объектам начинаются от `Workspace`, если служба не указана. Координаты даны в studs в порядке X, Y, Z. В таблицах размеры перечислены в том же порядке.
@@ -34,10 +36,10 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Blockout.Zones.Zone4_Backyard` | `0, 0.5, -113` | `120 × 1 × 54` |
 
 - Веранда и сарай относятся к первому этапу. Для настила веранды смотри `Blockout.PorchHub.PorchGround`, для мастерской — `ToolShop.Structure`. Условия раннего открытия проезда и остановки на 99% описаны в [механиках матча](systems.md#house-map-and-stage-gates).
-- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel` и `BillboardGui`. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
-- Выезд автомобиля зависит от `Blockout.Props.Car.Collision` и передних секций `Blockout.FenceModel.Picket`. [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) отбирает секции по положению `Trim` возле Z = 31,5. Декоративной накладке нужно отдельное имя.
+- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel`. [GateSignClient](../src/house/client/GateSignClient.client.luau) показывает прогресс на обеих сторонах закрытых ворот через `PlayerGui`. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
+- [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) сдвигает единственную секцию `Blockout.FenceModel.Picket` с тегом `DrivewayGate` при расчистке колей. `Blockout.Props.Car` загружается целиком (`Atomic`). Через две секунды после сигнала отключается `Car.Collision`. Соседние секции и декор уже стоят за пределами проезда в Edit.
 - Атрибут `YardSnowContacts` на `Workspace` хранит JSON со списком областей `[X, Z, радиус, сила затемнения]`. [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) применяет их ко всем полям с `GroundTopY = 1`. После переноса столбов, лавок или плавилки проверь примыкание снега. Игровую маску задают `Cuts` и детали с атрибутом `SnowBlock`.
-- Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 22. В Backyard к четырём фонарям добавлены три пролёта по шесть ламп `AlpineEstate.Festoon.Filament`. У них `Order` от 5 до 22 и `OnColor = RGB(255, 218, 164)`. Шесть ламп несут `PointLight`, изначально выключенные. Свет окна бани и фонаря дровяника включён независимо от наград.
+- Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). У четырёх фонарей Driveway по порядку `Order` проставлены маски `RequiredRouteMask` со значениями 2, 1, 7 и 7. Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 22. В Backyard к четырём фонарям добавлены три пролёта по шесть ламп `AlpineEstate.Festoon.Filament`. У них `Order` от 5 до 22 и `OnColor = RGB(255, 218, 164)`. Шесть ламп несут `PointLight`, изначально выключенные. Свет окна бани и фонаря дровяника включён независимо от наград.
 
 ### AlpineEstate
 
@@ -65,12 +67,12 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Узел | Привязка |
 | --- | --- |
-| Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Для вывески нужны `IndustrialNameplate.Melter_Enamel` и резервный `MelterBillboard` под `SellZone`. |
+| Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Под `SellZone` находится `IndustrialNameplate.Melter_Enamel.MelterNameplatePrint`. `Snowmelter` загружается вместе с надписью в режиме `Atomic`. |
 | Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). Шесть мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
-| Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (11, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Постоянные `ManholeBillboard` выключены. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
-| Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque`, `ShopBillboard`, `UpgradePrompt` с дистанцией 12. |
+| Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (11, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
+| Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque` и `UpgradePrompt` с дистанцией 12. |
 
-Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. [PassShowcaseClient](../src/house/client/PassShowcaseClient.client.luau) поддерживает прежнюю расстановку при откате.
+Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. Восстановление архивной расстановки потребует соответствующей версии кода.
 
 [Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Если возвращаешь обе расстановки, сначала откати `AlpineEstate`, затем выполни скрипт лавки с `undo = true`. Оба меняют `YardSnowContacts`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
 
@@ -85,7 +87,7 @@ Rojo управляет деревьями скриптов из [house.project.
 | Движок | `Blower` | `109010347686270` | Пять MeshPart, `SCS Snow Pusher` |
 | Снегоуборщик | `Vacuum` | `78468385581161` | Семь MeshPart, `SCS Snowblower` |
 
-Все три полки `ToolShop.Shelves.Shelf_<ID>` используют `ShedPricePlaque_ArtPrototype` из пяти мешей. Под `PromptAnchor` находятся `BuyPrompt` с дистанцией 7 и `PriceBillboard`, на якоре — `ShopToolId`. После замены витрины проверь привязку цены и фактическую покупку. Цены определяет [Config](../src/house/replicated/SnowGame/Config.luau).
+Все три полки `ToolShop.Shelves.Shelf_<ID>` используют `ShedPricePlaque_ArtPrototype` из пяти мешей. Якорь `PromptAnchor` хранит `ShopToolId` и `BuyPrompt` с дистанцией 7. [ToolShopClient](../src/house/client/ToolShopClient.client.luau) выводит цену и доступность на эмали. Тег `PricePrompt` нужен на трёх `BuyPrompt` и на `UpgradePrompt` у прилавка рюкзаков. Эффекты на соплах даёт [SnowParticles](../src/house/client/SnowParticles.client.luau) по фактическим срезам, звук ведёт [ToolSfxClient](../src/house/client/ToolSfxClient.client.luau). После замены витрины проверь привязку цены и фактическую покупку. Цены определяет [Config](../src/house/replicated/SnowGame/Config.luau).
 
 Находки приходят через Rojo в [ReplicatedStorage.SnowGame.FindModels](../src/house/replicated/SnowGame/FindModels.rbxmx). Модель-источник `116643640593117`, общий атлас `113147526348162`. В папке 11 шаблонов MeshPart с отключёнными столкновениями, касаниями и запросами. В матче [FindServer](../src/house/server/SnowGame/FindServer.luau) создаёт экземпляры в `Workspace.SnowYard.Finds`. Для установки достаточно синхронизации, добавлять импортированный пакет на карту вручную не нужно.
 
@@ -101,9 +103,9 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Часть | Назначение и контрольные значения в Edit |
 | --- | --- |
-| `Pad` | Игровая площадка размером `12 × 0.3 × 12`. Центры по X — −40,5, −20,25, 0, 20,25, 40,5. Для всех Y = 2,47, Z = −30. Оставь `PadGui` с источниками состояния очереди. |
-| `Sign` | Верхнее табло размером `6.8 × 3.4 × 0.16`, Y = 8,7. За видимую информацию об очереди отвечает [LobbySignsClient](../src/lobby/client/LobbySignsClient.client.luau) через `BoardGui.Board`. |
-| `Truck` | Внутри `Depot` и `ThawFleet`. У всех пяти есть `ThawFleet.Presswork.FleetPlate` для номера. У третьего также `ThawFleet.WorkLamp`. [WinterStation](../src/lobby/server/WinterStation.server.luau) ставит номер на пластину до проверки дневного режима. |
+| `Pad` | Игровая площадка размером `12 × 0.3 × 12`. Центры по X — −40,5, −20,25, 0, 20,25, 40,5. Для всех Y = 2,47, Z = −30. На `Pad` нужен только индекс очереди. |
+| `Sign` | Верхнее табло размером `6.8 × 3.4 × 0.16`, Y = 8,7. На `BoardGui.Board` находятся тег `QueueBoard` и тот же `QueueIndex`, что на площадке. [LobbySignsClient](../src/lobby/client/LobbySignsClient.client.luau) обновляет `Main`, `QueueStatus`, `QueueCount` и `ServiceLine` по данным [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau). |
+| `Truck` | Внутри `Depot` и `ThawFleet`. У всех пяти есть `ThawFleet.Presswork.FleetPlate` для номера. У третьего также `ThawFleet.WorkLamp`. Номер 01–05 хранится в `FleetPlate.Fleet.Number` и виден уже в Edit. |
 | `TruckCollision` | Отдельные детали кузова, кабины, бортиков, колёс и трапа `Ramp`. При визуальной тряске машины игрок стоит на этой геометрии. |
 
 У `Truck.Beacon.PointLight` и `Truck.Metal.Exhaust.ParticleEmitter` начальное состояние выключено. Эффектами отправления управляет [LobbyTruckClient](../src/lobby/client/LobbyTruckClient.client.luau). Старые кассеты и врезной экран третьего грузовика хранятся в `ServerStorage._LobbySignsRollback.RetiredTruckDisplays`.
@@ -116,18 +118,18 @@ Rojo управляет деревьями скриптов из [house.project.
 | --- | --- |
 | Магазин | `LeftStalls.ShopStall.ShopPromptAttachment.ShopPrompt` в `-48, 3, 6` |
 | Улучшения | `LeftStalls.UpgradeStall.StatsPromptAttachment.StatsPrompt` в `-48, 3, -8` |
-| Календарь | `World.Gazebo.Floor.DailySpot` в `51, 2.4, -1`, внутри `DailyMarker` и `DailyPrompt` |
-| Рекорды | `Records.Board` с тегом `RecordsBoard`. [LobbyRecordsClient](../src/lobby/client/LobbyRecordsClient.client.luau) ищет `LobbySignArt.Record_Print`. |
-| Три вывески | У лавок и `RightArea.Stage` сохранены `BillboardGui` и `LobbySignArt`. Тег `LobbySignFace` стоит на двух `Kiosk_Print` и одном `Gazebo_Print`. |
+| Календарь | `World.Gazebo.Floor.DailySpot` в `51, 2.4, -1`, внутри `DailyPrompt` и `DailyMarker.Gift` с тегом `DailyMarker` на `Gift` |
+| Рекорды | Тег `RecordsBoard` на `Records.Board.LobbySignArt.Record_Print.RecordsGui`. [LobbyRecordsClient](../src/lobby/client/LobbyRecordsClient.client.luau) заполняет восемь подготовленных строк. |
+| Три вывески | У лавок и `RightArea.Stage` постоянная печать `LobbyPrint.Title` с тегом `Localized` расположена на поверхности `LobbySignArt`. Тег `LobbySignFace` стоит на двух `Kiosk_Print` и одном `Gazebo_Print`. |
 | Горка | `World.Hill.Slide` содержит восемь `Chute`. Точка старта `RagdollStart` помечена тегом `SlideStart`. |
 
 В `SoundService.LobbyMusic` поле `SoundId` пустое. [LobbyHudClient](../src/lobby/client/LobbyHudClient.client.luau) добавляет кнопку музыки только с заполненным ID. Шум ветра и отклик меню идут через [Soundscape](../src/shared/replicated/Ui/Soundscape.luau).
 
 ## Свет и материалы
 
-В обеих картах у `Workspace` установлен атрибут `DayShift = true`. [WinterLight](../src/shared/replicated/WinterLight.luau) при этом пропускает старый пресет сумерек. Время и небо задаёт каждое место. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) выбирает дневную частоту снега.
+Свет, небо и время суток сохранены в каждом месте. Атрибут `DayShift` остался меткой оформления. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) начинает с 18 частиц в секунду на компьютере и 9 на сенсорном устройстве. Во время событий [WeatherClient](../src/house/client/WeatherClient.client.luau) меняет свет и возвращает исходные значения.
 
-В House [WinterYard](../src/house/server/WinterYard.server.luau) при старте задаёт газону Yard и SideYard цвет `RGB(116, 121, 106)`. Для Backyard перекраска действует только при материале `Grass`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
+В House газон Yard и SideYard в Edit имеет цвет `RGB(116, 121, 106)`. Свет плавилки хранится в `Melter_Fire.FireSpill`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
 
 Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. Выключены `SunRays` и `DepthOfField`. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
 

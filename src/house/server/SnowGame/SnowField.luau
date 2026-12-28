@@ -275,14 +275,15 @@ function SnowField:forEachNear(pos: Vector3, radius: number, fn)
 	end
 end
 
--- Убрать до amount снега в точке. Возвращает сколько реально убрали.
-function SnowField:remove(i: number, amount: number): number
+-- Срез с учётом тонкого слоя и свободного места. Возвращает реально снятую высоту.
+function SnowField:remove(i: number, amount: number, capacity: number): number
 	local h = self.h[i]
 	if h <= 0 then
 		return 0
 	end
-	local newH = h - amount
-	if newH < self.config.SnowMinHeight then
+	-- Добираем тонкий слой, только если он помещается в рюкзак.
+	local newH = h - math.min(amount, capacity)
+	if newH < self.config.SnowMinHeight and h <= capacity then
 		newH = 0
 	end
 	self.h[i] = newH

@@ -6,10 +6,10 @@
 
 ## Шильд передней плавилки
 
-`Workspace.SnowYard.Snowmelter.SellZone.IndustrialNameplate` содержит `Melter_Enamel`, `Melter_Brass`, `Melter_Iron` и `Melter_Steel`. [WorldSignsClient](../../../src/house/client/WorldSignsClient.client.luau) крепит текст к эмали и переключается на соседний `MelterBillboard`, когда поверхность недоступна. При переносе сохранить этот узел. [SellPointerClient](../../../src/house/client/SellPointerClient.client.luau) управляет навигацией отдельно.
+`Workspace.SnowYard.Snowmelter.SellZone.IndustrialNameplate` содержит `Melter_Enamel`, `Melter_Brass`, `Melter_Iron` и `Melter_Steel`. При замене эмали перенести `Melter_Enamel.MelterNameplatePrint` с подписями `Title` и `Instruction` и тегами `Localized`. [Миграция House](../../../scripts/studio-house-signs.luau) создаёт эту печать в Edit. Для всей модели `Snowmelter` используется `ModelStreamingMode.Atomic`. [SellPointerClient](../../../src/house/client/SellPointerClient.client.luau) управляет навигацией отдельно.
 
 ## Архив стенда
 
-`IndustrialCashDisplay` поднимал монеты на стальной постамент. Для воспроизведения старой установки в копии взять исходные объекты из `ServerStorage._WinterIndustrialRollback` и сверить `coinAndPromptTranslation` с [замерами](studio-placement.json). Смещение (0,65, 1,39, 0) относилось к первому стенду. У [установленной модели ×2 Cash](../x2_cash_stand_integrated/README.md) собственные трансформации.
+`IndustrialCashDisplay` поднимал монеты на стальной постамент. Для воспроизведения старой установки в копии взять исходные объекты из `ServerStorage._WinterIndustrialRollback` и сверить `coinAndPromptTranslation` с [замерами](studio-placement.json). Смещение (0,65, 1,39, 0) относилось к первому стенду. У [следующей модели ×2 Cash](../x2_cash_stand_integrated/README.md) собственные трансформации.
 
 [Кадры Play](../../renders/winter_industrial_signs/) документируют раннюю версию стенда и положение шильда относительно трубы и манометра.

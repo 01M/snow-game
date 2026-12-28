@@ -7,8 +7,7 @@ local Weather = require(storage:WaitForChild("SnowGame"):WaitForChild("Weather")
 local anchor = workspace:WaitForChild("SnowfallAnchor") :: BasePart
 local snow = anchor:WaitForChild("Snowfall") :: ParticleEmitter
 
--- Снимок берём после настройки двора, чтобы по окончании события вернуть его свет.
-require(storage:WaitForChild("Shared"):WaitForChild("WinterLight")).apply()
+-- В конце события восстанавливаем освещение карты.
 local baseline = {
 	OutdoorAmbient = Lighting.OutdoorAmbient,
 	ColorShift_Top = Lighting.ColorShift_Top,

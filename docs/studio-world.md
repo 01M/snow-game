@@ -14,9 +14,9 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby это [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [беседка и рекорды](../scripts/studio-lobby-extras.luau). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
+Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
-На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). У `Blockout.Town` установлен `ModelStreamingMode.Persistent`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
+На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House у `Blockout.Town` установлен `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
 Далее пути к объектам начинаются от `Workspace`, если служба не указана. Координаты даны в studs в порядке X, Y, Z. В таблицах размеры перечислены в том же порядке.
 
@@ -95,7 +95,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 ## Lobby
 
-Камера `Classic` с диапазоном 0,5–128. `SpawnLocation` в `(0, 0.55, 30)`. Настройки очереди и ссылка на House лежат в [Lobby.Maps](../src/lobby/replicated/Lobby/Maps.luau). Доступна одна карта.
+Камера `Classic` с диапазоном 0,5–128. `SpawnLocation` в `(0, 6.51, 34)`. Настройки очереди и ссылка на House лежат в [Lobby.Maps](../src/lobby/replicated/Lobby/Maps.luau). Доступна одна карта.
 
 ### Грузовики
 
@@ -103,25 +103,27 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Часть | Назначение и контрольные значения в Edit |
 | --- | --- |
-| `Pad` | Игровая площадка размером `12 × 0.3 × 12`. Центры по X — −40,5, −20,25, 0, 20,25, 40,5. Для всех Y = 2,47, Z = −30. На `Pad` нужен только индекс очереди. |
+| `Pad` | Игровая площадка размером `12 × 0.3 × 12`. Пять машин стоят на дуге радиусом 72 с центром `(0, 2.47, 49)`. Поворот по Y от №01 до №05 равен 30°, 15°, 0°, −15°, −30°. Середина №03 в `(0, 2.47, −23)`. На `Pad` нужен только индекс очереди. |
 | `Sign` | Верхнее табло размером `6.8 × 3.4 × 0.16`, Y = 8,7. На `BoardGui.Board` находятся тег `QueueBoard` и тот же `QueueIndex`, что на площадке. [LobbySignsClient](../src/lobby/client/LobbySignsClient.client.luau) обновляет `Main`, `QueueStatus`, `QueueCount` и `ServiceLine` по данным [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau). |
-| `Truck` | Внутри `Depot` и `ThawFleet`. У всех пяти есть `ThawFleet.Presswork.FleetPlate` для номера. У третьего также `ThawFleet.WorkLamp`. Номер 01–05 хранится в `FleetPlate.Fleet.Number` и виден уже в Edit. |
+| `Truck` | Внутри `Depot` и `ThawFleet`. У всех пяти есть `ThawFleet.Presswork.FleetPlate` для номера. В `Presswork.Rack` собран каркас. У каждой машины есть `ThawFleet.WorkLamp`. Номер 01–05 хранится в `FleetPlate.Fleet.Number` и виден уже в Edit. |
 | `TruckCollision` | Отдельные детали кузова, кабины, бортиков, колёс и трапа `Ramp`. При визуальной тряске машины игрок стоит на этой геометрии. |
 
-У `Truck.Beacon.PointLight` и `Truck.Metal.Exhaust.ParticleEmitter` начальное состояние выключено. Эффектами отправления управляет [LobbyTruckClient](../src/lobby/client/LobbyTruckClient.client.luau). Старые кассеты и врезной экран третьего грузовика хранятся в `ServerStorage._LobbySignsRollback.RetiredTruckDisplays`.
+У `Truck.Beacon.PointLight` и `Truck.Metal.Exhaust.ParticleEmitter` начальное состояние выключено. В ожидании освещён кузов №03. Вход на площадку включает рабочий свет своей машины. При отсчёте запускается `Truck.Metal.Motor.Ignition` (`AudioPlayer`, `9125350177`). При выходе игрок оказывается на 15 studs по локальной оси +Z от центра площадки. Эффектами отправления управляет [LobbyTruckClient](../src/lobby/client/LobbyTruckClient.client.luau). Старые кассеты и врезной экран третьего грузовика хранятся в `ServerStorage._LobbySignsRollback.RetiredTruckDisplays`.
 
 ### Площадь
 
-Ниже все пути начинаются с `Blockout`. В трёх точках взаимодействия дистанция равна 10, удержание не требуется.
+От спавна прямо ведёт спуск к машинам, слева находятся павильон рекордов и горка, справа — две лавки. С двух пирсов можно выйти на скользкий лёд. На фоне по виадуку идёт поезд, между станциями ходят две кабины. Это декорации. [PlazaClient](../src/lobby/client/PlazaClient.client.luau) рассчитывает положение трёх мешей по общему времени сервера.
+
+Пути в таблице начинаются с `Blockout`, кроме календаря. В трёх точках взаимодействия дистанция равна 10, удержание не требуется.
 
 | Объект | Привязка |
 | --- | --- |
-| Магазин | `LeftStalls.ShopStall.ShopPromptAttachment.ShopPrompt` в `-48, 3, 6` |
-| Улучшения | `LeftStalls.UpgradeStall.StatsPromptAttachment.StatsPrompt` в `-48, 3, -8` |
-| Календарь | `World.Gazebo.Floor.DailySpot` в `51, 2.4, -1`, внутри `DailyPrompt` и `DailyMarker.Gift` с тегом `DailyMarker` на `Gift` |
+| Магазин | `LeftStalls.ShopStall.ShopPromptAttachment.ShopPrompt` в `39, 9.4, 35` |
+| Улучшения | `LeftStalls.UpgradeStall.StatsPromptAttachment.StatsPrompt` в `39, 9.4, 49` |
+| Календарь | `Workspace.WinterHarbor.Square.Lodge.DailySpot` в `-31.65, 10.2, 45.85`, внутри `DailyPrompt` и `DailyMarker.Gift` с тегом `DailyMarker` на `Gift` |
 | Рекорды | Тег `RecordsBoard` на `Records.Board.LobbySignArt.Record_Print.RecordsGui`. [LobbyRecordsClient](../src/lobby/client/LobbyRecordsClient.client.luau) заполняет восемь подготовленных строк. |
 | Три вывески | У лавок и `RightArea.Stage` постоянная печать `LobbyPrint.Title` с тегом `Localized` расположена на поверхности `LobbySignArt`. Тег `LobbySignFace` стоит на двух `Kiosk_Print` и одном `Gazebo_Print`. |
-| Горка | `World.Hill.Slide` содержит восемь `Chute`. Точка старта `RagdollStart` помечена тегом `SlideStart`. |
+| Горка | `World.Hill.Slide` содержит восемь `Chute`. Точка старта `RagdollStart` в `-40, 21.4, 68` помечена тегом `SlideStart`. Склон, ограда, ворота и санки лежат в `WinterHarbor.Square`. |
 
 В `SoundService.LobbyMusic` поле `SoundId` пустое. [LobbyHudClient](../src/lobby/client/LobbyHudClient.client.luau) добавляет кнопку музыки только с заполненным ID. Шум ветра и отклик меню идут через [Soundscape](../src/shared/replicated/Ui/Soundscape.luau).
 
@@ -131,20 +133,20 @@ Rojo управляет деревьями скриптов из [house.project.
 
 В House газон Yard и SideYard в Edit имеет цвет `RGB(116, 121, 106)`. Свет плавилки хранится в `Melter_Fire.FireSpill`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
 
-Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. Выключены `SunRays` и `DepthOfField`. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
+Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. `DepthOfField` выключен в обеих картах. `SunRays` включён только в Lobby. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
 
 | Свойство | House Map | Lobby |
 | --- | ---: | ---: |
-| ClockTime | 7.72 | 13.1 |
-| GeographicLatitude | 55 | 51 |
-| Brightness | 3.12 | 0.81 |
-| ExposureCompensation | −0.025 | −0.05 |
-| ShadowSoftness | 0.43 | 1 |
-| EnvironmentDiffuseScale | 0.385 | 0.54 |
-| EnvironmentSpecularScale | 0.54 | 0.69 |
-| Atmosphere.Density / Haze | 0.161 / 0.108 | 0.157 / 0.09 |
-| WinterColor.Contrast / Saturation | 0.029 / −0.106 | 0.043 / −0.088 |
-| Bloom.Intensity | 0.128 | 0.206 |
+| ClockTime | 7.72 | 16.78 |
+| GeographicLatitude | 55 | 15 |
+| Brightness | 3.12 | 3.55 |
+| ExposureCompensation | −0.025 | 0.012 |
+| ShadowSoftness | 0.43 | 0.68 |
+| EnvironmentDiffuseScale | 0.385 | 0.4 |
+| EnvironmentSpecularScale | 0.54 | 0.6 |
+| Atmosphere.Density / Haze | 0.161 / 0.108 | 0.314 / 1.79 |
+| WinterColor.Contrast / Saturation | 0.029 / −0.106 | 0.04 / −0.079 |
+| Bloom.Intensity | 0.128 | 0.24 |
 
 <details>
 <summary>Идентификаторы граней WinterSky и текстур</summary>
@@ -153,12 +155,12 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Грань | House Map | Lobby |
 | --- | --- | --- |
-| `SkyboxBk` | `136718126456723` | `132556546583946` |
+| `SkyboxBk` | `136718126456723` | `136718126456723` |
 | `SkyboxDn` | `97107397169298` | `97107397169298` |
-| `SkyboxFt` | `74490128360480` | `94624008079863` |
-| `SkyboxLf` | `85204550347756` | `107111281356949` |
-| `SkyboxRt` | `106007898161536` | `89251293857586` |
-| `SkyboxUp` | `121405185601503` | `110020107918538` |
+| `SkyboxFt` | `74490128360480` | `74490128360480` |
+| `SkyboxLf` | `85204550347756` | `85204550347756` |
+| `SkyboxRt` | `106007898161536` | `106007898161536` |
+| `SkyboxUp` | `121405185601503` | `121405185601503` |
 
 В обеих картах совпали имена, базовые материалы, масштаб и карты четырёх вариантов `MaterialService`. Поле `MetalnessMap` у этих вариантов пустое.
 
@@ -177,17 +179,17 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Paths.png` · `124270257290999` | Вид сверху, 1024 × 1536 px. Общая проекция для Yard, SideYard и Backyard охватывает X от −64 до 64 и Z от −144 до 48. Север сверху. Для веранды, ступеней и сарая берётся чистый угол текстуры. |
 | `DrivewayTread.png` · `113290905895954` | Две колеи, 256 × 1024 px на 12 × 52 studs. Клиент применяет рисунок для Driveway с одним полем. На каждом конце оставлен 1 stud чистого снега. |
 
-В Lobby видимое покрытие — `Thaw.ApronSurface`. У него `MeshId = 84574649791785`, материал Asphalt, коллизии выключены. На `SurfaceAppearance` с режимом Overlay стоят ColorMap `107496197460844`, NormalMap `78624966526815`, RoughnessMap `130244207770525` и MetalnessMap `137943439036350`.
+В Lobby `WinterHarbor.Square.Piazza` и `WinterHarbor.Waterfront.Inlet` несут [карты PBR](art.md#winter-harbor). Поверх виден мелкий иней `Square.Frost.Rime`. Физика вынесена в `WinterHarbor.Walkable`. Прежнее покрытие находится в `ServerStorage._HarborRollback.Retired.Thaw.ApronSurface`.
 
 </details>
 
 ## Пакеты и старые копии
 
-При восстановлении различай шаблон, его детали в мире и сохранённую предыдущую версию. Например, в House видны все 19 мешей `ToolShop.Structure.DayWorkshop`, а 17 мешей `AlpineWorkshop` скрыты. В обоих местах у `Blockout.Decor.Snowman` скрыты все 17 мешей. В `Blockout.HouseModel.ChaletDetails` в House видны четыре из двенадцати мешей. Часть фасада собрана в `ThawExterior`. Дневные детали есть также в `Workspace.AlpineLight` и `Workspace.Thaw`.
+При восстановлении различай шаблон, его детали в мире и сохранённую предыдущую версию. Например, в House видны все 19 мешей `ToolShop.Structure.DayWorkshop`, а 17 мешей `AlpineWorkshop` скрыты. В House у `Blockout.Decor.Snowman` скрыты все 17 мешей. В Lobby папка `Decor` перенесена в `ServerStorage._HarborRollback.Retired`. В `Blockout.HouseModel.ChaletDetails` в House видны четыре из двенадцати мешей. Часть фасада собрана в `ThawExterior`. В House дневные детали есть также в `Workspace.AlpineLight` и `Workspace.Thaw`.
 
 | PackageId из Edit | Расположение связанной копии |
 | --- | --- |
-| `123181717725896` | Обе карты, `Blockout.Town`, 22 MeshPart |
+| `123181717725896` | House, `Blockout.Town`, 22 MeshPart. В Lobby — `ServerStorage._HarborRollback.Retired.Town` |
 | `107895758551723` / `88091793935120` | Обе карты, `ServerStorage.ValleyKits.Nature` / `Fences` |
 | `102254115640440` | Обе карты, `ServerStorage.FestivalKits.SCS Snow Day Helper` |
 | `125498268351522` / `79641625364170` | House, движок и снегоуборщик, на полках и в `ServerStorage.SnowTools` |

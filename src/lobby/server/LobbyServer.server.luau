@@ -105,8 +105,8 @@ end
 local function pushOff(player, q)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		local p = q.pad.Position
-		root.CFrame = CFrame.new(p.X, p.Y + 4, p.Z + q.pad.Size.Z / 2 + 6)
+		-- У каждой машины свой курс. Выводим за нижний край её трапа.
+		root.CFrame = q.pad.CFrame * CFrame.new(0, 1, q.pad.Size.Z / 2 + 9)
 	end
 end
 

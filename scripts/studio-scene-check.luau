@@ -44,6 +44,31 @@ for _, item in workspace:GetDescendants() do
 end
 
 if lobby then
+	local harbor = path(workspace, "WinterHarbor")
+	assert(harbor:GetAttribute("Revision") == 6, "Check the harbor installation")
+	local line = active("HarborLine", 1)[1]
+	assert(line:IsA("Model") and line.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Rail streaming")
+	for _, name in { "Train", "Uphill", "Downhill" } do
+		local moving = path(line, name)
+		assert(moving:IsA("MeshPart") and moving.Anchored and not moving.CanCollide, name)
+		assert(typeof(moving:GetAttribute("Mount")) == "CFrame", name)
+	end
+	for i = 1, 6 do
+		assert(typeof(line:GetAttribute("Guide" .. i)) == "Vector3", "Missing lift guide " .. i)
+		if i < 6 then
+			assert(typeof(line:GetAttribute("Sag" .. i)) == "number", "Missing cable sag " .. i)
+		end
+	end
+	for _, name in { "Square.Piazza", "Waterfront.Inlet" } do
+		local surface = path(harbor, name):FindFirstChildOfClass("SurfaceAppearance")
+		assert(surface and surface.ColorMap ~= "" and surface.NormalMap ~= "" and surface.RoughnessMap ~= "", name)
+	end
+	for _, name in { "Pier", "Landing", "Ice", "Rise", "Yard", "Market" } do
+		local floor = path(harbor, "Walkable." .. name)
+		assert(floor:IsA("BasePart") and floor.CanCollide, name)
+	end
+	active("SlideStart", 1)
+	assert(path(harbor, "Square.Lodge.DailySpot.DailyPrompt"):HasTag("DailyPrompt"), "DailyPrompt")
 	active("QueueBoard", 5)
 	local seen = {}
 	-- The current depot and ticket have four seats per truck.
@@ -54,6 +79,14 @@ if lobby then
 			queue.Name
 		)
 		seen[index] = true
+		local pad = path(queue, "Pad")
+		local fan = CFrame.new(0, 2.47, 49) * CFrame.Angles(0, math.rad((3 - index) * 15), 0)
+		assert(pad:IsA("BasePart") and (pad.Position - fan * Vector3.new(0, 0, -72)).Magnitude < 0.02, queue.Name)
+		assert(pad.CFrame.LookVector:Dot(fan.LookVector) > 0.999, queue.Name)
+		local lamp = path(queue, "Truck.ThawFleet.WorkLamp"):FindFirstChildWhichIsA("Light", true)
+		assert(lamp and lamp.Enabled == (index == 3), "Standby light " .. index)
+		assert(path(queue, "Truck.Metal.Motor.Ignition"):IsA("AudioPlayer"), "Truck ignition " .. index)
+		path(queue, "Truck.ThawFleet.Presswork.Rack")
 		local board = path(queue, "Sign.BoardGui.Board")
 		assert(board:HasTag("QueueBoard") and board:GetAttribute("QueueIndex") == index, queue.Name)
 		assert(not board:FindFirstChild("Strip") and board:FindFirstChild("ServiceLine"), queue.Name)
@@ -76,7 +109,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: five boards and numbers, three directories, eight record rows and gift"
+	return "PASS Lobby: harbor, transit, plaza, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

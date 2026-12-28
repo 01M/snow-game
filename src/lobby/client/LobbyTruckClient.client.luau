@@ -1,6 +1,6 @@
 --!strict
 -- Грузовики очереди оживают по состоянию площадки (QueueFeed). Только показ, сами площадки на месте.
--- Пусто — всё выключено. Настройка — маячки мягко дышат. Отсчёт — маячки чаще, из трубы дымок,
+-- В ожидании горит рабочая лампа №03. Настройка — маячки мягко дышат. Отсчёт — маячки чаще, из трубы дымок,
 -- за RUMBLE_TIME секунд до отправки плавно заводится двигатель: кабина подрагивает, дыма больше.
 -- Модель: Blockout.QueuePads.QueueN.Truck (детали Beacon, в Metal вложение Exhaust с ParticleEmitter).
 -- Трясутся только кабина и кузов (SHAKING): настил Pad, трап и колёса стоят, иначе они мерцают друг о друга.
@@ -27,6 +27,7 @@ local SHAKING = {
 	Glass = true,
 	Light = true,
 	Beacon = true,
+	Rack = true,
 } :: { [string]: boolean }
 
 type Truck = {
@@ -34,6 +35,10 @@ type Truck = {
 	shaking: { [BasePart]: CFrame },
 	beacon: BasePart?,
 	smoke: ParticleEmitter?,
+	lights: { Light },
+	engine: AudioPlayer?,
+	started: AudioPlayer?,
+	standby: boolean,
 	pulse: number,
 	rumble: number,
 }
@@ -61,7 +66,7 @@ local function syncTrucks()
 		end
 		local model = folder:FindFirstChild("Truck")
 		if model and model:IsA("Model") then
-			trucks[index] = { model = model, shaking = {}, pulse = 0, rumble = 0 }
+			trucks[index] = { model = model, shaking = {}, pulse = 0, rumble = 0, lights = {}, standby = false }
 		end
 	end
 	for _, truck in trucks do
@@ -69,6 +74,8 @@ local function syncTrucks()
 		truck.shaking = {}
 		truck.beacon = nil
 		truck.smoke = nil
+		truck.engine = nil
+		table.clear(truck.lights)
 		for _, part in truck.model:GetDescendants() do
 			if part:IsA("BasePart") and SHAKING[part.Name] and part.Transparency < 1 and not part.CanCollide then
 				truck.shaking[part] = base[part] or part.CFrame
@@ -77,13 +84,24 @@ local function syncTrucks()
 				end
 			elseif part:IsA("ParticleEmitter") and part.Parent and part.Parent.Name == "Exhaust" then
 				truck.smoke = part
+			elseif part:IsA("Light") and part:FindFirstAncestor("WorkLamp") then
+				table.insert(truck.lights, part)
+				truck.standby = part:GetAttribute("GuideLight") == true
+			elseif part:IsA("AudioPlayer") and part.Name == "Ignition" then
+				truck.engine = part
 			end
 		end
 	end
 end
 
 local function changed(item: Instance)
-	if item:IsA("BasePart") or item:IsA("ParticleEmitter") or item.Name == "Truck" then
+	if
+		item:IsA("BasePart")
+		or item:IsA("ParticleEmitter")
+		or item:IsA("Light")
+		or item:IsA("AudioPlayer")
+		or item.Name == "Truck"
+	then
 		dirty = true
 	end
 end
@@ -163,6 +181,22 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		if truck.beacon then
 			applyBeacon(truck.beacon, truck.pulse)
+		end
+		for _, light in truck.lights do
+			local enabled = truck.standby or pad ~= nil
+			if light.Enabled ~= enabled then
+				light.Enabled = enabled
+			end
+		end
+		local engine = truck.engine
+		if engine then
+			if smokeRate > 0 and engine.IsReady and truck.started ~= engine then
+				engine:Play()
+				truck.started = engine
+			elseif smokeRate == 0 and truck.started then
+				engine:Stop()
+				truck.started = nil
+			end
 		end
 		if truck.rumble > 0 or wasShaking then
 			applyRumble(truck, now)

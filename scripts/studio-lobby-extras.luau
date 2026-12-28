@@ -1,5 +1,5 @@
 --!strict
--- Lobby Edit. Give the gazebo its finished empty board and its neutral marker.
+-- Lobby Edit. Prepare the records board and neutral reward marker.
 -- Only attach new objects after both hierarchies have been checked and prepared.
 local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsEdit() and game.PlaceId == 91608833946402, "Lobby Edit only")
@@ -21,7 +21,10 @@ end
 local board = path(workspace, "Blockout.Records.Board")
 local art = path(board, "LobbySignArt")
 local face = path(art, "Record_Print")
-local marker = path(workspace, "Blockout.World.Gazebo.Floor.DailySpot.DailyMarker")
+local harbor = workspace:FindFirstChild("WinterHarbor")
+local marker = if harbor
+	then path(harbor, "Square.Lodge.DailySpot.DailyMarker")
+	else path(workspace, "Blockout.World.Gazebo.Floor.DailySpot.DailyMarker")
 assert(board:IsA("BasePart") and face:IsA("MeshPart") and marker:IsA("BillboardGui"), "Unexpected gazebo objects")
 assert(art:IsA("Model") and art.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Records need an atomic print")
 local existingGui = face:FindFirstChild("RecordsGui")
@@ -64,7 +67,7 @@ local function buildPrint(): SurfaceGui
 		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
 		CanvasSize = Vector2.new(850, 466),
 		LightInfluence = 0.18,
-		MaxDistance = 38,
+		MaxDistance = if harbor then 72 else 38,
 		Face = Enum.NormalId.Front,
 		Active = false,
 	})

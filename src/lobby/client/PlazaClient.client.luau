@@ -1,46 +1,72 @@
 --!strict
-local run = game:GetService("RunService")
-local world = workspace:WaitForChild("Blockout"):WaitForChild("World")
+-- The railway and the two cabins are non-interactive scenery. Only the three anchored
+-- render meshes move. Sample an absolute clock so joining or streaming in never restarts a trip.
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 
--- У нижней кромки камеры рядом со стартом попадаются верхушки ворот.
--- Скрываем только ближнюю створку, когда смотрим через неё на площадь.
-local trim: BasePart? = nil
-local last = -1
-local function attach(obj: Instance)
-	local parent = obj.Parent
-	if not parent or not obj:IsA("BasePart") then
+local TAG = "HarborLine"
+local bindings: { [Instance]: RBXScriptConnection } = {}
+
+local function attach(line: Instance)
+	if bindings[line] or not line:IsDescendantOf(workspace) then
 		return
 	end
-	if parent.Name == "GateB" then
-		-- Части ворот могут вернуться из стриминга по отдельности при неподвижной камере.
-		last = -1
-		if obj.Name == "Trim" then
-			trim = obj
+	local rail = line:GetAttribute("Rail") :: CFrame
+	local lift = line:GetAttribute("Lift") :: CFrame
+	local train = line:FindFirstChild("Train") :: MeshPart
+	local up = line:FindFirstChild("Uphill") :: MeshPart
+	local down = line:FindFirstChild("Downhill") :: MeshPart
+	local trainMount = train:GetAttribute("Mount") :: CFrame
+	local upMount = up:GetAttribute("Mount") :: CFrame
+	local downMount = down:GetAttribute("Mount") :: CFrame
+
+	local guides: { Vector3 } = {}
+	local dips: { number } = {}
+	local distance = { 0 }
+	for i = 1, 6 do
+		guides[i] = line:GetAttribute("Guide" .. i) :: Vector3
+		if i > 1 then
+			dips[i - 1] = line:GetAttribute("Sag" .. (i - 1)) :: number
+			distance[i] = distance[i - 1] + (guides[i] - guides[i - 1]).Magnitude
 		end
 	end
-end
-world.DescendantAdded:Connect(attach)
-for _, obj in world:GetDescendants() do
-	attach(obj)
+	local length = distance[#distance]
+	local function carriage(offset: number, side: number, now: number): CFrame
+		local i = 1
+		while i < #guides - 1 and offset > distance[i + 1] do
+			i += 1
+		end
+		local t = (offset - distance[i]) / (distance[i + 1] - distance[i])
+		local pos = guides[i]:Lerp(guides[i + 1], t) + Vector3.new(0, -4 * dips[i] * t * (1 - t), 5.5 * side)
+		local sway = 0.017 * math.sin(1.38 * now + side)
+		return lift * CFrame.new(pos) * CFrame.Angles(sway, 0, 0)
+	end
+
+	local function update()
+		local now = workspace:GetServerTimeNow()
+		-- Both ends of the bridge have a full train length of rock cover.
+		local x = math.min((now % 38) * 12.5 - 171, 171)
+		train.CFrame = rail * CFrame.new(x, 0, 0) * trainMount
+		-- A reversible aerial tram. Decelerate into the terminal and pause inside.
+		local half = 36
+		local elapsed = now % (2 * half)
+		local t = math.clamp((math.min(elapsed, 2 * half - elapsed) - 1.5) / (half - 3), 0, 1)
+		local d = 0.5 * length * (1 - math.cos(t * math.pi))
+		up.CFrame = carriage(d, 1, now) * upMount
+		down.CFrame = carriage(length - d, -1, now) * downMount
+	end
+	update()
+	bindings[line] = RunService.PreRender:Connect(update)
 end
 
-run.PreRender:Connect(function()
-	local panel = trim
-	local camera = workspace.CurrentCamera
-	if not panel or not panel.Parent or not camera then
-		return
-	end
-	local offset = camera.CFrame.Position - panel.Position
-	local fade = if math.abs(offset.X) < panel.Size.X / 2 + 1 and camera.CFrame.LookVector.Z < -0.3
-		then math.clamp((offset.Z + 0.8) / 1.5, 0, 1) * math.clamp((10 - offset.Z) / 2, 0, 1)
-		else 0
-	if fade == last then
-		return
-	end
-	last = fade
-	for _, part in panel.Parent:GetChildren() do
-		if part:IsA("BasePart") then
-			part.LocalTransparencyModifier = fade
-		end
+CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(line)
+	local connection = bindings[line]
+	if connection then
+		connection:Disconnect()
+		bindings[line] = nil
 	end
 end)
+CollectionService:GetInstanceAddedSignal(TAG):Connect(attach)
+for _, line in CollectionService:GetTagged(TAG) do
+	attach(line)
+end

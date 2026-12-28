@@ -12,6 +12,7 @@
 | Заменить иконку инструмента | [tools.cjs](../assets/ui/tools.cjs) | `Ui.Images` и `ServerStorage.SnowTools` в House Map |
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
 | Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
+| Изменить набережную, лавки, горку или транспорт в Lobby | [Сборка Winter Harbor](#winter-harbor) | `Workspace.WinterHarbor`, очереди и вывески в [Lobby](studio-world.md#lobby) |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
 | Найти старый макет и его ракурс | [Экспорты](../blender/exports/) и [альбомы](../blender/renders/) | Датированный JSON или README рядом с файлами |
 
@@ -79,8 +80,46 @@ node blender/estate/track.mjs "$out/estate"
 
 В локальной рабочей папке проекта референсы Flow лежат в `review/estate-8/Flow/Flow`, результаты сборки версии 9 — в `review/estate-9/model`. Эти каталоги находятся за пределами репозитория.
 
-### Техника и снег
+### Winter Harbor
 
+Лобби собирается из четырёх GLB. Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/surfaces.py -- "$out/harbor"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- "$out/harbor"
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- "$out/harbor" detail
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- "$out/harbor" awards
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/grit.py -- "$out/harbor"
+```
+
+Для каждого GLB сохраняйте одноимённый JSON из той же сборки. В нём указаны `center` и `size` в осях Roblox и единицах studs, а также число треугольников. Оригиналы пакетов в `ServerStorage` Lobby оставляйте без изменений.
+
+| Экспорт | Пакет и ID в Studio | Содержимое | Текстура оригинала |
+| --- | --- | --- | --- |
+| `Esplanade.glb` | `SCS Winter Esplanade` · `87082922520992` | 2 меша, площадь с подъёмом и замёрзший залив | Два набора PBR ниже |
+| `Lakeside.glb` | `SCS Lakeside Express` · `124605012660123` | 19 мешей, [деревня](../blender/harbor/village.py), [железная и канатная дороги](../blender/harbor/rail.py), [берег](../blender/harbor/shore.py), сугроб, терраса и лестница | `Morning.png` · `137974671227845` |
+| `Promenade.glb` | `SCS Harbor Trades` · `138896289166915` | 5 мешей, [лавки](../blender/harbor/market.py), [оснастка машин и дальний берег](../blender/harbor/details.py) | `Ironwood.png` · `107814943150011` |
+| `Clubhouse.glb` | `SCS Summit Club` · `112671625197480` | 7 мешей, [клуб](../blender/harbor/honors.py), [награды](../blender/harbor/trophies.py), [старт и сани](../blender/harbor/chute.py), [борта и спуск](../blender/harbor/banks.py) | `Podium.png` · `110915597923903` |
+
+**Площадь и лёд.** Размеры ниже относятся к установленным копиям. У каждого меша своя развёртка на всю поверхность. Для проверки `SurfaceAppearance` сравните карты после импорта. Генератор пишет PNG с суффиксами `Day`, `Relief` и `Satin` для цвета, нормалей и шероховатости. Отдельный PNG металличности он не создаёт.
+
+| Меш | Размер X × Y × Z, studs | ColorMap | NormalMap | RoughnessMap | MetalnessMap |
+| --- | --- | --- | --- | --- | --- |
+| `Piazza` | 144 × 7 × 148 | `115649302985680` | `135692460348133` | `120597537000356` | `135746916499958` |
+| `Inlet` | 440 × 0,6 × 440 | `105282619370204` | `128714119405374` | `114359985800398` | `84892610432590` |
+
+[grit.py](../blender/harbor/grit.py) собирает `Grit.png` (512 × 512), отдельное изображение `SCS Rime Detail` · `99727011917669`. Текстура повторяется каждые 13 studs на пяти прозрачных плоскостях `Square.Frost`. На льду `Transparency = 0.18`, на площади и спуске — 0.1.
+
+**Свет.** Вместе с `Morning.png` собирается маска `WarmPanes.png` размером 256 × 256. В Studio это отдельное изображение `SCS Morning Window Mask` · `121374159782933`. На копиях с подсветкой окон, фонарей и поезда установщик переносит `TextureID` в `SurfaceAppearance.ColorMap` и задаёт `EmissiveMaskContent`. При изменении порядка цветов в атласе обновите маску вместе с ним. В Edit проверьте, что светятся стёкла, а на дереве и снегу нет свечения.
+
+**Установка и проверка в Lobby.** Перед запуском [studio-harbor.luau](../scripts/studio-harbor.luau) в Edit сверьте четыре имени пакетов, список мешей и таблицу `centers` с JSON. Скрипт расставляет копии, делит исходный размер на 0,28 и компенсирует разворот импорта на 180° вокруг Y. Повторный запуск пропускает установленную сцену с `Revision = 6`. Исходные свойства, ссылки и снятые модели хранятся в `ServerStorage._HarborRollback`. Для полного восстановления используйте сохранённую до миграции копию места.
+
+- Сверьте пять пар колей с машинами. Их расположение запечено в `piazza()` под веер с шагом 15°. При переносе площадок пересоберите и покрытие. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
+- Для движения поезда и двух кабин [PlazaClient](../src/lobby/client/PlazaClient.client.luau) ищет тег `HarborLine` на `MountainLine`. Сохраните на этой модели атрибуты `Rail`, `Lift`, `Guide1…6` и `Sag1…5`, а у `Train`, `Uphill` и `Downhill` — `Mount`. В Play проверьте вход поезда в тоннели и совпадение подвесов с тросами.
+
+**При расширении набережной** собирайте новые участки из повторяемых секций с одинаковым шагом, как пролёты виадука по 32 studs. [Модульная архитектура Roblox](https://create.roblox.com/docs/resources/beyond-the-dark/building-architecture). Клонируйте одинаковые меши с общими ID и материалами, чтобы движок мог объединять их отрисовку. [Оптимизация отрисовки](https://create.roblox.com/docs/performance-optimization/improve). Маску свечения задавайте при сборке в Edit, поскольку запись свойства требует прав плагина. [SurfaceAppearance.EmissiveMaskContent](https://create.roblox.com/docs/reference/engine/classes/SurfaceAppearance#EmissiveMaskContent).
+
+### Техника и снег
 - [Лопата](../blender/shovel.py) имеет две [сборки](../blender/exports/shovel/). В игре используется A. Начало координат — середина D-рукоятки. При замене сверяйте положение ковша в первом лице.
 - [Движок](../blender/snow_pusher.py) и [снегоуборщик](../blender/snowblower.py) создают `snow_pusher.glb` и `snowblower.glb` с метаданными. Сохраните `Handle`, `Grip` и `Nozzle`. После правок трубы сверьте её край с `outlet` и `tangent` в [SnowParticles](../src/house/client/SnowParticles.client.luau).
 - [snow_pile.py](../blender/snow_pile.py) создаёт [кучу с картами цвета, нормалей и шероховатости](../blender/exports/snow_pile/). Пять [форм комьев](../blender/exports/snow_chunks/) используются отдельно для броска лопатой. [Снимки вариантов](../blender/renders/shovel-fx/) помогают сравнить силуэты.
@@ -101,7 +140,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/winter_materials/bu
 | --- | --- |
 | [timber](../blender/winter_materials/timber.py) | Цвет, нормали и шероховатость дерева. Для штукатурки — цвет и нормали. |
 | [enamel](../blender/winter_materials/enamel.py), [powder](../blender/winter_materials/powder.py) | Наборы `color`, `normal`, `rough` для эмали и снега. |
-| [apron](../blender/winter_materials/apron.py) | `apron.glb` и карты `road_color`, `road_normal`, `road_rough`, `road_orm`. Для этого GLB используется 0,28 м на stud. |
+| [apron](../blender/winter_materials/apron.py) | Покрытие прежнего депо, `apron.glb` и карты `road_color`, `road_normal`, `road_rough`, `road_orm`. Для этого GLB используется 0,28 м на stud. Площадь [Winter Harbor](#winter-harbor) собирается отдельно. |
 | `wet` | Повторный запуск `apron.py` с `--wet` даёт альтернативные цвет и шероховатость на той же развёртке. |
 
 ## Иллюстрации интерфейса

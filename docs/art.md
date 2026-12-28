@@ -88,6 +88,7 @@ node blender/estate/track.mjs "$out/estate"
 2. Машины, скалы и площадь из трёх GLB → `TrimRevision = 1`.
 3. Лес, фасады и дальние склоны из четырёх GLB и двух масок → `AlpineRevision = 1`.
 4. [Панорама Summit](#панорама-summit) из шести PNG → `SkyRevision = 1`.
+5. [Дальний лес High Valley](#дальний-лес-high-valley) из одного GLB → `ValleyRevision = 1`.
 
 Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
@@ -197,6 +198,20 @@ if ($LASTEXITCODE) { throw 'Sky projection failed' }
 Последние два числа задают пик на исходнике в пикселях от левого верхнего угла. Размер `0` даёт только пробные виды `RawView`, `RawJoin`, `Harbor` и `Join`. Полная сборка сверяет цвета на 12 рёбрах и в 8 углах. Загружайте только `Skybox*.png` по названиям свойств. Код учитывает поворот полярных граней в Studio и разворот неба на −90° вокруг Y. Используйте `SkyboxOrientation = (4, −90, 0)`. Наклон на 4° поднимает хребет над лесом. Для уже загруженных изображений берите ID из таблицы, потому что суффиксы исходных названий четырёх боковых граней в аккаунте соответствуют направлениям до разворота.
 
 В Studio проверьте вершину над поездом с площади, затем поднимите камеру со льда и от павильона наград. Облака должны переходить через верхние углы без цветных клиньев.
+
+### Дальний лес High Valley
+
+После установки Summit (`WinterHarbor.SkyRevision = 1`) проверьте в `ServerStorage` исходный пакет `SCS High Valley` · `136531837337683`. Все пять мешей используют один атлас `PowderPines` размером 2048 × 2048 px, `TextureID` · `107455003650613`. Сохраните исходный пакет. В Lobby в режиме Edit выполните [studio-harbor-valley.luau](../scripts/studio-harbor-valley.luau) и проверьте `WinterHarbor.ValleyRevision = 1`.
+
+Для пересборки запустите [high_valley.py](../blender/harbor/high_valley.py) с каталогом `$out` из раздела «Модели».
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/high_valley.py -- "$out/valley"
+```
+
+Генератор сохраняет `HighValley.glb`, атлас `PowderPines.png` и `HighValley.json` с центрами, размерами и числом треугольников каждого меша. Два кольца склонов `Foothill` и `Saddle` несут 3 076 объёмных елей. В `Larches` собраны 712 деревьев, в `Treeline` — 804, в `Thicket` — ещё 1 560 небольших елей на обоих склонах. Всего у пяти мешей 65 472 треугольника.
+
+Для отката High Valley запустите тот же установщик в Edit с `REMOVE = true`. Он вернёт `Moraine` и `Divide` из `ServerStorage._ValleyRollback` в `WinterHarbor.Slopes` и восстановит максимальную дистанцию камеры из атрибута архива `CameraMaxZoomDistance` (в исходной сцене 128 studs). Если нужно снять и лес, и панораму, сначала снимите лес. Установщик High Valley проверяет `SkyRevision = 1` даже при откате. [Стартовый ракурс](studio-world.md#lobby) задаёт клиентский скрипт через Rojo. Откат сцены его не затрагивает.
 
 ### Дневное небо и материалы
 

@@ -14,7 +14,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). На `Revision = 6` добавь три пакета из таблицы атласов в том же разделе и запусти [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau). На `TrimRevision = 1` поставь ещё четыре пакета и две маски окон из [списка ассетов](art.md#winter-harbor), затем выполни [обновление леса, фасадов и света](../scripts/studio-harbor-alpenglow.luau). На `AlpineRevision = 1` установи [панораму Summit](art.md#панорама-summit). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
+Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Для перехода со старого депо нужны [четыре пакета и две текстуры](art.md#winter-harbor), затем [установщик Winter Harbor](../scripts/studio-harbor.luau). На `Revision = 6` добавь три пакета из таблицы атласов в том же разделе и запусти [обновление машин, скал и площади](../scripts/studio-harbor-trim.luau). На `TrimRevision = 1` поставь ещё четыре пакета и две маски окон из [списка ассетов](art.md#winter-harbor), затем выполни [обновление леса, фасадов и света](../scripts/studio-harbor-alpenglow.luau). На `AlpineRevision = 1` установи [панораму Summit](art.md#панорама-summit). После неё на `SkyRevision = 1` добавь [дальний лес High Valley](art.md#дальний-лес-high-valley). Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
 На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House у `Blockout.Town` установлен `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
@@ -95,7 +95,13 @@ Rojo управляет деревьями скриптов из [house.project.
 
 ## Lobby
 
-Камера `Classic` с диапазоном 0,5–128. `SpawnLocation` в `(0, 6.51, 34)`. Настройки очереди и ссылка на House лежат в [Lobby.Maps](../src/lobby/replicated/Lobby/Maps.luau). Доступна одна карта.
+`SpawnLocation` в `(0, 6.51, 34)`. Настройки очереди и ссылка на House лежат в [Lobby.Maps](../src/lobby/replicated/Lobby/Maps.luau). Доступна одна карта.
+
+При `WinterHarbor.ValleyRevision = 1` в Lobby используется камера `Classic` с дистанцией от 0,5 до 22 studs. Установщик High Valley меняет `StarterPlayer.CameraMaxZoomDistance` с 128 на 22. Значение `CameraMinZoomDistance` остаётся равным 0,5.
+
+[ArrivalView](../src/lobby/client/ArrivalView.client.luau) при входе один раз направляет стандартную камеру на ближайший просвет слева или справа от грузовика №03. На экранах с отношением ширины к высоте меньше 1,7 скрипт всегда выбирает просвет между №02 и №03, чтобы оставить место для поезда слева. Наклон зависит от точки появления и положения вершины на панораме. Скрипт сохраняет дистанцию и поле зрения, оставляет управление игроку и не повторяет настройку при возрождении. Он синхронизируется через Rojo независимо от [установки и отката леса](art.md#дальний-лес-high-valley) в Edit.
+
+У 24 елей по краю площадки включены `CanCollide` и `CanQuery`. Штатная камера приближается при перекрытии обзора, а снежки могут попадать в деревья. У остальных елей и дальних склонов коллизий нет. Установщик сохраняет исходные позиции в `ValleyOrigin` и при откате возвращает их вместе с прежними настройками коллизий. После переноса проверь лестницу и верхнюю площадку горки, проход за лавкой и обзор с края льда.
 
 ### Грузовики
 
@@ -148,7 +154,9 @@ Rojo управляет деревьями скриптов из [house.project.
 | WinterColor.Contrast / Saturation | 0.029 / −0.106 | 0.055 / −0.11 |
 | Bloom.Intensity | 0.128 | 0.096 |
 
-В Lobby дымка начинается после 78 studs. У `Atmosphere` значения `Offset` и `Glare` равны 0.019 и 0.52, `Color` — RGB (230, 239, 255), `Decay` — RGB (240, 232, 218). Для `SunRays` выбраны `Intensity = 0.033` и `Spread = 0.77`. При `WinterHarbor.SkyRevision = 1` поворот `WinterSky.SkyboxOrientation` равен (4, −90, 0) градусам. Перед панорамой стоят два объёмных склона `Slopes.Moraine` и `Slopes.Divide`. Предыдущее небо и настройки дымки хранятся в `ServerStorage._HarborSkyRollback`. [Установка и откат](art.md#панорама-summit).
+В Lobby дымка начинается после 78 studs. У `Atmosphere` значения `Offset` и `Glare` равны 0.019 и 0.52, `Color` — RGB (230, 239, 255), `Decay` — RGB (240, 232, 218). Для `SunRays` выбраны `Intensity = 0.033` и `Spread = 0.77`. При `WinterHarbor.SkyRevision = 1` поворот `WinterSky.SkyboxOrientation` равен (4, −90, 0) градусам. Предыдущее небо и настройки дымки хранятся в `ServerStorage._HarborSkyRollback`. [Установка и откат](art.md#панорама-summit).
+
+При `WinterHarbor.ValleyRevision = 1` в `WinterHarbor.Slopes` находятся склоны `Foothill` и `Saddle` с тремя группами деревьев `Larches`, `Treeline` и `Thicket`. Прежние склоны `Moraine` и `Divide` хранятся в отдельном архиве `ServerStorage._ValleyRollback`.
 
 <details>
 <summary>Идентификаторы граней WinterSky и текстур</summary>

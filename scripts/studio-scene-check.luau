@@ -49,6 +49,15 @@ if lobby then
 	assert(harbor:GetAttribute("TrimRevision") == 1, "Install the harbor trim package")
 	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
 	assert(harbor:GetAttribute("SkyRevision") == 1, "Install the summit sky")
+	assert(harbor:GetAttribute("ValleyRevision") == 1, "Install the high valley")
+	local starter = game:GetService("StarterPlayer")
+	assert(starter.CameraMaxZoomDistance == 22 and starter.CameraMinZoomDistance == 0.5, "Lobby zoom limits")
+	assert(path(starter, "StarterPlayerScripts.ArrivalView"):IsA("LocalScript"), "Sync the arrival camera")
+	local valley = path(game:GetService("ServerStorage"), "_ValleyRollback")
+	assert(typeof(valley:GetAttribute("CameraMaxZoomDistance")) == "number", "Previous zoom limit")
+	for _, key in { "Moraine", "Divide" } do
+		assert(not path(harbor, "Slopes"):FindFirstChild(key) and path(valley, key):IsA("MeshPart"), key)
+	end
 	local sky = path(game:GetService("Lighting"), "WinterSky")
 	assert(sky:IsA("Sky") and sky.SkyboxOrientation == Vector3.new(4, -90, 0), "Summit orientation")
 	local expected = {
@@ -77,10 +86,14 @@ if lobby then
 		Lodge = 1,
 		Shop = 1,
 		Outfitter = 1,
-		Moraine = 1,
-		Divide = 1,
+		Foothill = 1,
+		Saddle = 1,
+		Larches = 1,
+		Treeline = 1,
+		Thicket = 1,
 	}
 	local storage = game:GetService("ServerStorage")
+	local edgeCount = 0
 	for _, p in harbor:GetDescendants() do
 		local key = p:GetAttribute("AlpineSource")
 		if not key then
@@ -88,20 +101,29 @@ if lobby then
 		end
 		assert(typeof(key) == "string" and remaining[key] and remaining[key] > 0, p:GetFullName())
 		remaining[key] -= 1
-		assert(
-			p:IsA("MeshPart") and p.Anchored and not p.CanCollide and not p.CanTouch and not p.CanQuery,
-			p:GetFullName()
-		)
 		local group = assert(p.Parent).Name
+		local home = p:GetAttribute("ValleyOrigin")
+		local edge = home ~= nil
+		assert(p:IsA("MeshPart") and p.Anchored and not p.CanTouch, p:GetFullName())
+		assert(p.CanCollide == edge and p.CanQuery == edge, p:GetFullName())
+		if edge then
+			assert(group == "Woods" and p.Name == "Pine" and typeof(home) == "Vector3", p:GetFullName())
+			assert((p.Position - home).Magnitude <= 4.01, "Perimeter pine")
+			edgeCount += 1
+		end
 		local packageName = if group == "Woods"
 			then "SCS White Fir"
-			elseif group == "Slopes" then "SCS Hinterland"
+			elseif group == "Slopes" then "SCS High Valley"
 			elseif group == "Village" then "SCS Alpine Joinery"
 			else "SCS Railway Arcade"
 		local source = path(storage, packageName):FindFirstChild(key, true)
 		assert(source and source:IsA("MeshPart") and source.MeshId == p.MeshId, key)
 		if group == "Slopes" then
-			assert(p.TextureID ~= "" and p.TextureID == source.TextureID and not p.CastShadow, key)
+			assert(
+				p.TextureID == "rbxassetid://107455003650613" and p.TextureID == source.TextureID and not p.CastShadow,
+				key
+			)
+			assert((p.Size - source.Size / 0.28).Magnitude < 0.01 and p.CFrame.LookVector.Z > 0.999, key)
 			continue
 		end
 		local skin = p:FindFirstChildOfClass("SurfaceAppearance")
@@ -124,6 +146,7 @@ if lobby then
 			assert(skin.EmissiveMaskContent.Uri == mask and skin.EmissiveStrength > 0, "Window lighting " .. key)
 		end
 	end
+	assert(edgeCount == 24, "Perimeter pines")
 	for key, n in remaining do
 		assert(n == 0, "Missing " .. key)
 	end
@@ -267,7 +290,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: summit sky, 233 firs, 26 groves, 23 lit buildings, two hills, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

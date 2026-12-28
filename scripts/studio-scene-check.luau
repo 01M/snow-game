@@ -48,6 +48,22 @@ if lobby then
 	assert(harbor:GetAttribute("Revision") == 6, "Check the harbor installation")
 	assert(harbor:GetAttribute("TrimRevision") == 1, "Install the harbor trim package")
 	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
+	assert(harbor:GetAttribute("SkyRevision") == 1, "Install the summit sky")
+	local sky = path(game:GetService("Lighting"), "WinterSky")
+	assert(sky:IsA("Sky") and sky.SkyboxOrientation == Vector3.new(4, -90, 0), "Summit orientation")
+	local expected = {
+		SkyboxFt = "rbxassetid://116697100236423",
+		SkyboxBk = "rbxassetid://107400696920523",
+		SkyboxLf = "rbxassetid://96953538768308",
+		SkyboxRt = "rbxassetid://117128476694921",
+		SkyboxUp = "rbxassetid://113811124171328",
+		SkyboxDn = "rbxassetid://138259992153696",
+	}
+	for key, id in expected do
+		assert((sky :: any)[key] == id, "Check WinterSky." .. key)
+	end
+	local backup = path(game:GetService("ServerStorage"), "_HarborSkyRollback")
+	assert(path(backup, "WinterSky"):IsA("Sky") and path(backup, "Atmosphere"):IsA("Atmosphere"), "Sky backup")
 	local remaining: { [string]: number } = {
 		Fir = 10,
 		Spire = 6,
@@ -251,7 +267,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: 233 firs, 26 groves, 23 lit buildings, two hills, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: summit sky, 233 firs, 26 groves, 23 lit buildings, two hills, transit, plaza, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

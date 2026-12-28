@@ -87,6 +87,7 @@ node blender/estate/track.mjs "$out/estate"
 1. Базовая сцена из четырёх GLB → `Revision = 6`.
 2. Машины, скалы и площадь из трёх GLB → `TrimRevision = 1`.
 3. Лес, фасады и дальние склоны из четырёх GLB и двух масок → `AlpineRevision = 1`.
+4. [Панорама Summit](#панорама-summit) из шести PNG → `SkyRevision = 1`.
 
 Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
@@ -178,12 +179,33 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/foothills.py
 
 ## Небо и материалы
 
+### Панорама Summit
+
+В Lobby с `AlpineRevision = 1` выполните [studio-harbor-sky.luau](../scripts/studio-harbor-sky.luau) в Edit. Установщик использует готовые [ID граней](studio-world.md#свет-и-материалы). Для установки исходная панорама и повторная загрузка не нужны. В `ServerStorage._HarborSkyRollback` остаются копии `WinterSky` и `Atmosphere`. Для отката запустите тот же файл с `REMOVE = true`. Скрипт проверяет ID, поворот и изменяемые параметры дымки до записи. Если значения разошлись, сначала сверьте ручные правки.
+
+Для пересборки нужен исходный JPEG из Flow размером 2720 × 1530 с окончанием имени `99c3eeb4.jpg`. Файл хранится вне репозитория. [HarborSky.cs](../scripts/HarborSky.cs) проецирует его на шесть граней по 1536 × 1536 пикселей. Это обычная цветная текстура неба. Свет и дымку настраивает Studio. В PowerShell на Windows задайте `$panorama` как полный путь к оригиналу и используйте каталог `$out` из раздела «Модели».
+
+```powershell
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$tool = Join-Path $out 'HarborSky.exe'
+& $compiler /nologo /optimize+ /r:System.Drawing.dll /out:$tool scripts\HarborSky.cs
+if ($LASTEXITCODE) { throw 'Sky compiler failed' }
+& $tool $panorama "$out/Summit" 1536 1074 614
+if ($LASTEXITCODE) { throw 'Sky projection failed' }
+```
+
+Последние два числа задают пик на исходнике в пикселях от левого верхнего угла. Размер `0` даёт только пробные виды `RawView`, `RawJoin`, `Harbor` и `Join`. Полная сборка сверяет цвета на 12 рёбрах и в 8 углах. Загружайте только `Skybox*.png` по названиям свойств. Код учитывает поворот полярных граней в Studio и разворот неба на −90° вокруг Y. Используйте `SkyboxOrientation = (4, −90, 0)`. Наклон на 4° поднимает хребет над лесом. Для уже загруженных изображений берите ID из таблицы, потому что суффиксы исходных названий четырёх боковых граней в аккаунте соответствуют направлениям до разворота.
+
+В Studio проверьте вершину над поездом с площади, затем поднимите камеру со льда и от павильона наград. Облака должны переходить через верхние углы без цветных клиньев.
+
+### Дневное небо и материалы
+
 ```powershell
 blender -b --factory-startup --python-exit-code 1 -P blender/winter_day.py -- "$out/sky" 1536
 blender -b --factory-startup --python-exit-code 1 -P blender/winter_materials/build.py -- "$out/surfaces"
 ```
 
-[winter_day.py](../blender/winter_day.py) строит два комплекта по шесть граней, `clear` и `slate`. [alpine_sky.py](../blender/alpine_sky.py) рассчитывает горы, использует [skybox.py](../blender/skybox.py) и проверяет 12 пар рёбер. Для дневного варианта боковые грани в Studio меняются местами. Файл `alpine_rt.png` идёт в `SkyboxLf`, а `alpine_lf.png` — в `SkyboxRt`. Отдельный запуск старых генераторов неба даёт прежнее освещение.
+[winter_day.py](../blender/winter_day.py) строит два комплекта по шесть граней, `clear` и `slate`. [alpine_sky.py](../blender/alpine_sky.py) рассчитывает горы, использует [skybox.py](../blender/skybox.py) и проверяет 12 пар рёбер. В House для дневного варианта боковые грани в Studio меняются местами. Файл `alpine_rt.png` идёт в `SkyboxLf`, а `alpine_lf.png` — в `SkyboxRt`. К граням Summit эта перестановка не применяется.
 
 [build.py](../blender/winter_materials/build.py) также работает с обычным Python и NumPy. Для такого запуска оставьте разделитель `--` перед каталогом вывода.
 

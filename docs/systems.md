@@ -112,6 +112,7 @@ Buying a tool requires its shed prompt. Tool upgrades use `BuyToolUpgrade`. Back
 - Finishing the tire tracks starts [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau). It opens the street gate and sets `DepartureAt`. After the two-second warning the collider switches off. [DrivewayClient](../src/house/client/DrivewayClient.client.luau) follows [DrivePath](../src/house/replicated/SnowGame/DrivePath.luau) while the server schedules removal of the vehicle.
 - The wagon's rear axle follows a quarter circle of radius 16.5 studs onto the street, heading toward +X at Z = 49.4. The front wheels steer up to 16°. Each wheel's rotation comes from its own travel distance and its `Rest` transform, so a vehicle that streams in during the turn picks up at the correct angle.
 - At completion the server records route credit for players present with at least one portion of work in that zone. `RewardLightsClient` reads the route masks in front and the Backyard score in 20% increments up to 80%. The 18 festoon bulbs use orders 5–22 and join the wave when Backyard finishes. `BackyardLights` handles the final fence display.
+- [RinkGlints](../src/house/client/RinkGlints.client.luau) projects lit festoon bulbs onto the [Skate](studio-world.md#skate) ice. Each streak follows the ray from the camera to a mirrored bulb and fades within the shoreline. No reflections are allocated while the festoon is dark. Removing the streamed surface drops the effects. The glacier tint and blade cuts remain visible in Edit.
 
 ### Weather
 

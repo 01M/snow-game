@@ -18,7 +18,7 @@ local function check()
 	end
 	local ids = {}
 	local atlas: string? = nil
-	assert(#names == #templates:GetChildren())
+	assert(#names == #templates:GetChildren(), "Check template count")
 	for _, id in names do
 		local p = visual.make(id, Vector3.new(2, 1.4, -7), 0.17)
 		p.Parent = box
@@ -32,43 +32,54 @@ local function check()
 	end
 	local scarf = box:FindFirstChild("Scarf") :: MeshPart
 	scarf:SetAttribute("LostItem", "Scarf")
-	assert(not visual.available(scarf, 42, "", true))
+	assert(not visual.available(scarf, 42, "", true), "Missing eligibility")
 	scarf:SetAttribute("Eligible_42", true)
-	assert(not visual.available(scarf, 42, nil, true))
-	assert(not visual.available(scarf, 42, "", false))
-	assert(visual.available(scarf, 42, "", true) and not visual.available(scarf, 43, "", true))
-	assert(visual.available(scarf, 42, "Keys,Scarf", true))
+	assert(not visual.available(scarf, 42, nil, true), "Missing collection")
+	assert(not visual.available(scarf, 42, "", false), "Inactive round")
+	assert(visual.available(scarf, 42, "", true) and not visual.available(scarf, 43, "", true), "Player eligibility")
+	assert(visual.available(scarf, 42, "Keys,Scarf", true), "Unpaid duplicate")
 	scarf:SetAttribute("DuplicatePaid", true)
-	assert(not visual.available(scarf, 42, "Keys,Scarf", true) and visual.available(scarf, 42, "Keys", true))
+	assert(
+		not visual.available(scarf, 42, "Keys,Scarf", true) and visual.available(scarf, 42, "Keys", true),
+		"Duplicate credit"
+	)
 	scarf:SetAttribute("Eligible_42", false)
-	assert(not visual.available(scarf, 42, "", true))
+	assert(not visual.available(scarf, 42, "", true), "Expired eligibility")
 	local ice = box:FindFirstChild("Ice") :: MeshPart
 	local gold = box:FindFirstChild("Gold") :: MeshPart
 	for _, part in { ice, gold } do
 		part:SetAttribute("FindFloor", 1.4)
 		visual.expose(part, nil)
-		assert(part.Transparency == 1)
+		assert(part.Transparency == 1, "Hidden find")
 		for _, h in { 3.8, 2.1, 1.4 } do
 			visual.expose(part, h)
-			assert(part.Transparency == 0)
+			assert(part.Transparency == 0, "Revealed find")
 			if part == ice then
-				assert(math.abs(part.Position.Y - part.Size.Y / 2 - 1.4) < 0.001)
-				assert(part.Position.Y + part.Size.Y / 2 > h + 0.38)
+				assert(math.abs(part.Position.Y - part.Size.Y / 2 - 1.4) < 0.001, "Ice base height")
+				assert(part.Position.Y + part.Size.Y / 2 > h + 0.38, "Ice above snow")
 			else
-				assert(part.Position.Y > h)
+				assert(part.Position.Y > h, "Gold above snow")
 			end
 		end
 		visual.expose(part, nil)
-		assert(part.Transparency == 1)
+		assert(part.Transparency == 1, "Reburied find")
 	end
-	assert(visual.floor("Backyard", 1, -4, -115) == 1.117)
-	assert(not visual.floor("Backyard", 1, 16, -115))
-	assert(visual.floor("Yard", 1, 0, 30) > 1 and visual.floor("Yard", 1, 14, 0) == 1)
-	assert(visual.floor("Veranda", 2.4, 0, -49) == 2.4)
+	if workspace:FindFirstChild("Skate") then
+		assert(math.abs(visual.floor("Backyard", 1, -4, -115) - 1.128) < 0.0001, "Skate ice height")
+		assert(math.abs(visual.floor("Backyard", 1, -1, -98) - 1.109) < 0.0001, "Skate landing height")
+		assert(not visual.floor("Backyard", 1, -3, -97), "Landing drift")
+		assert(not visual.floor("Backyard", 1, 3.6, -99), "Hockey box and pucks")
+		assert(not visual.floor("Backyard", 1, -1, -102), "Landing ice edge")
+	else
+		assert(visual.floor("Backyard", 1, -4, -115) == 1.117, "Original pond height")
+	end
+	assert(not visual.floor("Backyard", 1, 16, -115), "Ice rim")
+	assert(visual.floor("Yard", 1, 0, 30) > 1 and visual.floor("Yard", 1, 14, 0) == 1, "Yard path")
+	assert(visual.floor("Veranda", 2.4, 0, -49) == 2.4, "Porch height")
 	for _, h in { 360, 840, 1080 } do
 		local hat = visual.promptOffset(false, h)
 		local tall = visual.promptOffset(true, h)
-		assert(hat.Y > 36 and tall.Y > hat.Y and tall.Y + 36 < h / 2)
+		assert(hat.Y > 36 and tall.Y > hat.Y and tall.Y + 36 < h / 2, "Prompt layout")
 	end
 	for _, slot in finds.GnomeSpots do
 		local gnome = visual.make("Gnome", slot.Position, math.rad(slot.Yaw))
@@ -76,13 +87,14 @@ local function check()
 		local original = gnome.CFrame
 		local snow = slot.Position.Y + 2.2
 		visual.seatGnome(gnome, snow)
-		assert(gnome.Position.Y > snow and gnome.Position.Y - gnome.Size.Y / 2 < snow)
+		assert(gnome.Position.Y > snow and gnome.Position.Y - gnome.Size.Y / 2 < snow, "Gnome in snow")
 		visual.seatGnome(gnome, nil)
 		assert(
 			(gnome.Position - original.Position).Magnitude < 0.001
-				and gnome.CFrame.LookVector:Dot(original.LookVector) > 0.999
+				and gnome.CFrame.LookVector:Dot(original.LookVector) > 0.999,
+			"Restored gnome transform"
 		)
-		assert(math.abs(gnome.Position.Y - gnome.Size.Y / 2 - slot.Position.Y) < 0.0001)
+		assert(math.abs(gnome.Position.Y - gnome.Size.Y / 2 - slot.Position.Y) < 0.0001, "Restored gnome height")
 		gnome:Destroy()
 	end
 	return ("PASS | %d unique meshes, common atlas, %d poses, floor, exposure, eligibility"):format(

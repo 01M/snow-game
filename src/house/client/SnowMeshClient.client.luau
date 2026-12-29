@@ -667,6 +667,8 @@ local function updateBlocks(z)
 	end
 	local c = z.zc.Center
 	local groundY = z.zc.GroundTopY
+	-- У блоков нет подъёма меша. На катке тонкий последний слой должен быть выше льда.
+	local minimum = if z.zc.Name == "Backyard" then MIN_VISIBLE_HEIGHT + Y_LIFT else MIN_VISIBLE_HEIGHT
 	for k in touched do
 		local cell = z.cells[k]
 		if not cell then
@@ -689,13 +691,10 @@ local function updateBlocks(z)
 			local cap = z.zc:depthAt(wx, wz) * DRIFT_CAP
 			local vh = if sum <= 0
 				then FROST_HEIGHT + Y_LIFT
-				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
+				else math.max(minimum, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
 			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
 			if sum > 0 then
-				vh = math.max(
-					MIN_VISIBLE_HEIGHT,
-					SnowRelief.settle(SnowRelief.shape(vh, h, h, z.wind[mid], 1), z.limits[mid])
-				)
+				vh = math.max(minimum, SnowRelief.settle(SnowRelief.shape(vh, h, h, z.wind[mid], 1), z.limits[mid]))
 			end
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)

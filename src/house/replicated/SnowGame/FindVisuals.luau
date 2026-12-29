@@ -7,11 +7,19 @@ local FindVisuals = {}
 -- из blender/estate/surface.py, не кладём мелкие вещи в высокий бортик катка.
 function FindVisuals.floor(zone: string, ground: number, x: number, z: number): number?
 	if zone == "Backyard" then
+		local skate = workspace:FindFirstChild("Skate")
 		local r = ((x + 4) / 20.55) ^ 2 + ((z + 115) / 11.25) ^ 2
 		if r < 0.72 then
-			return ground + 0.117
+			return ground + (if skate then 0.128 else 0.117)
 		elseif r < 1.69 then
 			return nil
+		end
+		-- У настила и ящика с шайбами исключаем снежные валики, середина свободна.
+		if skate and z >= -101.5 and z <= -95 and x >= -4.5 and x <= 4.5 then
+			if x < -2.5 or x > 1.5 then
+				return nil
+			end
+			return ground + 0.109
 		end
 		if x >= -45 and x <= 15 and math.abs(z + 91.45 + 2.6 * math.sin((x + 44) / 16)) <= 1 then
 			return ground + 0.095

@@ -637,6 +637,62 @@ for _, key in { "Driveway", "SideYard", "Backyard" } do
 	local face = path(workspace, "Blockout.Fences.Gate_" .. key .. ".GateModel.Snow")
 	assert(face:IsA("BasePart") and face.Size.X > 6.5 and face.Size.Y > 2, "Gate plate needs a snow cap: " .. key)
 end
+local function checkSkate()
+	local layer = path(workspace, "Skate")
+	assert(
+		layer:IsA("Model")
+			and layer.ModelStreamingMode == Enum.ModelStreamingMode.Atomic
+			and layer:GetAttribute("Revision") == 1
+			and layer:GetAttribute("Size") == #layer:GetDescendants(),
+		"Check Skate layer"
+	)
+	local film = active("SkateWash", 1)[1]
+	assert(
+		film:IsA("MeshPart")
+			and film == path(layer, "Wash")
+			and ice:IsA("MeshPart")
+			and film.MeshId == ice.MeshId
+			and (film.Position - ice.Position - Vector3.new(0, 0.011, 0)).Magnitude < 0.001
+			and (film.Size - ice.Size).Magnitude < 0.001
+			and film.Transparency > 0
+			and film.Transparency < 1,
+		"Check ice height and shape"
+	)
+	local counts: { [string]: number } = {}
+	for _, v in layer:GetDescendants() do
+		if v:IsA("Beam") or v:IsA("BasePart") then
+			counts[v.Name] = (counts[v.Name] or 0) + 1
+		end
+		if v:IsA("BasePart") then
+			assert(v.Anchored and not v.CanQuery and not v.CanCollide and not v.CanTouch and not v.CastShadow, v.Name)
+			if v.Name == "Tread" then
+				assert(
+					math.abs(v.Position.Y + v.Size.Y / 2 - 1.109) < 0.001
+						and v.MaterialVariant == "SCS Valley Pine"
+						and v.Position.X + v.Size.X / 2 < 3
+						and v.Position.Z - v.Size.Z / 2 > -101.5,
+					"Check tread and puck clearance"
+				)
+			end
+		elseif v:IsA("Beam") then
+			assert(
+				v.Attachment0
+					and v.Attachment1
+					and v.Attachment0.Parent == film
+					and v.Attachment1.Parent == film
+					and not v.FaceCamera
+					and v.Enabled,
+				"Check surface mark " .. v.Name
+			)
+		end
+	end
+	assert(counts.Tread == 9 and counts.Pin == 18 and counts.Wet == 10 and counts.TreadMark == 25, "Check landing")
+	assert(
+		counts.OutsideEdge == 2 and counts.InsideEdge == 2 and counts.Brake == 13 and counts.Hoarfrost == 17,
+		"Check skate cuts"
+	)
+end
+checkSkate()
 local function touring(vehicle: Instance, hero: boolean)
 	assert(
 		vehicle:IsA("Model")
@@ -686,4 +742,4 @@ assert(lamps == 2, "Check entry lights")
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, Skate, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

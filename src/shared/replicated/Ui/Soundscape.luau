@@ -23,8 +23,7 @@ local clips: { [string]: Clip } = {
 	reward = { id = 9126073001, start = 0.075, gain = 0.65, speed = 1, gap = 0.56 },
 	zone = { id = 9126073318, start = 0.08, gain = 0.56, speed = 0.88, gap = 0.72, yard = true },
 	full = { id = 9113260462, start = 0.295, gain = 0.17, speed = 1.19, gap = 1.3, yard = true },
-	sale = { id = 9113704038, start = 0.16, gain = 0.32, speed = 1.12, gap = 0.85, yard = true },
-	steam = { id = 9118884046, start = 0.785, gain = 0.09, speed = 1.03, gap = 1.2, yard = true },
+	sale = { id = 9113704038, start = 0.16, gain = 0.23, speed = 1.12, gap = 0.85, yard = true },
 }
 
 local voices: { [string]: AudioPlayer } = {}

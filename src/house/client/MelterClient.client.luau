@@ -8,10 +8,13 @@ local batch = snow:WaitForChild("Remotes"):WaitForChild("MelterBatch") :: Remote
 local flight = require(snow:WaitForChild("Config")).MelterTossTime
 local lite = require(snow:WaitForChild("ToolUse")).isLite()
 local Ui = require(storage:WaitForChild("Shared"):WaitForChild("Ui"))
+local YardAudio = require(storage:WaitForChild("Shared"):WaitForChild("YardAudio"))
 
 -- Times relative to snow arriving, then to the valve closing.
 local OPEN = 0.17
 local HIT = OPEN + 0.235
+local FLOW_START = HIT - 0.035 -- Lead in just before the water reaches the pan.
+local FLOW_END = 0.255
 local DRIP = 0.19
 local LAST_DRIP = 0.66
 local GATHER = 0.155
@@ -70,7 +73,7 @@ local function spray(bead: MeshPart, surface: CFrame, scale: number)
 	return pool, draw
 end
 
-local function plumbing(kit: Model)
+local function plumbing(kit: Model, primary: boolean)
 	local wheel = kit:FindFirstChild("Handwheel") :: MeshPart
 	local pool = kit:FindFirstChild("Pool") :: MeshPart
 	local water = kit:FindFirstChild("Water") :: MeshPart
@@ -92,7 +95,7 @@ local function plumbing(kit: Model)
 			wheel.CFrame = closed * CFrame.Angles(0, 0, math.rad(153) * lift)
 		end
 		local head = math.clamp((age - OPEN) / 0.235, 0, 1) ^ 2
-		local cut = math.clamp(tail / 0.255, 0, 1) ^ 2
+		local cut = math.clamp(tail / FLOW_END, 0, 1) ^ 2
 		local length = head - cut
 		if length > 0.025 then
 			local flow = math.min(smooth((age - 0.13) / 0.24), 1 - smooth((tail + 0.21) / 0.52))
@@ -166,7 +169,8 @@ local function plumbing(kit: Model)
 			(piece :: MeshPart).Transparency = 1
 		end
 	end
-	return draw, reset, splashes
+	local rim = kit:FindFirstChild("Ice") :: BasePart
+	return draw, reset, splashes, YardAudio.melter(primary, rim.Position, wheel.Position, surface.Position)
 end
 
 local mounted: { [Model]: boolean } = {}
@@ -194,8 +198,9 @@ local function mount(model: Model, zone: BasePart, primary: boolean)
 		needle.CFrame = pivot * CFrame.fromAxisAngle(axis, math.rad(118 - 132 * heat)) * rest
 	end
 	gauge(0)
-	local draw, reset, splashes = plumbing(kit)
+	local draw, reset, splashes, sounds = plumbing(kit, primary)
 	local started, shut, pressure, last = 0, 0, 0, -1
+	local previousAge, previousTail = 0, -math.huge
 	local reduced = false
 	local active: RBXScriptConnection? = nil
 	local live = true
@@ -204,19 +209,39 @@ local function mount(model: Model, zone: BasePart, primary: boolean)
 			active:Disconnect()
 			active = nil
 		end
+		sounds.stop()
 		reset()
 		gauge(0)
 	end
 	local function update()
 		local now = os.clock()
 		local age, tail = now - started, now - shut
-		if tail >= LAST_HIT + 0.42 then
+		if tail >= LAST_HIT + 0.42 or workspace:GetAttribute("MatchState") ~= "playing" then
 			stop()
 			return
 		end
 		local kick = if reduced then 0 else math.sin(age * 22) * math.exp(-age * 4) * 0.21
 		gauge(pressure * smooth(age / 0.29) * (1 - smooth((tail + 0.32) / 1.07)) * (1 - kick))
 		draw(age, tail, pressure, reduced)
+		-- Use the same clock as the jet. Another delivery can move shutoff
+		-- backwards in this timeline without restarting the running water.
+		if age >= FLOW_START and tail < FLOW_END then
+			local gain = pressure * (0.16 + 0.84 * smooth((age - FLOW_START) / 0.065))
+			sounds.flow(previousAge < FLOW_START, gain * (1 - smooth((tail + 0.11) / (FLOW_END + 0.11))))
+		elseif tail >= FLOW_END and previousTail < FLOW_END then
+			sounds.flow(false, 0)
+		end
+		if previousTail < -0.32 and tail >= -0.32 and tail < 0.05 then
+			sounds.valve(false)
+		end
+		if not reduced then
+			if previousTail < FIRST_HIT and tail >= FIRST_HIT and tail < FIRST_HIT + 0.15 then
+				sounds.drop(false)
+			elseif previousTail < LAST_HIT and tail >= LAST_HIT and tail < LAST_HIT + 0.15 then
+				sounds.drop(true)
+			end
+		end
+		previousAge, previousTail = age, tail
 	end
 	local function receive(target: BasePart?, _origin: Vector3, amount: number)
 		if target ~= zone then
@@ -226,7 +251,7 @@ local function mount(model: Model, zone: BasePart, primary: boolean)
 		if primary and not calm then
 			task.wait(flight)
 		end
-		if not live or not model:IsDescendantOf(yard) then
+		if not live or not model:IsDescendantOf(yard) or workspace:GetAttribute("MatchState") ~= "playing" then
 			return
 		end
 		local now = os.clock()
@@ -234,19 +259,22 @@ local function mount(model: Model, zone: BasePart, primary: boolean)
 		if not active or now >= shut then
 			stop()
 			started = now
+			previousAge, previousTail = 0, -math.huge
 			reduced = calm
 			pressure = 0.49 + 0.51 * load
+			sounds.valve(true)
 			active = run.Heartbeat:Connect(update)
 		else
 			pressure = math.min(1, pressure + 0.12 + 0.25 * load)
 		end
 		shut = math.max(shut, now + 0.91 + 0.87 * load)
-		if not reduced and now - last > 0.28 then
+		if now - last > 0.28 then
 			last = now
-			if steam then
+			sounds.load(pressure)
+			if not reduced and steam then
 				steam:Emit(if lite then 3 else 8)
 			end
-			if stack then
+			if not reduced and stack then
 				stack:Emit(if lite then 2 else 5)
 			end
 		end
@@ -262,6 +290,7 @@ local function mount(model: Model, zone: BasePart, primary: boolean)
 		ancestry:Disconnect()
 		connection:Disconnect()
 		stop()
+		sounds.destroy()
 		needle.CFrame = home
 		splashes:Destroy()
 	end)

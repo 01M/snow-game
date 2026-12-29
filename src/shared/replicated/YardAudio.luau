@@ -60,7 +60,7 @@ type Voice = {
 	began: number,
 }
 local voices: { [string]: Voice } = {}
-local function voice(name: string, id: number, near: number, range: number)
+local function newVoice(name: string, id: number, near: number, range: number): Voice
 	local point = Instance.new("Attachment")
 	point.Name = group .. "_" .. name
 	point.Parent = workspace.Terrain
@@ -76,7 +76,11 @@ local function voice(name: string, id: number, near: number, range: number)
 	player.Volume = 0
 	player.Parent = bus
 	wire(player, speaker)
-	voices[name] = { player = player, point = point, range = range, began = -math.huge }
+	return { player = player, point = point, range = range, began = -math.huge }
+end
+
+local function voice(name: string, id: number, near: number, range: number)
+	voices[name] = newVoice(name, id, near, range)
 end
 
 if ReplicatedStorage:FindFirstChild("SnowGame") then
@@ -101,8 +105,7 @@ end
 
 -- Never queue an impact while its recording or the scenery loads. The same
 -- voice is reused after each strike, even in a four-player match.
-local function strike(name: string, pos: Vector3, start: number, finish: number, gain: number, speed: number)
-	local v = voices[name]
+local function strike(v: Voice, pos: Vector3, start: number, finish: number, gain: number, speed: number)
 	local now = os.clock()
 	if not v or now - v.began < 0.14 or not audible(v, pos) then
 		return
@@ -123,25 +126,87 @@ end
 function YardAudio.puck(pos: Vector3, event: "hit" | "net", strength: number?)
 	local power = math.clamp(strength or 1, 0, 1)
 	if event == "hit" then
-		strike("hit", pos, 0.122, 0.87, 0.21 * power, 0.93 + 0.11 * power)
+		strike(voices.hit, pos, 0.122, 0.87, 0.21 * power, 0.93 + 0.11 * power)
 	else
 		-- End before the second contact and the distant voices in the recording.
-		strike("net", pos, 0.13, 0.46, 1.05 * power, 0.8 + 0.1 * power)
+		strike(voices.net, pos, 0.13, 0.46, 1.05 * power, 0.8 + 0.1 * power)
 	end
 end
 
 function YardAudio.gate(pos: Vector3, duration: number)
-	strike("gate", pos, 0.231, 1.12, 0.21, math.clamp(0.69 / duration, 0.76, 1.1))
+	strike(voices.gate, pos, 0.231, 1.12, 0.21, math.clamp(0.69 / duration, 0.76, 1.1))
 end
 
 function YardAudio.snow(pos: Vector3)
-	strike("snow", pos, 0, 0.94, 0.14, 1.05)
+	strike(voices.snow, pos, 0, 0.94, 0.14, 1.05)
 end
 
 local function stop(v: Voice)
 	if v.player.IsPlaying then
 		v.player:Stop()
 	end
+end
+
+-- Each receiver owns its voices until stream-out. Nearby sales on the other
+-- machine and snow falling off the roof must never move or steal a playing cue.
+function YardAudio.melter(primary: boolean, hopper: Vector3, wheel: Vector3, pan: Vector3)
+	local prefix = if primary then "Melter" else "SideMelter"
+	local pitch = if primary then 1 else 1.14
+	local level = if primary then 1 else 0.84
+	local snow = newVoice(prefix .. "Load", 9125965053, 13, 49) -- Semi-deep snow impact
+	local steam = newVoice(prefix .. "Pressure", 9118884046, 12, 43)
+	local lever = newVoice(prefix .. "Valve", 9125626478, 11, 40) -- Crank and metal latch
+	local water = newVoice(prefix .. "Stream", 9114612188, 12, 42) -- Glass pot into bowl
+	local drip = newVoice(prefix .. "Drip", 9126190492, 9, 29) -- Isolated drops into a filled bowl
+	local all = { snow, steam, lever, water, drip }
+	local stream = water.player
+	stream.Looping = true
+	stream.LoopRegion = NumberRange.new(0.48, 2.28)
+	local function silence()
+		for _, v in all do
+			stop(v)
+		end
+	end
+	return {
+		load = function(pressure: number)
+			local weight = level * pressure
+			strike(snow, hopper, 0, 0.68, 0.36 * weight, (1.02 - 0.21 * pressure) * pitch)
+			strike(steam, hopper, 0.57, 1.97, 0.105 * weight, 0.98 * pitch)
+		end,
+		valve = function(opening: boolean)
+			if opening then
+				strike(lever, wheel, 0, 0.74, 0.38 * level, 1.13 * pitch)
+			else
+				strike(lever, wheel, 0.15, 0.78, 0.28 * level, 0.92 * pitch)
+			end
+		end,
+		flow = function(begin: boolean, gain: number)
+			-- Start once at contact. Only the steady middle loops on long loads.
+			if begin then
+				strike(water, pan, 0.27, 2.4, 0, 0.88 * pitch)
+			end
+			if gain <= 0 then
+				stop(water)
+			else
+				stream.Volume = 0.65 * gain * level
+			end
+		end,
+		drop = function(last: boolean)
+			if last then
+				strike(drip, pan, 1.096, 1.41, 0.235 * level, 1.12 * pitch)
+			else
+				strike(drip, pan, 0.254, 0.465, 0.31 * level, 0.86 * pitch)
+			end
+		end,
+		stop = silence,
+		destroy = function()
+			silence()
+			for _, v in all do
+				v.player:Destroy()
+				v.point:Destroy()
+			end
+		end,
+	}
 end
 
 -- The two passes are finite recordings. Seek once on entering earshot,

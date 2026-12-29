@@ -424,12 +424,6 @@ do
 		local value = player:GetAttribute("SnowSold") or 0
 		if value > sold and workspace:GetAttribute("MatchState") == "playing" then
 			Ui.Sound.play("sale")
-			local character = player.Character
-			local pos = if character then character:GetPivot().Position else nil
-			local zone = if pos then Guidance.sellZone(pos) else nil
-			if pos and zone and (zone.Position - pos).Magnitude < 14 then
-				Ui.Sound.play("steam")
-			end
 			if hud.Enabled and not Ui.Motion.reduced() then
 				packArt.Rotation = -19
 				lift.Scale = 0.91

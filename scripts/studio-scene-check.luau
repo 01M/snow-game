@@ -386,6 +386,96 @@ if lobby then
 	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train lights and snow, transit, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
+local house = path(workspace, "Homestead")
+local rollback = path(game:GetService("ServerStorage"), "_HomesteadRollback")
+assert(house:GetAttribute("Revision") == 1, "Install House Homestead after AlpineEstate 9")
+assert(
+	rollback:GetAttribute("Count") == #rollback:GetChildren()
+		and rollback:GetAttribute("SceneSize") == #house:GetDescendants(),
+	"Check House rollback"
+)
+local required = {
+	SnowBasin = 8,
+	AcrossTheRoad = 10,
+	Woodland = 101,
+	GardenFirs = 38,
+	FirstThaw = 3,
+	CedarHouse = 5,
+	Workshop = 5,
+	Rink = 5,
+	Toboggans = 3,
+}
+local total = 0
+for name, size in required do
+	local group = path(house, name)
+	assert(#group:GetChildren() == size, "Check Homestead." .. name)
+	for _, mesh in group:GetChildren() do
+		assert(
+			mesh:IsA("MeshPart")
+				and mesh.MeshId ~= ""
+				and mesh.Anchored
+				and not mesh.CanCollide
+				and not mesh.CanTouch
+				and not mesh.CanQuery,
+			"Unsafe decoration " .. mesh:GetFullName()
+		)
+		local surface = mesh:FindFirstChildOfClass("SurfaceAppearance")
+		if name == "SnowBasin" then
+			assert(mesh.TextureID == "rbxassetid://132955872207159", mesh.Name)
+		else
+			assert(
+				surface and surface.ColorMap ~= "" and surface.NormalMap ~= "" and surface.RoughnessMap ~= "",
+				"Missing material " .. mesh.Name
+			)
+			if
+				name == "CedarHouse"
+				or name == "AcrossTheRoad"
+				or mesh.Name == "WorkshopGlass"
+				or mesh.Name == "Stove"
+			then
+				local id = if name == "CedarHouse"
+					then "83764242186719"
+					elseif name == "AcrossTheRoad" then "106448291316083"
+					else "113146020558395"
+				assert(
+					surface.EmissiveMaskContent.Uri == "rbxassetid://" .. id and surface.EmissiveStrength > 0,
+					"Missing lamp mask " .. mesh.Name
+				)
+			end
+		end
+		total += 1
+	end
+end
+local basin = path(house, "SnowBasin")
+assert(basin:IsA("Model") and basin.ModelStreamingMode == Enum.ModelStreamingMode.Persistent, "Snow Basin streaming")
+local lake = path(workspace, "AlpineEstate.Pond.Lake")
+local ice = path(house, "Rink.PondGlass")
+assert(
+	lake:IsA("MeshPart")
+		and lake.Transparency == 1
+		and ice:IsA("MeshPart")
+		and (ice.Position - lake.Position).Magnitude < 0.05
+		and (ice.Size - lake.Size).Magnitude < 0.05,
+	"Check pond overlay"
+)
+assert(
+	total == 178
+		and not workspace.Blockout:FindFirstChild("Town")
+		and not workspace.Blockout:FindFirstChild("Neighborhood"),
+	"Duplicate scenery"
+)
+local trunks = 0
+for _, item in path(workspace, "Blockout.Trees"):GetDescendants() do
+	if item:IsA("BasePart") then
+		assert(
+			item.Name == "TrunkCollision" and item.CanCollide and item.Transparency == 1,
+			"Check gameplay tree " .. item.Name
+		)
+		trunks += 1
+	end
+end
+assert(trunks == 3, "Missing gameplay trunks")
+
 for _, prompt in active("PricePrompt", 4) do
 	assert(prompt:IsA("ProximityPrompt") and prompt:HasTag("Localized"), prompt.Name)
 end
@@ -399,4 +489,4 @@ assert(car:IsA("Model") and car.ModelStreamingMode == Enum.ModelStreamingMode.At
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, materials, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

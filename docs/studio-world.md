@@ -5,6 +5,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 | Задача | Где искать |
 | --- | --- |
 | Перенести точку сдачи, лавку или калитку | [Участок House Map](#house-map) |
+| Установить или откатить оформление House Map | [Homestead](#homestead) |
 | Сопоставить инструмент, витрину и иконку | [Инструменты](#инструменты) |
 | Найти номер грузовика, площадку очереди и табло | [Депо Lobby](#lobby) |
 | Восстановить освещение или проверить покрытие | [Свет и материалы](#свет-и-материалы) |
@@ -14,7 +15,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-Для переноса старой версии этих сцен после подключения Rojo выполни в режиме Edit нужные файлы по одному. В House с AlpineEstate 9 это [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau).
+При переносе старой сцены запускай файлы по одному в Edit после подключения Rojo. В House с AlpineEstate 9 сначала подготовь [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). Затем установи [Homestead](#homestead).
 
 В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Сверь [пакеты Winter Harbor](art.md#winter-harbor) и продолжи с нужного этапа.
 
@@ -29,13 +30,35 @@ Rojo управляет деревьями скриптов из [house.project.
 
 Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
-На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House у `Blockout.Town` установлен `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
+На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House модель `Homestead.SnowBasin` использует `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
 Далее пути к объектам начинаются от `Workspace`, если служба не указана. Координаты даны в studs в порядке X, Y, Z. В таблицах размеры перечислены в том же порядке.
 
 ## House Map
 
 Камера `StarterPlayer.CameraMode = LockFirstPerson`, минимальная и максимальная дистанции 0,5. Старт игрока — `SpawnLocation` в `(0, 1.5, 37)`. Журнал и магазин освобождают курсор на время работы с окном.
+
+### Homestead
+
+Устанавливай Homestead в **House Map** (`77433112786408`) в режиме **Edit** поверх [AlpineEstate 9](#alpineestate). При переносе старой сцены сначала выполни [studio-house-world.luau](../scripts/studio-house-world.luau). Ему нужна исходная модель `Blockout.Neighborhood`.
+
+1. Помести [восемь исходных моделей](art.md#homestead) непосредственно в `ServerStorage` House под именами из таблицы. Установщик находит меши по имени и назначает маски свечения копиям. Сохрани исходники без изменений.
+2. Выполни [studio-house-homestead.luau](../scripts/studio-house-homestead.luau) с `REMOVE = false`. Ожидаются 178 деталей, атрибут `Revision = 1` на `Workspace.Homestead` и архив `ServerStorage._HomesteadRollback`. Повторный запуск возвращает `Already installed`. Место публикует только Олег.
+3. В Edit запусти [проверку сцены](../scripts/studio-scene-check.luau) и [проверку участка](../scripts/studio-lot-check.luau). В Play с [TestSave](../CLAUDE.md#saves-and-testsave) проверь подсказки магазинов, расчищенные дорожки, лёд, подсветку зон и вид через дорогу.
+
+| Внутри `Workspace.Homestead` | Что проверить |
+| --- | --- |
+| `SnowBasin`, `AcrossTheRoad`, `Woodland` | У горного фона режим `Persistent`. Препятствиями остаются три исходных ствола `Blockout.Trees.Pine.TrunkCollision`. |
+| `GardenFirs` | 38 хвойных деревьев на местах стволов из `AlpineLight.DwarfPines` и `AlpineEstate.Needles`. Обе исходные группы хранятся в архиве. |
+| `FirstThaw` | `YardThaw` и `SideThaw` повторяют изгибы дорожек. В `SaltedDrive` оставлен вырез для решётки при Z = 8. Плиты и игровые поля снега сохранены. |
+| `CedarHouse`, `Workshop` | Отделка совмещена с прежними корпусами дома и мастерской. Подсказки и цены полок остаются в `ToolShop`. |
+| `Rink`, `Toboggans` | `PondGlass` повторяет форму скрытого `AlpineEstate.Pond.Lake`. Сохранены `Floe`, `Goal`, `Festoon` и коллизии скамеек при X = ±8, Z = −97. Шаблон `Toboggan` заменяет три модели санок. |
+
+У всех новых мешей включён `Anchored` и выключены `CanCollide`, `CanQuery` и `CanTouch`. У моделей `FirstThaw`, `CedarHouse`, `Workshop` и `Rink` режим стриминга `Atomic`.
+
+**Откат.** В архиве каждая запись `Park` хранит снятый объект и ссылку на его прежнего родителя. Там находятся `Blockout.Town`, `Blockout.Neighborhood`, `AlpineLight.FirLine`, снятые деревья, детали скамеек, санки и соседние проезды. В `Properties` сохранены прежние настройки освещения и прозрачность льда, в дочерних `Installed` — значения после установки.
+
+Перед переустановкой или откатом AlpineEstate запусти тот же установщик Homestead с `REMOVE = true` и проверь ответ `Restored original House scene`. При расхождении числа записей архива (`Count`), числа потомков сцены (`SceneSize`) или значений `Installed` сначала сверь ручные правки. Удаление папки `Homestead` вручную оставит прежние объекты в архиве и изменённый свет в сцене.
 
 ### Снег и проходы
 
@@ -66,13 +89,13 @@ Rojo управляет деревьями скриптов из [house.project.
 | Backyard | Открытая калитка `GardenGate` при Z = −88 стоит за игровыми воротами `Gate_Backyard`. У `ArrivalGate` и `GardenGate` коллизии выключены. `Bathhouse` — баня с вырезом X от −47 до −31, Z от −140 до −129. Дым из трубы использует копию `SnowYard.Manholes.Manhole1.Lid.Steam`. |
 | Лёд | `Pond.Lake` с неровным краем и снежным обрамлением `Floe`. Габариты льда около 42,42 × 23,77, верх при Y = 1,117. В `backyardProfile` участок более тонкого снега над прудом занимает 40 × 22 с центром (−4, −115). Снег входит в объём уборки. `Goal` и `Festoon` — хоккейные ворота и гирлянда. |
 | Дорожки и посадки | `Paving` — камни из трёх мешей `PathShale`, `PathSandstone` и `PathGranite`. `Footpaths` — плиты у коротких проходов и скамья за льдом. В `Garden` входят валуны `Erratics`, снег `RockCaps`, ветки `Willow` и стебли `Rush`. |
-| По периметру | `Needles` содержит копии мешей ели из `Blockout.Trees` без коллизий. |
+| По периметру | До установки [Homestead](#homestead) в `Needles` находятся копии мешей ели из `Blockout.Trees` без коллизий. |
 
 В моделях `Pond`, `Paving` и `Garden` с режимом стриминга `Atomic` находятся девять копий MeshPart из [исходного пакета](#пакеты-и-старые-копии). Все закреплены, с выключенными `CanCollide`, `CanQuery` и `CanTouch`. При замене проверь совмещение камней с [рисунком снега](#свет-и-материалы) и высоту посадок у дровяника.
 
 У бани и дровяника невидимые основания `Footprint` с `SnowBlock` удерживают игрока и кучи снаружи. Тег `SnowPileBarrier` для расчёта [движения куч](systems.md#piles-deposits-and-credit) назначает сервер при запуске. Для проверки проходов от спавна используй [проверку участка](../scripts/studio-lot-check.luau) в Edit или в начале TestSave. Она применяет сетку с шагом один stud без прыжков.
 
-Для отката сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. У изменённых плит имя прежнего материала записано в атрибуте `SurfaceMaterial` на ссылке `Original`.
+Перед откатом участка сними [Homestead](#homestead). Сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. У изменённых плит имя прежнего материала записано в атрибуте `SurfaceMaterial` на ссылке `Original`.
 
 Повторная установка поверх существующей возвращает `Already installed` даже при смене версии. Сначала сверь правки, сделанные после установки. Запусти сгенерированный установщик в Edit с `REMOVE = true` и проверь результат `Restored` перед [новой установкой](art.md#alpineestate). Простое удаление `AlpineEstate` оставит изменения оград, люков, фонарей и покрытия. При возврате старой карты отдельно согласуй версии `ZoneConfig`, `Routes` и `SnowMeshClient` в Rojo.
 
@@ -154,11 +177,13 @@ Rojo управляет деревьями скриптов из [house.project.
 
 Свет, небо и время суток сохранены в каждом месте. Атрибут `DayShift` остался меткой оформления. [SnowfallClient](../src/shared/client/SnowfallClient.client.luau) начинает с 18 частиц в секунду на компьютере и 9 на сенсорном устройстве. Во время событий [WeatherClient](../src/house/client/WeatherClient.client.luau) меняет свет и возвращает исходные значения.
 
-В House газон Yard и SideYard в Edit имеет цвет `RGB(116, 121, 106)`. Свет плавилки хранится в `Melter_Fire.FireSpill`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
+В House исходные плиты Yard и SideYard под `Homestead.FirstThaw` имеют цвет `RGB(116, 121, 106)`. Свет плавилки хранится в `Melter_Fire.FireSpill`. В версии 9 на `Blockout.Zones.Zone4_Backyard` и плитах `Blockout.ZoneLawnFill.Backyard_*` лежит постоянный иней — материал `Snow`, вариант `SCS Fresh Powder`, цвет `#B2BFCA`. Убираемый снег отрисовывает [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau).
 
-Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. `DepthOfField` выключен в обеих картах. `SunRays` включён только в Lobby. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
+Для обеих карт `LightingStyle = Realistic`, `GlobalShadows` и `PrioritizeLightingQuality` включены. Активны `Atmosphere`, `WinterColor`, `Bloom` и `WinterSky`. `DepthOfField` выключен в обеих картах. У `WinterSky` отключены небесные тела и выставлено ноль звёзд. Значения округлены до тысячных.
 
-| Свойство | House Map | Lobby |
+После установки [Homestead](#homestead) в House включён `SunRays`. Действующие значения времени суток, широты, настройки атмосферы и постобработки, ID граней и поворот `WinterSky` смотри в [установщике House](../scripts/studio-house-homestead.luau). В таблицах ниже для House сохранены параметры прежней сцены. При откате восстанавливаются значения из архива конкретного места.
+
+| Свойство | House до Homestead | Lobby |
 | --- | ---: | ---: |
 | ClockTime | 7.72 | 16.84 |
 | GeographicLatitude | 55 | 31 |
@@ -180,7 +205,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 Здесь и в таблицах моделей указана числовая часть `rbxassetid://`.
 
-| Грань | House Map | Lobby |
+| Грань | House до Homestead | Lobby |
 | --- | --- | --- |
 | `SkyboxBk` | `136718126456723` | `107400696920523` |
 | `SkyboxDn` | `97107397169298` | `138259992153696` |
@@ -202,7 +227,8 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | Покрытие House | Текстуры и привязка |
 | --- | --- |
-| `AlpineEstate.Pond.Lake` | У `SurfaceAppearance` льда ColorMap `81167735050988`, RoughnessMap `94028242309353`, MetalnessMap `89422944502202`. Царапины влияют на цвет и блеск. |
+| `AlpineEstate.Pond.Lake` | Исходный лёд до [Homestead](#homestead). ColorMap `81167735050988`, RoughnessMap `94028242309353`, MetalnessMap `89422944502202`. |
+| `Homestead.Rink.PondGlass` | В [Rink.glb](art.md#homestead) общий атлас задаёт царапины от коньков, иней и блеск. Верх льда остался при Y = 1,117. |
 | `Paths.png` · `124270257290999` | Вид сверху, 1024 × 1536 px. Общая проекция для Yard, SideYard и Backyard охватывает X от −64 до 64 и Z от −144 до 48. Север сверху. Для веранды, ступеней и сарая берётся чистый угол текстуры. |
 | `DrivewayTread.png` · `113290905895954` | Две колеи, 256 × 1024 px на 12 × 52 studs. Клиент применяет рисунок для Driveway с одним полем. На каждом конце оставлен 1 stud чистого снега. |
 
@@ -220,7 +246,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | PackageId из Edit | Расположение связанной копии |
 | --- | --- |
-| `123181717725896` | House, `Blockout.Town`, 22 MeshPart. В Lobby — `ServerStorage._HarborRollback.Retired.Town` |
+| `123181717725896` | House, `Blockout.Town`, 22 MeshPart. После установки [Homestead](#homestead) ищи модель в `ServerStorage._HomesteadRollback`. В Lobby — `ServerStorage._HarborRollback.Retired.Town` |
 | `107895758551723` / `88091793935120` | Обе карты, `ServerStorage.ValleyKits.Nature` / `Fences` |
 | `102254115640440` | Обе карты, `ServerStorage.FestivalKits.SCS Snow Day Helper` |
 | `125498268351522` / `79641625364170` | House, движок и снегоуборщик, на полках и в `ServerStorage.SnowTools` |

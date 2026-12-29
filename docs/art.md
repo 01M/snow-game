@@ -12,6 +12,7 @@
 | Заменить иконку инструмента | [tools.cjs](../assets/ui/tools.cjs) | `Ui.Images` и `ServerStorage.SnowTools` в House Map |
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
 | Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
+| Изменить оформление House Map | [Сборка Homestead](#homestead) | [Установка и откат в House Map](studio-world.md#homestead) |
 | Изменить набережную, лавки, горку или транспорт в Lobby | [Сборка Winter Harbor](#winter-harbor) | `Workspace.WinterHarbor`, очереди и вывески в [Lobby](studio-world.md#lobby) |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
 | Найти старый макет и его ракурс | [Экспорты](../blender/exports/) и [альбомы](../blender/renders/) | Датированный JSON или README рядом с файлами |
@@ -79,6 +80,40 @@ node blender/estate/track.mjs "$out/estate"
 При изменении геометрии `Grounds.glb` сверьте новый импорт с JSON из той же сборки, обновите `mesh_ids` и заново выполните `build.py`. При замене рисунков снега обновите [ID текстур](studio-world.md#свет-и-материалы) в [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). Изгиб камней и отпечатков в `surface.py` должен совпадать с [Routes](../src/house/replicated/SnowGame/Routes.luau) и профилями `yardProfile` и `sideProfile` в [ZoneConfig](../src/house/replicated/SnowGame/ZoneConfig.luau). Сохраните просвет у третьего люка.
 
 В локальной рабочей папке проекта референсы Flow лежат в `review/estate-8/Flow/Flow`, результаты сборки версии 9 — в `review/estate-9/model`. Эти каталоги находятся за пределами репозитория.
+
+### Homestead
+
+Homestead дополняет участок [AlpineEstate 9](#alpineestate) в House Map. Для [установки в Edit](studio-world.md#homestead) достаточно восьми готовых моделей ниже. Первые пять собираются в Blender 5.3 из корня репозитория. Используйте временный каталог `$out` из раздела [«Модели»](#модели).
+
+```powershell
+foreach ($name in 'ground', 'valley', 'chalet', 'rink', 'courtyard') {
+    blender -b --factory-startup --python-exit-code 1 -P "blender/homestead/$name.py" -- "$out/homestead/$name"
+    if ($LASTEXITCODE) { throw "Failed to build $name" }
+}
+```
+
+| Экспорт и генератор | Модель в `ServerStorage` House | ID модели | Содержимое |
+| --- | --- | --- | --- |
+| [Ground.glb](../blender/homestead/ground.py) | `SCS April Frost` | `86179390111748` | Примятая трава, проталины у дорожек и посыпанный солью проезд |
+| [SnowBasin.glb](../blender/homestead/valley.py) | `SCS Snow Basin` | `114298240377541` | Склоны, домики, скалы и дальний лес с общим атласом `Frostline` |
+| [Chalet.glb](../blender/homestead/chalet.py) | `SCS Cedar House` | `118285023526946` | Окна, кровля, галереи, крыльцо и отделка гаража |
+| [Rink.glb](../blender/homestead/rink.py) | `SCS Skating Pond` | `89134616896761` | Лёд, скамьи, хоккейный инвентарь и отделка бани |
+| [Courtyard.glb](../blender/homestead/courtyard.py) | `SCS Snowbound Yard` | `124257865604898` | Мастерская, печь, поленница, санки, берёза и осина |
+| [Fir.glb](../blender/harbor/conifers.py) | `SCS White Fir` | `130125021103293` | Хвойные деревья и рощи из [Winter Harbor](#winter-harbor) |
+| [Village.glb](../blender/harbor/facades.py) | `SCS Alpine Joinery` | `83252305136064` | Дома из Winter Harbor |
+| [Crags.glb](../blender/harbor/crags.py) | `SCS Granite Pass` | `128811899860975` | Три формы скал из Winter Harbor |
+
+Для контрольных кадров добавьте `proof` после каталога вывода. У `rink.py` вариант `proof "$out/estate"` добавит баню, ворота, гирлянду и снежную кромку из `Estate.blend` и `Surface.blend`. У `courtyard.py` вариант `proof "$out/workshop/day.glb"` добавит корпус мастерской. Команды сборки этих моделей приведены выше.
+
+Храните каждый GLB с одноимённым JSON. Сверьте имена мешей, центры габаритов и размеры в осях Roblox XYZ в studs с вызовами `kit` в [установщике](../scripts/studio-house-homestead.luau). В `Courtyard.json` шаблоны разнесены для просмотра. При переносе `center` в `kit` вычтите (8.5, 0, 6) у `Toboggan` и (17, 0, 0) у `Aspen`. У `Birch` смещения нет. Оставьте исходники в масштабе импорта. Установщик пересчитывает размеры копий из расчёта 0,28 м на stud и компенсирует разворот на 180° вокруг Y.
+
+Маски свечения загружаются отдельно. При изменении UV-развёртки пересоберите и загрузите соответствующее изображение, затем обновите его ID в установщике и [проверке сцены](../scripts/studio-scene-check.luau). При замене атласа `Frostline` обновите в проверке `TextureID` для `SnowBasin`.
+
+| Изображение | Название и ID | Где применяется |
+| --- | --- | --- |
+| `CedarGlow.png` | `SCS Cedar Windows` · `83764242186719` | Все пять мешей `CedarHouse` |
+| `CourtyardGlow.png` | `SCS Workshop Hearth` · `113146020558395` | `WorkshopGlass` и `Stove` |
+| `EmissiveMask.png` | `SCS Candlelit Sashes` · `106448291316083` | Дома в `AcrossTheRoad` |
 
 ### Winter Harbor
 
@@ -243,7 +278,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/winter_day.py -- "$
 blender -b --factory-startup --python-exit-code 1 -P blender/winter_materials/build.py -- "$out/surfaces"
 ```
 
-[winter_day.py](../blender/winter_day.py) строит два комплекта по шесть граней, `clear` и `slate`. [alpine_sky.py](../blender/alpine_sky.py) рассчитывает горы, использует [skybox.py](../blender/skybox.py) и проверяет 12 пар рёбер. В House для дневного варианта боковые грани в Studio меняются местами. Файл `alpine_rt.png` идёт в `SkyboxLf`, а `alpine_lf.png` — в `SkyboxRt`. К граням Summit эта перестановка не применяется.
+[winter_day.py](../blender/winter_day.py) строит два комплекта по шесть граней, `clear` и `slate`. [alpine_sky.py](../blender/alpine_sky.py) рассчитывает горы, использует [skybox.py](../blender/skybox.py) и проверяет 12 пар рёбер. В House для дневного варианта до [Homestead](#homestead) боковые грани в Studio меняются местами. Файл `alpine_rt.png` идёт в `SkyboxLf`, а `alpine_lf.png` — в `SkyboxRt`. К граням Summit эта перестановка не применяется.
 
 [build.py](../blender/winter_materials/build.py) также работает с обычным Python и NumPy. Для такого запуска оставьте разделитель `--` перед каталогом вывода.
 

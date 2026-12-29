@@ -607,6 +607,28 @@ end
 path(melter, "HopperVent.HopperSteam")
 path(melter, "SteamVent.Steam")
 path(melter, "Melter_Fire.FireSpill")
+local panel = path(melter, "Melter_Fire")
+assert(panel:IsA("MeshPart") and panel.Material == Enum.Material.SmoothPlastic and not panel:FindFirstChild("Firebox"))
+local drain = path(melter, "DrainWorks")
+local base = path(melter, "Melter_Concrete") :: BasePart
+assert(drain:IsA("Model") and drain:GetPivot():FuzzyEq(base.CFrame, 0.001) and drain:GetScale() == 1, "Drain pivot")
+assert(not melter:FindFirstChild("Melter_Ice"), "Remove the frozen stream")
+for _, name in
+	{ "Ice", "Coal", "Cinders", "Foundry", "Fittings", "Handwheel", "Pool", "Water", "Crest", "Drop", "Ripple" }
+do
+	local mesh = path(drain, name)
+	assert(
+		mesh:IsA("MeshPart") and mesh.Anchored and not mesh.CanCollide and not mesh.CanTouch and not mesh.CanQuery,
+		name
+	)
+	local hidden = name == "Water" or name == "Crest" or name == "Drop" or name == "Ripple"
+	assert((mesh.Transparency == 1) == hidden, "Check idle " .. name)
+end
+path(game:GetService("ServerStorage"), "_DrainRollback.Melter_Ice")
+assert(
+	not path(game:GetService("ServerScriptService"), "SnowGame.LateDropModel"):FindFirstChild("Melter_Ice"),
+	"Sync the late melter"
+)
 local car = path(workspace, "Blockout.Props.Car")
 assert(car:IsA("Model") and car.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Car streaming")
 local storage = game:GetService("ServerStorage")

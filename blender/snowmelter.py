@@ -1,5 +1,6 @@
 # Снегоплавилка для Snow Cleaning Simulator. Запуск:
 #   blender --background --python snowmelter.py -- <папка вывода> [render]
+#   blender --background --python snowmelter.py -- <папка вывода> drain
 # 1 единица Blender = 1 stud. Начало координат = центр на уровне земли, перед машины смотрит в -Y
 # (в игре это +Z, в сторону двора). Каждый материал — отдельный меш: в Studio это отдельный MeshPart,
 # цвет и материал которому задаются уже там.
@@ -14,6 +15,7 @@ from mathutils import Matrix, Vector, noise
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else os.path.dirname(os.path.abspath(__file__))
 RENDER = "render" in argv
+DRAIN = "drain" in argv
 
 # Имя: (цвет RGB 0-255, metallic, roughness, сила свечения)
 MATERIALS = {
@@ -393,14 +395,6 @@ tube("Copper", drain, 0.2, seg=12)
 lathe("Iron", round_profile([(0.2, -0.1), (0.34, -0.1), (0.34, 0.1), (0.2, 0.1)], 0.03), seg=12, m=facing((-1, 0, 0), polar(180, tank_r(dz) + 0.1, dz)))
 spout = polar(180, 5.0, dz - 1.25)
 lathe("Copper", [(0.2, spout.z + 0.1), (0.3, spout.z - 0.1), (0.3, spout.z - 0.22), (0.24, spout.z - 0.22)][::-1], seg=12, m=T(spout.x, spout.y, 0))
-lathe("Ice", [(0.05, spout.z - 0.2), (0.1, 0.5), (0.0, 0.34)][::-1], seg=8, m=T(spout.x, spout.y, 0))
-# Лужа: плоская, неровная
-verts = [(-5.0, 0, 0.345)]
-for k in range(28):
-    a = 2 * math.pi * k / 28
-    r = 0.75 + 0.1 * math.sin(a * 3 + 0.6) + 0.06 * math.sin(a * 7)
-    verts.append((-5.0 + r * math.cos(a), r * 0.85 * math.sin(a), 0.345))
-buckets["Ice"].add(verts, [[0, 1 + k, 1 + (k + 1) % 28] for k in range(28)])
 # Снежок на фундаменте у подножия
 for (x, y, s) in [(3.7, -3.1, 0.55), (-3.3, -3.55, 0.42), (4.2, -1.3, 0.35), (-1.2, 4.55, 0.5)]:
     lathe("Snow", [(0, 0.3), (s, 0.3), (s * 0.85, 0.3 + s * 0.28), (s * 0.45, 0.3 + s * 0.5), (0, 0.3 + s * 0.56)], seg=12, m=T(x, y, 0.32))
@@ -410,6 +404,10 @@ for (x, y, s) in [(3.7, -3.1, 0.55), (-3.3, -3.55, 0.42), (4.2, -1.3, 0.35), (-1
 # Сборка сцены
 # ============================================================
 bpy.ops.wm.read_factory_settings(use_empty=True)
+if DRAIN:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import melter_drain
+    MATERIALS = melter_drain.build(buckets, Bucket, MATERIALS["Ice"], lathe, tube, box, facing)
 objects = []
 for name, (rgb, metal, rough, emit) in MATERIALS.items():
     b = buckets[name]
@@ -443,6 +441,11 @@ os.makedirs(OUT, exist_ok=True)
 for o in objects:
     o.select_set(True)
 bpy.context.view_layer.objects.active = objects[0]
+if DRAIN:
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "DrainWorks.glb"), export_format="GLB",
+                              use_selection=True, export_yup=True, export_texcoords=False)
+    melter_drain.verify(objects, OUT)
+    sys.exit(0)
 bpy.ops.export_scene.fbx(
     filepath=os.path.join(OUT, "snowmelter.fbx"),
     use_selection=True,

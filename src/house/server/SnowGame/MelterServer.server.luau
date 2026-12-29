@@ -11,7 +11,8 @@ local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local batch = ReplicatedStorage.SnowGame.Remotes:WaitForChild("MelterBatch") :: RemoteEvent
 
 local yard = workspace:WaitForChild("SnowYard")
-local collector = yard:WaitForChild("Snowmelter"):WaitForChild("SellZone") :: BasePart
+local melter = yard:WaitForChild("Snowmelter")
+local collector = melter:WaitForChild("SellZone") :: BasePart
 local lateCollector: BasePart? = nil
 
 local DEPOSIT_COOLDOWN = 1.0
@@ -42,6 +43,16 @@ local function makeDrop(): BasePart
 	local model = (script.Parent:WaitForChild("LateDropModel") :: Model):Clone()
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:TranslateBy(LateDrop.Pivot)
+	-- У слива и основания большой печи общий pivot. В старой сцене приём работает и без декора.
+	local source = melter:FindFirstChild("DrainWorks")
+	local base = melter:FindFirstChild("Melter_Concrete")
+	local target = model:FindFirstChild("Melter_Concrete")
+	if source and source:IsA("Model") and base and base:IsA("BasePart") and target and target:IsA("BasePart") then
+		local drain = source:Clone()
+		drain:ScaleTo(source:GetScale() * target.Size.Y / base.Size.Y)
+		drain:PivotTo(target.CFrame)
+		drain.Parent = model
+	end
 	model.Parent = zone
 	zone.Parent = yard
 	return zone

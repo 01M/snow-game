@@ -298,7 +298,18 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- 
 - [Движок](../blender/snow_pusher.py) и [снегоуборщик](../blender/snowblower.py) создают `snow_pusher.glb` и `snowblower.glb` с метаданными. Сохраните `Handle`, `Grip` и `Nozzle`. После правок трубы сверьте её край с `outlet` и `tangent` в [SnowParticles](../src/house/client/SnowParticles.client.luau).
 - [snow_pile.py](../blender/snow_pile.py) создаёт [кучу с картами цвета, нормалей и шероховатости](../blender/exports/snow_pile/). Пять [форм комьев](../blender/exports/snow_chunks/) используются отдельно для броска лопатой. [Снимки вариантов](../blender/renders/shovel-fx/) помогают сравнить силуэты.
 - [backpack_shop.py](../blender/backpack_shop.py) строит [исходную лавку](../blender/backpack_shop.blend). Текущая витрина входит в [Alpine Service](#alpine-service).
-- [snowmelter.py](../blender/snowmelter.py) строит [переднюю плавилку](../blender/snowmelter.blend). Её 11 мешей использует и [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx) в Rojo. Для боковой точки масштаб равен 0,39. Начало координат под воронкой, топка обращена вдоль −X, слив вдоль −Z. При изменении модели перенесите в [LateDropClient](../src/house/client/LateDropClient.client.luau) смещения пара и света. [late_drop.blend](../blender/late_drop.blend) хранит прежний вариант.
+
+### Плавилки
+
+[snowmelter.py](../blender/snowmelter.py) строит [основную плавилку](../blender/snowmelter.blend). Для отдельной сборки слива и топки используйте режим `drain` и каталог `$out` из раздела «Модели».
+
+```powershell
+blender --background --factory-startup --python blender/snowmelter.py -- "$out/melter" drain
+```
+
+[melter_drain.py](../blender/melter_drain.py) собирает сосульки, угли, маховик, арматуру медного слива, чугунную чашу и воду. В `DrainWorks.glb` 11 мешей без текстур, 6510 треугольников. В `drain.json` записаны центры и размеры мешей в координатах Roblox. Пакет `SCS Meltwater Works` (`80839807938324`) используется [в обеих плавилках House](studio-world.md#сдача-снега-и-покупки).
+
+[LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx) содержит десять мешей боковой плавилки в масштабе 0,39. Сервер добавляет копию `DrainWorks` по бетонному основанию. Начало координат под воронкой, топка обращена вдоль −X, слив вдоль −Z. При изменении модели перенесите в [LateDropClient](../src/house/client/LateDropClient.client.luau) смещения пара и света. [late_drop.blend](../blender/late_drop.blend) хранит прежний вариант.
 
 ## Небо и материалы
 

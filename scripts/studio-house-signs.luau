@@ -198,7 +198,6 @@ for partName, hex in
 	{
 		Melter_RedPaint = "AC382B",
 		Melter_Iron = "38383B",
-		Melter_Fire = "AD501B",
 		Melter_Copper = "B66C3D",
 		Melter_Steel = "819397",
 		Melter_Brass = "CBA35D",

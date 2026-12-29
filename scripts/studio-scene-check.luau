@@ -739,7 +739,41 @@ for _, model in props:GetChildren() do
 	end
 end
 assert(lamps == 2, "Check entry lights")
+-- GateMotion uses the three iron pins as pivots. The snow caps support the moving bird.
+local garden = path(workspace, "AlpineEstate.GardenGate")
+local function hinge(model: Instance, x: number, z: number)
+	assert(model:IsA("Model") and model.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, model.Name)
+	for _, part in model:GetChildren() do
+		if
+			part:IsA("BasePart")
+			and part.Name == "iron"
+			and (part.Position - Vector3.new(x, 4.42, z)).Magnitude < 0.03
+		then
+			assert(part.Anchored and not part.CanCollide, "Moving gate hardware")
+			return
+		end
+	end
+	error("Check hinge in " .. model.Name)
+end
+hinge(rail, -7.68, 26.68)
+hinge(rail, 7.68, 26.68)
+hinge(garden, -51.68, -88.32)
+for _, target in { Vector3.new(-9.3, 5.785, 28.52), Vector3.new(-4.3, 5.785, 3), Vector3.new(4.65, 5.785, -22) } do
+	local matches = 0
+	for _, model in props:GetChildren() do
+		local cap = model:FindFirstChild("Lantern_Snow")
+		if
+			cap
+			and cap:IsA("BasePart")
+			and (cap.Position + Vector3.yAxis * (cap.Size.Y / 2) - target).Magnitude < 0.05
+		then
+			matches += 1
+		end
+	end
+	assert(matches == 1, "Check Bullfinch perch " .. tostring(target))
+end
+assert(path(workspace, "AlpineEstate.Cordwood.warm"):FindFirstChildOfClass("PointLight"), "Wood shelter lamp")
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, Skate, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, Skate, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, 3 perches, gate hinges, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

@@ -39,6 +39,12 @@ A **field** is one height grid at a specific ground elevation. A **zone** owns o
 
 Each later stage opens two passages. [BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) disables the `Gate_<zone>` collider, its snow cap and the matching `Shortcut_<zone>` in the same call. The extra path follows the main gate even when Driveway opens early. The [lot check](../scripts/studio-lot-check.luau) samples access from spawn at each stage using a one-stud grid without jumps.
 
+[GateMotion](../src/house/client/GateMotion.client.luau) swings the two decorative entrance leaves on approach or first Yard progress. The garden leaf opens when Backyard leaves `locked`. Both restore the poses authored in Edit. The server still owns the stage barriers and collision.
+
+[HouseLife](../src/house/client/HouseLife.client.luau) warms the landing, library, balcony, wood shelter and sauna when work begins in Yard, Shed, Veranda, SideYard and Backyard respectively. Each change uses the zone score or a finished state and survives streaming. A nearby `BlowParticles` sample at the wood shelter knocks loose one short shower per client while SideYard is active.
+
+[BullfinchClient](../src/house/client/BullfinchClient.client.luau) seats the [bird](../src/house/replicated/SnowGame/Bullfinch.luau) on three existing lanterns. It moves on the first Yard portion and again after section 1, 10% of the Yard or zone completion, whichever happens first. Late arrivals and reduced motion skip the flight. The bird, lights and decorative gates give no credit and never change the snow field. See the [House walkthrough](house-visual-review.md#4-жизнь-участка).
+
 ### Why progress can stop at 99%
 
 After a cut, the server clears the remaining layer when its volume is at most the larger of 1% of the starting volume and half a portion. It claims outstanding buried finds and updates the score. A pile still inside the zone footprint blocks completion. `tryFinish` polls every half second and exposes `WaitingForPiles`. A pile outside the playable shape cannot block that zone.

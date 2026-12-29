@@ -2,6 +2,14 @@
 -- Локальная форма снежного покрова. Все расстояния в studs, карта сервера остаётся неизменной.
 local SnowRelief = {}
 
+-- Сплющенная копия того же ската выходит на свет только у среза.
+-- В нуле сетки она чуть выше дёрна, а в самой мелкой пустой точке
+-- уже на 0.004 ниже основания, даже если на стыке нет верхнего покрытия.
+function SnowRelief.meltline(surfaceY: number, groundY: number, hiddenY: number): (number, number)
+	local y = surfaceY + 0.021
+	return y, (y - groundY + 0.004) / -hiddenY
+end
+
 -- Исходная развёртка двора покрывает 128 × 192 studs. Справа от X = 32
 -- дорожек нет, здесь в атласе лежит протектор. У обеих частей чистые края.
 function SnowRelief.imprintUV(u: number, v: number, driveway: boolean): Vector2

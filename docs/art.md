@@ -13,6 +13,7 @@
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
 | Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
 | Изменить оформление House Map | [Сборка Homestead](#homestead) | [Установка и откат в House Map](studio-world.md#homestead) |
+| Изменить покрытие двора House Map | [Разбор](house-visual-review.md), [сборка SpringThaw](#springthaw) | [Установка SpringThaw](studio-world.md#springthaw) |
 | Изменить снег, посадки или машину в House Map | [Сборка Snowline](#snowline) | [Установка Snowline](studio-world.md#snowline), [материалы](studio-world.md#свет-и-материалы) |
 | Изменить набережную, лавки, горку или транспорт в Lobby | [Сборка Winter Harbor](#winter-harbor) | `Workspace.WinterHarbor`, очереди и вывески в [Lobby](studio-world.md#lobby) |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
@@ -139,6 +140,29 @@ blender -b --factory-startup --python-exit-code 1 -P blender/snowline/powder_imp
 [powder.py](../blender/snowline/powder.py) создаёт бесшовные `PowderColor.png`, `PowderNormal.png` и `PowderRough.png` по 1024 × 1024 px. При новом импорте обновите ID в [установщике](../scripts/studio-house-snowline.luau). Масштаб `SCS Wind Powder` в Studio должен совпадать с `TILE` в генераторе.
 
 [powder_imprints.py](../blender/snowline/powder_imprints.py) проецирует камни участка и рисует протектор в одном `Imprints.png`. Сохраняйте альфа-канал и прозрачные поля по краям обеих частей. При изменении пропорций атласа обновите [imprintUV](../src/house/replicated/SnowGame/SnowRelief.luau) и [проверку поверхности](../scripts/studio-snow-surface-check.luau). После импорта укажите новый ID в [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). Прежние `Paths.png` и `DrivewayTread.png` нужны для отката.
+
+### SpringThaw
+
+[Разбор двора](house-visual-review.md) задаёт контрольные ракурсы. [Установщик House](../scripts/studio-house-thaw.luau) добавляет шесть визуальных мешей поверх [Snowline](studio-world.md#springthaw). Все поверхности матовые или влажные за счёт карт материала. В проталинах нет плоскостей с нарисованными отражениями зданий.
+
+Сборка проверена в Blender 5.3.1. Для плит нужен тот же исходный `Surface.blend`, что и для рисунка на снегу. Сначала собери грунт. На его развёртку опирается генератор талой воды. Путь к каталогу `soil` внутри `$thaw` значим. Для контрольных кадров добавь `proof` в конце команды сборки `rills.py`.
+
+```powershell
+$thaw = "$out/first-thaw"
+blender -b --factory-startup --python-exit-code 1 -P blender/thaw/soil.py -- "$thaw/soil"
+blender -b --factory-startup --python-exit-code 1 -P blender/thaw/paving.py -- "$out/estate/Surface.blend" "$thaw/paving"
+blender -b --factory-startup --python-exit-code 1 -P blender/thaw/rills.py -- "$thaw"
+```
+
+| GLB | Модель в ServerStorage | ID модели | Цвет / нормали / шероховатость / металличность |
+| --- | --- | --- | --- |
+| [Paving.glb](../blender/thaw/paving.py) | `SCS Valais Flagstones` | `123920641773072` | `137722610183079` / `75452331325997` / `124789663602665` / `118409883767511` |
+| [Soil.glb](../blender/thaw/soil.py) | `SCS First Thaw Meadow` | `114360766634418` | `132434833220376` / `132773381321876` / `85514251969202` / `107050247206666` |
+| [Rills.glb](../blender/thaw/rills.py) | `SCS Courtyard Runoff` | `103319390292233` | `113936196218306` / `71944884632027` / `81307628802870` / `126967839107945` |
+
+У `Soil` два участка с ячейками по два студа и общей картой 2048 × 2048. На студ приходится 72 пикселя без припусков. Геометрия травинок выше поверхности, поэтому высоту дёрна берём из `TOP` генератора. `Paving` использует исходные контуры 187 плит, [общий каменный материал](../blender/thaw/paving_stone.py) и три окантовки. У `Rills` 25 пятен в одном меше. Высота воды 1.027, по краям её поверхность опускается под грунт.
+
+После новой сборки сравни центры и размеры из JSON с таблицами установщика. Для независимой установки старой версии сохрани вместе три исходных пакета и архив. В Git входят генераторы и установщик. Сами GLB и кадры контроля остаются локально.
 
 ### Winter Harbor
 

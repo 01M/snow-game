@@ -814,6 +814,22 @@ local function showMesh(stage, stride: number)
 	-- y = 0 в меше — это поверхность земли (проверено в play mode 2026-10-14)
 	local ground = stage.config.Fields[1]
 	part.Position = Vector3.new(ground.Center.X, ground.GroundTopY + Y_LIFT, ground.Center.Z)
+	-- Дёрн намокает у основания среза. Клонируем до добавления Imprints:
+	-- один общий EditableMesh, без новой геометрии и обновлений при каждом взмахе.
+	local surfaceY = workspace:GetAttribute("ThawSurfaceY")
+	local melt
+	if stride == 1 and (name == "Yard" or name == "SideYard") and typeof(surfaceY) == "number" then
+		local y, scale = SnowRelief.meltline(surfaceY, ground.GroundTopY, HIDDEN_Y)
+		melt = part:Clone()
+		melt.Name = "Meltline"
+		melt.Size = part.Size * Vector3.new(1, scale, 1)
+		melt.Position = Vector3.new(ground.Center.X, y, ground.Center.Z)
+		melt.MaterialVariant = ""
+		melt.Material = Enum.Material.SmoothPlastic
+		melt.Color = Color3.fromRGB(24, 52, 65)
+		melt.Transparency = 0.7
+		melt.CastShadow = false
+	end
 	-- TextureID заменяет фактуру материала на всей поверхности, даже вне троп.
 	-- Рисунок делит EditableMesh со снегом и обновляется при каждом срезе без второй сетки.
 	if stage.texture ~= "" and stride == 1 then
@@ -828,6 +844,9 @@ local function showMesh(stage, stride: number)
 		imprint.CastShadow = false
 		imprint.Position += Vector3.yAxis * 0.009
 		imprint.Parent = part
+	end
+	if melt then
+		melt.Parent = part
 	end
 	part.Parent = snowFolder
 

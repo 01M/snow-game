@@ -542,6 +542,60 @@ assert(
 	finishCount(house, "126805905839785") == 96 and finishCount(props, "126555660528653") == 8,
 	"Check boughs and shrubs"
 )
+local thaw = path(workspace, "SpringThaw")
+local snapshot = path(storage, "_ThawRollback")
+local surfaceY = workspace:GetAttribute("ThawSurfaceY")
+assert(
+	thaw:IsA("Model")
+		and thaw.ModelStreamingMode == Enum.ModelStreamingMode.Atomic
+		and #thaw:GetChildren() == 6
+		and #thaw:GetDescendants() == snapshot:GetAttribute("SceneSize")
+		and snapshot:GetAttribute("Count") == #snapshot:GetChildren()
+		and typeof(surfaceY) == "number"
+		and math.abs(surfaceY - 1.017) < 0.00001,
+	"SpringThaw ground and rollback"
+)
+for _, key in { "YardSoil", "SideSoil", "CourtFlags", "WestFlags", "DrainCollars", "Rills" } do
+	local p = path(thaw, key)
+	local s = p:FindFirstChildOfClass("SurfaceAppearance")
+	assert(
+		p:IsA("MeshPart")
+			and p.Anchored
+			and not p.CanQuery
+			and not p.CanCollide
+			and not p.CanTouch
+			and p.Transparency == 0
+			and p.MeshId ~= ""
+			and s
+			and s.ColorMap ~= ""
+			and s.NormalMap ~= ""
+			and s.RoughnessMap ~= "",
+		key
+	)
+end
+for _, key in
+	{
+		"Homestead.FirstThaw.YardThaw",
+		"Homestead.FirstThaw.SideThaw",
+		"AlpineEstate.Paving.PathGranite",
+		"AlpineEstate.Paving.PathSandstone",
+		"AlpineEstate.Paving.PathShale",
+	}
+do
+	local p = path(workspace, key)
+	assert(p:IsA("BasePart") and p.Transparency == 1, key)
+end
+for i = 1, 4 do
+	local drain = path(workspace, "SnowYard.Manholes.Manhole" .. i)
+	local ring = path(drain, "WetRing")
+	assert(
+		drain:IsA("Model")
+			and drain.PrimaryPart == path(drain, "Lid")
+			and ring:IsA("BasePart")
+			and ring.Transparency == (if i == 4 then 0 else 1),
+		drain.Name
+	)
+end
 local function touring(vehicle: Instance, hero: boolean)
 	assert(
 		vehicle:IsA("Model")
@@ -591,4 +645,4 @@ assert(lamps == 2, "Check entry lights")
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, Snowline, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

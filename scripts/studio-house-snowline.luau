@@ -63,6 +63,10 @@ local function restore(backup: Instance, partial: boolean)
 	backup:Destroy()
 end
 if REMOVE then
+	assert(
+		not storage:FindFirstChild("_ThawRollback") and not workspace:FindFirstChild("SpringThaw"),
+		"Remove SpringThaw first"
+	)
 	if not saved then
 		return "Already removed"
 	end

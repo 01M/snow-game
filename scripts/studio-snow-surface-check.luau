@@ -75,6 +75,33 @@ for _, wind in { -1, 0, 1 } do
 	assert(relief.shape(1, 0.8, 0.2, wind, mixed) < relief.shape(1, 0.8, 0.8, wind, 1), "Steep bank")
 end
 
+-- Мокрый кант между грунтом и снегом. Проверяем смену диагонали при
+-- дроблении клетки и крайние положения при уборке и засыпке.
+local soil, turf, hidden, liftY = 1, 1.017, -0.25, 0.02
+local filmY, scale = relief.meltline(turf, soil, hidden)
+local function wet(height: number): boolean
+	local y = filmY + scale * height
+	return y > turf and y > soil + liftY + height
+end
+for _, coverage in { 0, 0.5, 1 } do
+	local cut = relief.shape(hidden, hidden, 1, 0, coverage)
+	assert(filmY + scale * cut < soil, "Film exposed on bare ground")
+end
+assert(wet(-liftY) and not wet(0.064) and not wet(0.12) and not wet(3), "Film outside cut")
+for _, split in { false, true } do
+	local center = relief.sample(-0.6, 0.5, 0.5, -0.6, 0.5, 0.5, split)
+	assert(wet(center) == split, "Film lost split centre")
+	local width = 0
+	for k = 0, 100 do
+		local x = k / 100
+		if wet(relief.sample(-0.75, 0.55, -0.75, 0.55, x, 0.4, split)) then
+			width += 1
+		end
+		assert(not wet(relief.sample(0.12, 1, 0.12, 0.8, x, 0.4, split)), "Film survived refill")
+	end
+	assert(width >= 8 and width <= 16, "Unexpected wet strip width")
+end
+
 local function check(em: EditableMesh)
 	local n, lift, limit = 4, 0.02, 4
 	local mesh = { em = em, verts = {}, normals = {}, colors = {}, uvs = {}, first = {}, second = {} }
@@ -183,7 +210,7 @@ local function check(em: EditableMesh)
 		height[i] = -0.25
 	end
 	verify(ids, 0)
-	return ("PASS | prints, rims, atlas, contact, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
+	return ("PASS | prints, rims, atlas, contact, meltline, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
 		#em:GetVertices(),
 		#em:GetFaces()
 	)

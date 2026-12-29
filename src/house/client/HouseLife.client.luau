@@ -48,24 +48,24 @@ end
 local function window(zone: string, group: string, pane: string, tint: Color3, gain: number)
 	onWork(zone, rooms, group, function(model, animate)
 		local part = model:FindFirstChild(pane)
-		local gui = part and part:FindFirstChild("Interior")
-		local image = gui and gui:FindFirstChild("Cedar")
-		if gui and gui:IsA("SurfaceGui") and image and image:IsA("ImageLabel") then
-			if animate then
-				motion.tween(gui, 1.15, { Brightness = gain }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-				motion.tween(image, 0.72, { ImageColor3 = tint })
-			else
-				gui.Brightness = gain
-				image.ImageColor3 = tint
-			end
+		local surface = part and part:FindFirstChildOfClass("SurfaceAppearance")
+		if not surface then
+			return
+		end
+		if animate then
+			motion.tween(surface, 1.15, { EmissiveStrength = gain }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			motion.tween(surface, 0.72, { Color = tint })
+		else
+			surface.EmissiveStrength = gain
+			surface.Color = tint
 		end
 	end)
 end
 
-window("Yard", "Porch", "Landing", Color3.fromRGB(255, 191, 122), 2.65)
-window("Shed", "Porch", "Library", Color3.fromRGB(255, 205, 148), 2.21)
-window("Veranda", "Porch", "Balcony", Color3.fromRGB(255, 207, 157), 2.12)
-window("Backyard", "Sauna", "ReadingLamp", Color3.fromRGB(255, 208, 147), 2.26)
+window("Yard", "Porch", "Landing", Color3.fromRGB(255, 231, 197), 1.12)
+window("Shed", "Porch", "Library", Color3.fromRGB(255, 236, 208), 1.25)
+window("Veranda", "Porch", "Balcony", Color3.fromRGB(255, 234, 198), 1.02)
+window("Backyard", "Sauna", "ReadingLamp", Color3.fromRGB(255, 233, 201), 1.32)
 
 onWork("SideYard", estate, "Cordwood", function(model, animate)
 	local bulb = model:FindFirstChild("warm")

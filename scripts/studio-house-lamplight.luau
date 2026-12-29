@@ -47,6 +47,7 @@ if REMOVE then
 	if not saved or not live then
 		return "Already removed"
 	end
+	assert(not storage:FindFirstChild("_WindowsRollback"), "Remove the window refit first")
 	assert(not workspace:FindFirstChild("Skate"), "Remove Skate first")
 	restore(saved, live, false)
 	history:SetWaypoint("Restore SpringThaw facade")

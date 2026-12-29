@@ -15,7 +15,7 @@
 | Изменить оформление House Map | [Сборка Homestead](#homestead) | [Установка и откат в House Map](studio-world.md#homestead) |
 | Изменить витрину рюкзаков, посадки у калитки или почтовую стойку | [Сборка Alpine Service](#alpine-service) | [Один установщик для обеих карт](studio-world.md#alpine-service) |
 | Изменить покрытие двора House Map | [Разбор](house-visual-review.md), [сборка SpringThaw](#springthaw) | [Установка SpringThaw](studio-world.md#springthaw) |
-| Изменить рисунки за окнами и свет у входа | [Атлас Cedar](../blender/homestead/chalet_texture.py), [разбор фасада](house-visual-review.md#2-вход-и-фасад) | [Установка Lamplight](studio-world.md#lamplight) |
+| Изменить окна мастерской, дома или бани | [Сборка окон](#окна-house), [атлас Cedar](../blender/homestead/chalet_texture.py), [разбор фасада](house-visual-review.md#2-вход-и-фасад) | [Установка в House](studio-world.md#окна-house) |
 | Настроить каток за домом | [Сравнение ракурсов](house-visual-review.md#3-переход-на-каток), [исходная текстура](../blender/homestead/rink_bake.py) | [Установка Skate](studio-world.md#skate) |
 | Изменить северное сияние | [Сборка ночного неба](#сияние-в-house) | [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) во время события на заднем дворе |
 | Изменить снег, посадки или машину в House Map | [Сборка Snowline](#snowline) | [Установка Snowline](studio-world.md#snowline), [материалы](studio-world.md#свет-и-материалы) |
@@ -117,9 +117,25 @@ foreach ($name in 'ground', 'valley', 'chalet', 'rink', 'courtyard') {
 
 | Изображение | Название и ID | Где применяется |
 | --- | --- | --- |
-| `CedarGlow.png` | `SCS Cedar Windows` · `83764242186719` | Все пять мешей `CedarHouse` |
-| `CourtyardGlow.png` | `SCS Workshop Hearth` · `113146020558395` | `WorkshopGlass` и `Stove` |
+| `CedarGlow.png` | `SCS Cedar Windows` · `83764242186719` | Пять мешей `CedarHouse` и пять окон `Lamplight` |
+| `CourtyardGlow.png` | `SCS Workshop Hearth` · `113146020558395` | `Stove`, до установки окон также `WorkshopGlass` |
 | `EmissiveMask.png` | `SCS Candlelit Sashes` · `106448291316083` | Дома в `AcrossTheRoad` |
+
+### Окна House
+
+Подготовьте `day.glb` с соседним `day.json` по [инструкции для моделей](#модели) и `Courtyard.glb` из [Homestead](#homestead). Используйте тот же каталог `$out`.
+
+```powershell
+python blender/open_workshop.py "$out/workshop/day.glb" "$out/homestead/courtyard/Courtyard.glb" "$out/windows"
+blender -b --factory-startup --python-exit-code 1 -P blender/homestead/window_lights.py -- "$out/windows"
+```
+
+| Сборка | Исходный пакет | ID модели | Состав |
+| --- | --- | --- | --- |
+| [Workshop.glb](../blender/open_workshop.py) | `SCS Open Workshop` | `82999979604874` | Восемь мешей корпуса со сквозными проёмами и `WorkshopTrim` |
+| [WindowLights.glb](../blender/homestead/window_lights.py) | `SCS Cedar Window Light` | `140381088768462` | Переплёты `Casements` и пять окон с атласом Cedar |
+
+Перед [установкой в House](studio-world.md#окна-house) сверьте центры и размеры из `Workshop.json` и `WindowLights.json` с таблицей `parts` в [установщике](../scripts/studio-house-windows.luau). Он повторно использует материалы сцены.
 
 ### Snowline
 

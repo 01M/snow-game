@@ -80,7 +80,8 @@ def window(frame, x, z, scene, w=5, h=4.6, shutters=True):
     # The stock stops reach .34, glass .16 and sash .33. Tuck the room
     # between glass and sash. The upper row is a live House_Light transom.
     head = h*.785
-    b(f,scene,0,head*.5,.193,w-.025,head,.054)
+    if scene is not None:
+        b(f,scene,0,head*.5,.193,w-.025,head,.054)
     b(f,'oak',0,head,.261,w,.171,.213)
     b(f,'cream',0,head,.374,w,.089,.057)
     b(f,'cream',0,h*.5,.337,.238,.238,.069)
@@ -108,10 +109,10 @@ def window(frame, x, z, scene, w=5, h=4.6, shutters=True):
         b(f,'gold',u,h*.56,.472,.213,.213,.06,45)
 
 
-def casements():
+def casements(*, separate_lights=False):
     for x, room in ((-18,'study'),(-8,'linen'),(13,'lamplit')):
-        window(bay,x,11.6,room,6.4 if x==13 else 5.)
-    window(front,0,13,'lamplit',4.2,3.8,False)
+        window(bay,x,11.6,None if separate_lights else room,6.4 if x==13 else 5.)
+    window(front,0,13,None if separate_lights else 'lamplit',4.2,3.8,False)
     # The left ground-floor bay sits inside the adjoining workshop.
     window(front,18,3.2,'hearth')
     for x, room in ((-18,'pantry'),(-8,'study'),(8,'dining'),(18,'linen')):

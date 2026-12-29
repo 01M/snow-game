@@ -492,7 +492,8 @@ local rollback = path(game:GetService("ServerStorage"), "_HomesteadRollback")
 assert(house:GetAttribute("Revision") == 1, "Install House Homestead after AlpineEstate 9")
 assert(
 	rollback:GetAttribute("Count") == #rollback:GetChildren()
-		and rollback:GetAttribute("SceneSize") == #house:GetDescendants(),
+		-- The retired workshop mural and its material are in _WindowsRollback.
+		and rollback:GetAttribute("SceneSize") == #house:GetDescendants() + 2,
 	"Check House rollback"
 )
 local required = {
@@ -502,7 +503,7 @@ local required = {
 	GardenFirs = 38,
 	FirstThaw = 3,
 	CedarHouse = 5,
-	Workshop = 5,
+	Workshop = 4,
 	Rink = 5,
 	Toboggans = 3,
 }
@@ -528,12 +529,7 @@ for name, size in required do
 				surface and surface.ColorMap ~= "" and surface.NormalMap ~= "" and surface.RoughnessMap ~= "",
 				"Missing material " .. mesh.Name
 			)
-			if
-				name == "CedarHouse"
-				or name == "AcrossTheRoad"
-				or mesh.Name == "WorkshopGlass"
-				or mesh.Name == "Stove"
-			then
+			if name == "CedarHouse" or name == "AcrossTheRoad" or mesh.Name == "Stove" then
 				local id = if name == "CedarHouse"
 					then "83764242186719"
 					elseif name == "AcrossTheRoad" then "106448291316083"
@@ -560,7 +556,7 @@ assert(
 	"Check pond overlay"
 )
 assert(
-	total == 178
+	total == 177
 		and not workspace.Blockout:FindFirstChild("Town")
 		and not workspace.Blockout:FindFirstChild("Neighborhood"),
 	"Duplicate scenery"
@@ -701,23 +697,66 @@ local lamplight = path(workspace, "Lamplight")
 local archive = path(storage, "_LamplightRollback")
 assert(
 	#archive:GetChildren() == archive:GetAttribute("Count")
-		and #lamplight:GetDescendants() == archive:GetAttribute("Size"),
+		-- Five Part/GUI/image/sky/gradient stacks became five mesh/material pairs.
+		and #lamplight:GetDescendants() + 15 == archive:GetAttribute("Size"),
 	"Check Lamplight rollback"
 )
-for _, room in { "Porch.Library", "Porch.Curtain", "Porch.Landing", "Porch.Balcony", "Sauna.ReadingLamp" } do
-	local glass = path(lamplight, room .. ".Interior")
-	local image = path(glass, "Cedar")
+local function checkWindows()
+	local backup = path(storage, "_WindowsRollback")
+	assert(lamplight:GetAttribute("WindowRevision") == 1 and #backup:GetChildren() == 16, "Install the window refit")
+	local bay = path(workspace, "ToolShop.Structure.DayWorkshop")
+	local glass = path(bay, "Day_Glass")
 	assert(
-		glass:IsA("SurfaceGui")
-			and glass.Face == Enum.NormalId.Back
-			and not glass.AlwaysOnTop
-			and not glass.Active
-			and glass.ClipsDescendants
-			and image:IsA("ImageLabel")
-			and image.Image == "rbxassetid://122924009476628",
-		room
+		glass:IsA("MeshPart") and glass.Transparency >= 0.7 and glass.Transparency < 1 and not glass.CastShadow,
+		"Check transparent panes"
+	)
+	assert(not path(house, "Workshop"):FindFirstChild("WorkshopGlass"), "Old workshop mural")
+	for _, entry in backup:GetChildren() do
+		local original = entry:FindFirstChild(entry.Name)
+		assert(
+			entry:IsA("ObjectValue")
+				and entry.Value
+				and original
+				and #original:GetDescendants() == entry:GetAttribute("OriginalChildren"),
+			entry.Name
+		)
+		if entry.Name ~= "WorkshopGlass" then
+			local ref = path(entry, "Installed")
+			local p = path(entry.Value, entry.Name)
+			assert(
+				ref:IsA("ObjectValue")
+					and ref.Value == p
+					and p:IsA("MeshPart")
+					and p.MeshId == entry:GetAttribute("Mesh"),
+				entry.Name
+			)
+			assert(p.Anchored and not p.CanCollide and not p.CanQuery and not p.CanTouch, "Unsafe window " .. p.Name)
+			assert(
+				p.CFrame:FuzzyEq(entry:GetAttribute("Frame"), 0.0002)
+					and (p.Size - entry:GetAttribute("Size")).Magnitude < 0.0002,
+				"Shifted " .. p.Name
+			)
+		end
+	end
+	for _, room in { "Porch.Library", "Porch.Curtain", "Porch.Landing", "Porch.Balcony", "Sauna.ReadingLamp" } do
+		local panel = path(lamplight, room)
+		local skin = panel:FindFirstChildOfClass("SurfaceAppearance")
+		assert(
+			panel:IsA("MeshPart")
+				and not panel:FindFirstChildWhichIsA("SurfaceGui", true)
+				and skin
+				and skin.ColorMap == "rbxassetid://122924009476628"
+				and skin.EmissiveMaskContent.Uri == "rbxassetid://83764242186719",
+			room
+		)
+	end
+	local light = path(lamplight, "Sauna.ReadingLamp.PorchLight")
+	assert(
+		light:IsA("Attachment") and (light.WorldPosition - Vector3.new(-38.55, 6.34, -128.13)).Magnitude < 0.001,
+		"Sauna lamp"
 	)
 end
+checkWindows()
 local focusedLights = 0
 for _, item in lamplight:GetDescendants() do
 	if item:IsA("BasePart") then
@@ -899,4 +938,4 @@ assert(path(workspace, "AlpineEstate.Cordwood.warm"):FindFirstChildOfClass("Poin
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, Skate, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, 3 perches, gate hinges, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 177 Homestead meshes, open workshop, five window lights, Snowline, SpringThaw, Lamplight, Skate, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, 3 perches, gate hinges, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

@@ -18,7 +18,7 @@ local archive = storage:FindFirstChild(archiveName)
 local lake = scene:FindFirstChild("Lakeside")
 local train = scene.MountainLine.Train
 local revision = scene:GetAttribute("LakesideRevision")
-local installed = revision == 1 or revision == 2
+local installed = revision == 1 or revision == 2 or revision == 3
 assert(if installed then lake and archive else revision == nil and not lake and not archive, "Check Lakeside state")
 
 local function visual(part: Instance)
@@ -99,13 +99,13 @@ local rocks = {
 	outcrop(20, 97, 9.3, 4.7, 132, "Gneiss"),
 	outcrop(16, 96, 4.2, 2, 153, "Slate"),
 }
--- All positions use the track frame from blender/harbor/rail.py. The imported
--- mesh has a reversed local X axis. Stage the rig off-tree before swapping it.
-local function trainEffects(engine: MeshPart)
+-- All poses use the track frame in blender/harbor/rail.py. The imported
+-- mesh has a reversed local X axis. Stage both sides before changing the train.
+local function trainEffects(engine: MeshPart, previous: { [string]: Attachment }?)
 	local mount = engine:GetAttribute("Mount")
 	assert(typeof(mount) == "CFrame", "Check train mount")
 	local function socket(name: string, pose: CFrame)
-		assert(not engine:FindFirstChild(name), name)
+		assert(not engine:FindFirstChild(name) or (previous and previous[name]), name)
 		local anchor = Instance.new("Attachment")
 		anchor.Name = name
 		anchor:SetAttribute("LakesideSource", "Rail")
@@ -113,50 +113,97 @@ local function trainEffects(engine: MeshPart)
 		return anchor
 	end
 
-	-- One soft pool just ahead of the two lamps catches the arch and rails.
-	local lamps = socket("HeadlightSpill", C(55.5, 3.8, 0))
-	local light = Instance.new("PointLight")
-	light.Name = "Reflection"
-	light.Enabled = false
-	light.Shadows = false
-	light.Color = Color3.fromRGB(255, 205, 143)
-	light.Range = 11.7
-	light.Brightness = 2.1
-	light.Parent = lamps
+	local effects = {}
+	if not previous then
+		-- One soft pool just ahead of the two lamps catches the arch and rails.
+		local lamps = socket("HeadlightSpill", C(55.5, 3.8, 0))
+		local light = Instance.new("PointLight")
+		light.Name = "Reflection"
+		light.Enabled = false
+		light.Shadows = false
+		light.Color = Color3.fromRGB(255, 205, 143)
+		light.Range = 11.7
+		light.Brightness = 2.1
+		light.Parent = lamps
+		table.insert(effects, lamps)
+	end
 
-	local function bogie(name: string, side: number)
+	for suffix, side in { Left = -1, Right = 1 } do
 		local pos = V(46.67, 0.78, side * 3.72)
-		local anchor = socket(name, CFrame.lookAlong(pos, V(-0.32, 0.77, side)))
-		local snow = Instance.new("ParticleEmitter")
-		snow.Name = "Powder"
-		snow.Enabled = false
-		snow.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		snow.EmissionDirection = Enum.NormalId.Front
-		snow.Color = ColorSequence.new(Color3.fromRGB(216, 234, 250), Color3.fromRGB(250, 253, 255))
-		snow.LightInfluence = 0.42
-		snow.Transparency = NumberSequence.new({
+		local anchor = socket("Bogie" .. suffix, CFrame.lookAlong(pos, V(-0.32, 1.32, side)))
+		local powder = Instance.new("ParticleEmitter")
+		powder.Name = "Powder"
+		powder.Enabled = false
+		powder.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		powder.EmissionDirection = Enum.NormalId.Front
+		powder.Color = ColorSequence.new(Color3.fromRGB(216, 234, 250), Color3.fromRGB(250, 253, 255))
+		powder.LightInfluence = 0.17
+		powder.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.11, 0.32),
-			NumberSequenceKeypoint.new(0.48, 0.54),
+			NumberSequenceKeypoint.new(0.11, 0.26),
+			NumberSequenceKeypoint.new(0.48, 0.47),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		snow.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.84),
-			NumberSequenceKeypoint.new(0.32, 2.35, 0.4),
-			NumberSequenceKeypoint.new(1, 3.8),
+		powder.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.1),
+			NumberSequenceKeypoint.new(0.32, 2.85, 0.43),
+			NumberSequenceKeypoint.new(1, 4.1),
 		})
-		snow.Speed = NumberRange.new(6, 8.4)
-		snow.Lifetime = NumberRange.new(0.48, 0.76)
-		snow.SpreadAngle = Vector2.new(16, 12)
-		snow.Rotation = NumberRange.new(0, 360)
-		snow.RotSpeed = NumberRange.new(-65, 65)
-		snow.Acceleration = V(0, -8, 0)
-		snow.Drag = 1.2
-		snow.Rate = 21
-		snow.Parent = anchor
-		return anchor
+		powder.Speed = NumberRange.new(6.2, 8.6)
+		powder.Lifetime = NumberRange.new(0.48, 0.76)
+		powder.SpreadAngle = Vector2.new(16, 12)
+		powder.Rotation = NumberRange.new(0, 360)
+		powder.RotSpeed = NumberRange.new(-65, 65)
+		powder.Acceleration = V(0, -13, 0)
+		powder.Drag = 0.68
+		powder.Rate = 21
+
+		-- The fastest grains clear the 2.4 stud railing, then fall past the deck.
+		local grains = powder:Clone()
+		grains.Name = "Grains"
+		grains.Rate = 18
+		grains.LightInfluence = 0.07
+		grains.Size = NumberSequence.new(0.38, 0.16)
+		grains.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.06),
+			NumberSequenceKeypoint.new(0.63, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		grains.Speed = NumberRange.new(10.4, 12.2)
+		grains.SpreadAngle = Vector2.new(14, 9)
+		grains.Lifetime = NumberRange.new(0.85, 1.13)
+		grains.Drag = 0.35
+		grains.Acceleration = V(0, -20, 0)
+		grains.Parent = anchor
+
+		-- Counter-rotating wisps at the rear step of the last coach.
+		local rearPos = V(-50.4, 0.82, side * 3.84)
+		local rear = socket("Wake" .. suffix, CFrame.lookAlong(rearPos, V(-0.8, 0.92, side)))
+		local wake = powder:Clone()
+		wake.Rate = 5
+		wake.Lifetime = NumberRange.new(0.72, 0.96)
+		wake.LightInfluence = 0.18
+		wake.Speed = NumberRange.new(6.2, 8)
+		wake.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.1),
+			NumberSequenceKeypoint.new(0.4, 3.35, 0.6),
+			NumberSequenceKeypoint.new(1, 4.85),
+		})
+		wake.Acceleration = V(0, -9, 0)
+		wake.Drag = 0.78
+		wake.RotSpeed = NumberRange.new(side * 118 - 34, side * 118 + 34)
+		wake.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.18, 0.39),
+			NumberSequenceKeypoint.new(0.55, 0.59),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		wake.Parent = rear
+		powder.Parent = anchor
+		table.insert(effects, anchor)
+		table.insert(effects, rear)
 	end
-	return { lamps, bogie("BogieLeft", -1), bogie("BogieRight", 1) }
+	return effects
 end
 
 local function savePose(p: MeshPart, parent: Instance)
@@ -187,7 +234,7 @@ local function installDeparture(poses: Instance)
 	local bank = findSlope("Terrace", V(-145, -21.5, 0))
 	local rock = findSlope("Rock", V(-146.86, 32.58, -0.42))
 	local cap = findSlope("Drift", V(-125.02, 17.44, -2.02))
-	local effects = trainEffects(train)
+	local effects = trainEffects(train, nil)
 	for _, p in { bank, rock, cap } do
 		savePose(p, poses)
 	end
@@ -201,27 +248,32 @@ local function installDeparture(poses: Instance)
 end
 local parents: { [string]: Instance } = { Square = square, Waterfront = water, Slopes = slopes }
 if archive and lake then
-	local rig = {}
-	local function check(name: string, source: string, child: string, class: string)
+	local rig: { [string]: Attachment } = {}
+	local function check(name: string, source: string, child: string, class: string, grains: boolean?)
 		local anchor = train:FindFirstChild(name)
 		assert(
 			anchor
 				and anchor:IsA("Attachment")
 				and anchor:GetAttribute("LakesideSource") == source
-				and #anchor:GetDescendants() == 1
+				and #anchor:GetDescendants() == (if grains then 2 else 1)
+				and (not grains or (anchor:FindFirstChild("Grains") and anchor.Grains:IsA("ParticleEmitter")))
 				and anchor:FindFirstChild(child)
 				and anchor[child]:IsA(class),
 			"Check locomotive " .. name
 		)
-		table.insert(rig, anchor)
+		rig[name] = anchor
 	end
 	if revision == 1 then
 		check("Exhaust", "Plume", "Plume", "ParticleEmitter")
 	else
 		assert(not train:FindFirstChild("Exhaust"), "Unexpected locomotive exhaust")
 		check("HeadlightSpill", "Rail", "Reflection", "PointLight")
-		check("BogieLeft", "Rail", "Powder", "ParticleEmitter")
-		check("BogieRight", "Rail", "Powder", "ParticleEmitter")
+		check("BogieLeft", "Rail", "Powder", "ParticleEmitter", revision == 3)
+		check("BogieRight", "Rail", "Powder", "ParticleEmitter", revision == 3)
+		if revision == 3 then
+			check("WakeLeft", "Rail", "Powder", "ParticleEmitter")
+			check("WakeRight", "Rail", "Powder", "ParticleEmitter")
+		end
 	end
 	local restore = archive:FindFirstChild("Poses")
 	local expectedPoses = if revision == 1 then 23 else 26
@@ -264,13 +316,21 @@ if archive and lake then
 	if not REMOVE then
 		if revision == 1 then
 			installDeparture(restore)
-			rig[1]:Destroy()
-			scene:SetAttribute("LakesideRevision", 2)
-			game:GetService("ChangeHistoryService")
-				:SetWaypoint("Replace locomotive exhaust with snow and headlight spill")
-			return "Updated train and west portal"
+			rig.Exhaust:Destroy()
+		elseif revision == 2 then
+			-- The west portal and lamp were already installed in revision 2.
+			local effects = trainEffects(train, rig)
+			rig.BogieLeft:Destroy()
+			rig.BogieRight:Destroy()
+			for _, anchor in effects do
+				anchor.Parent = train
+			end
+		else
+			return "Already installed"
 		end
-		return "Already installed"
+		scene:SetAttribute("LakesideRevision", 3)
+		game:GetService("ChangeHistoryService"):SetWaypoint("Install viaduct train effects")
+		return "Updated train effects"
 	end
 	for p, ref in saved do
 		p.Size = ref:GetAttribute("Size")
@@ -445,6 +505,6 @@ end
 group.Parent = scene
 tiles.Parent = square
 sheet.Parent = water
-scene:SetAttribute("LakesideRevision", 2)
+scene:SetAttribute("LakesideRevision", 3)
 game:GetService("ChangeHistoryService"):SetWaypoint("Winter harbor lakeside")
 return "Installed"

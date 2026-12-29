@@ -5,28 +5,64 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
 local TAG = "HarborLine"
-local WEST_PORTAL = -112
+local WEST_PORTAL, EAST_PORTAL = -112, 112
 local bindings: { [Instance]: RBXScriptConnection } = {}
 
--- The lamps themselves are emissive. Only their bounce on the stone and the
--- loose snow on the first stretch of track need a moving effect.
-local function departureEffects(train: MeshPart, mount: CFrame): ((number) -> ())?
+-- Sample the same patches of windblown snow on every crossing. A patch
+-- tapers on both sides so low frame rates and streaming need no burst timers.
+local function drift(x: number, center: number, width: number): number
+	local t = math.max(0, 1 - math.abs(x - center) / width)
+	return t * t * (3 - 2 * t)
+end
+
+local function powderRate(x: number): number
+	if x < WEST_PORTAL or x >= EAST_PORTAL then
+		return 0
+	end
+	local exit = math.clamp(1 - (x - WEST_PORTAL - 16) / 9, 0, 1)
+	local gust = math.max(0.64 * drift(x, -61, 9), 0.81 * drift(x, -8, 12), 0.56 * drift(x, 68, 8))
+	local fade = math.min(1, (EAST_PORTAL - x) / 6)
+	return math.round((8.5 + 12.5 * math.max(exit, gust)) * fade)
+end
+
+local function trainEffects(train: MeshPart, mount: CFrame): ((number) -> ())?
 	local lamps = train:FindFirstChild("HeadlightSpill")
-	local left = train:FindFirstChild("BogieLeft")
-	local right = train:FindFirstChild("BogieRight")
-	if not (lamps and left and left:IsA("Attachment") and right) then
+	if not lamps then
 		return nil -- The base railway also runs without the Lakeside detailing.
 	end
 	local glow = lamps:FindFirstChildOfClass("PointLight")
-	local leftSnow = left:FindFirstChildOfClass("ParticleEmitter")
-	local rightSnow = right:FindFirstChildOfClass("ParticleEmitter")
-	if not (glow and leftSnow and rightSnow) then
+	local front = train:FindFirstChild("BogieLeft")
+	if not (glow and front and front:IsA("Attachment")) then
 		return nil
 	end
-	local axle = (mount * left.CFrame).X
+	local axle = (mount * front.CFrame).X
 	local peak = glow.Brightness
+	local powder: { ParticleEmitter } = {}
+	local grains: { ParticleEmitter } = {}
+	local wake: { ParticleEmitter } = {}
+	local tail = 0
+	-- Bind once per streamed line. Older rigs have only the leading pair.
+	for _, side in { "Left", "Right" } do
+		local bogie = train:FindFirstChild("Bogie" .. side)
+		local dust = bogie and bogie:FindFirstChild("Powder")
+		local flecks = bogie and bogie:FindFirstChild("Grains")
+		local rear = train:FindFirstChild("Wake" .. side)
+		local swirl = rear and rear:FindFirstChild("Powder")
+		if dust and dust:IsA("ParticleEmitter") then
+			table.insert(powder, dust)
+		end
+		if flecks and flecks:IsA("ParticleEmitter") then
+			table.insert(grains, flecks)
+		end
+		if rear and rear:IsA("Attachment") and swirl and swirl:IsA("ParticleEmitter") then
+			tail = (mount * rear.CFrame).X
+			table.insert(wake, swirl)
+		end
+	end
+	local previousRate = -1
 	return function(x: number)
-		local travel = x + axle - WEST_PORTAL
+		local lead = x + axle
+		local travel = lead - WEST_PORTAL
 		-- The nose clears the lip about five studs before the leading bogie.
 		local weight = math.clamp(math.min((travel + 20) / 9, (3 - travel) / 11), 0, 1)
 		if weight > 0 then
@@ -36,10 +72,24 @@ local function departureEffects(train: MeshPart, mount: CFrame): ((number) -> ()
 			glow.Enabled = false
 			glow.Brightness = peak
 		end
-		local spray = travel >= 0 and travel < 16
-		if leftSnow.Enabled ~= spray then
-			leftSnow.Enabled = spray
-			rightSnow.Enabled = spray
+
+		local rate = powderRate(lead)
+		if rate ~= previousRate then
+			previousRate = rate
+			for _, emitter in powder do
+				emitter.Rate = rate
+				emitter.Enabled = rate > 0
+			end
+			for _, emitter in grains do
+				emitter.Enabled = rate >= 13
+			end
+		end
+		-- The last coach is still on the bridge after the locomotive enters the rock.
+		local trailing = x + tail >= WEST_PORTAL and x + tail < EAST_PORTAL
+		if wake[1] and wake[1].Enabled ~= trailing then
+			for _, emitter in wake do
+				emitter.Enabled = trailing
+			end
 		end
 	end
 end
@@ -54,7 +104,7 @@ local function attach(line: Instance)
 	local up = line:FindFirstChild("Uphill") :: MeshPart
 	local down = line:FindFirstChild("Downhill") :: MeshPart
 	local trainMount = train:GetAttribute("Mount") :: CFrame
-	local departure = departureEffects(train, trainMount)
+	local effects = trainEffects(train, trainMount)
 	local upMount = up:GetAttribute("Mount") :: CFrame
 	local downMount = down:GetAttribute("Mount") :: CFrame
 
@@ -86,8 +136,8 @@ local function attach(line: Instance)
 		-- Start eight studs deeper so the light builds before the cab is visible.
 		local x = math.min((now % 38) * 12.5 - 179, 171)
 		train.CFrame = rail * CFrame.new(x, 0, 0) * trainMount
-		if departure then
-			departure(x)
+		if effects then
+			effects(x)
 		end
 		-- A reversible aerial tram. Decelerate into the terminal and pause inside.
 		local half = 36

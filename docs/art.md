@@ -89,7 +89,7 @@ node blender/estate/track.mjs "$out/estate"
 3. Лес, фасады и дальние склоны из четырёх GLB и двух масок → `AlpineRevision = 1`.
 4. [Панорама Summit](#панорама-summit) из шести PNG → `SkyRevision = 1`.
 5. [Дальний лес High Valley](#дальний-лес-high-valley) из одного GLB → `ValleyRevision = 1`.
-6. [Лёд, берега и площадь Lakeside](#лёд-берега-и-площадь-lakeside) из трёх GLB → `LakesideRevision = 2`.
+6. [Лёд, берега и площадь Lakeside](#лёд-берега-и-площадь-lakeside) из трёх GLB → `LakesideRevision = 3`.
 
 Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
@@ -216,7 +216,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/high_valley.
 
 ### Лёд, берега и площадь Lakeside
 
-В Lobby с `WinterHarbor.ValleyRevision = 1` проверьте три исходных пакета в `ServerStorage`. Запустите [studio-harbor-lakeside.luau](../scripts/studio-harbor-lakeside.luau) в Edit с `REMOVE = false`. На версии 1 этот же запуск обновит поезд и освободит проём западного тоннеля. После установки проверьте `WinterHarbor.LakesideRevision = 2` и архив `ServerStorage._LakesideRollback`. Для возврата к High Valley запустите тот же файл с `REMOVE = true`.
+В Lobby с `WinterHarbor.ValleyRevision = 1` проверьте три исходных пакета в `ServerStorage`. Запустите [studio-harbor-lakeside.luau](../scripts/studio-harbor-lakeside.luau) в Edit с `REMOVE = false`. На версии 1 этот же запуск обновит поезд и освободит проём западного тоннеля. На версии 2 установщик обновит только снег у колёс и последнего вагона, сохранив фары и склон. После установки проверьте `WinterHarbor.LakesideRevision = 3` и архив `ServerStorage._LakesideRollback`. Для возврата к High Valley запустите тот же файл с `REMOVE = true`.
 
 | Экспорт | Пакет и ID в Studio | Где проверить в `WinterHarbor` |
 | --- | --- | --- |

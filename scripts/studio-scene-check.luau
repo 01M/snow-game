@@ -50,7 +50,7 @@ if lobby then
 	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
 	assert(harbor:GetAttribute("SkyRevision") == 1, "Install the summit sky")
 	assert(harbor:GetAttribute("ValleyRevision") == 1, "Install the high valley")
-	assert(harbor:GetAttribute("LakesideRevision") == 2, "Install Lakeside and update the train")
+	assert(harbor:GetAttribute("LakesideRevision") == 3, "Install Lakeside and update the train")
 	local starter = game:GetService("StarterPlayer")
 	assert(starter.CameraMaxZoomDistance == 22 and starter.CameraMinZoomDistance == 0.5, "Lobby zoom limits")
 	assert(path(starter, "StarterPlayerScripts.ArrivalView"):IsA("LocalScript"), "Sync the arrival camera")
@@ -271,19 +271,34 @@ if lobby then
 	end
 	local glow = path(socket("HeadlightSpill", Vector3.new(55.5, 3.8, 0)), "Reflection")
 	assert(glow:IsA("PointLight") and not glow.Enabled and glow.Brightness > 0 and glow.Range > 7, "Headlight spill")
-	for name, side in { BogieLeft = -1, BogieRight = 1 } do
-		local anchor = socket(name, Vector3.new(46.67, 0.78, side * 3.72))
-		local dust = path(anchor, "Powder")
+	local function snowEmitter(anchor: Attachment, name: string)
+		local dust = path(anchor, name)
 		assert(
 			dust:IsA("ParticleEmitter")
 				and not dust.Enabled
 				and not dust.LockedToPart
 				and dust.Rate > 0
-				and dust.Lifetime.Max < 1
+				and dust.Lifetime.Max < 1.2
+				and dust.Acceleration.Y < 0
 				and dust.Texture ~= ""
-				and dust.EmissionDirection == Enum.NormalId.Front
-				and rail:VectorToObjectSpace(anchor.WorldCFrame.LookVector).Z * side > 0.5,
-			"Check wheel snow " .. name
+				and dust.EmissionDirection == Enum.NormalId.Front,
+			"Check train snow " .. anchor.Name .. "." .. name
+		)
+		return dust
+	end
+	for suffix, side in { Left = -1, Right = 1 } do
+		local front = socket("Bogie" .. suffix, Vector3.new(46.67, 0.78, side * 3.72))
+		local rear = socket("Wake" .. suffix, Vector3.new(-50.4, 0.82, side * 3.84))
+		local dust = snowEmitter(front, "Powder")
+		local grains = snowEmitter(front, "Grains")
+		local wake = snowEmitter(rear, "Powder")
+		assert(
+			rail:VectorToObjectSpace(front.WorldCFrame.LookVector).Z * side > 0.5
+				and rail:VectorToObjectSpace(rear.WorldCFrame.LookVector).Z * side > 0.5
+				and grains.Speed.Min > dust.Speed.Max
+				and wake.Rate < dust.Rate
+				and wake.RotSpeed.Min * side > 0,
+			"Check outward spray and rear wake " .. suffix
 		)
 	end
 	for i = 1, 6 do

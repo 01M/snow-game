@@ -89,6 +89,39 @@ assert(area:GetAttribute("RouteMask") == 3 and area:GetAttribute("RoutePile") ==
 pile.Position = Vector3.new(0, 1, -24)
 walk()
 assert(area:GetAttribute("RouteMask") == 7 and area:GetAttribute("RouteGap") == nil, "Clear curve still blocked")
+-- Late joins are evaluated directly from the departure timestamp, with no accumulated spin.
+local drive = require(shared:WaitForChild("DrivePath"))
+local enter = 0.8 + 65.6 / 14
+local halfArc = 16.5 * math.pi / (4 * 14)
+local start = drive.pose(-1)
+local mid, distance, angle, steering = drive.pose(enter + halfArc)
+local exit = drive.pose(enter + 2 * halfArc)
+local finish, _, _, straight = drive.pose(drive.duration + 1)
+assert(start.Position == Vector3.new(42.5, 1, -28) and drive.warning == 2, "Departure alignment")
+assert(math.abs(drive.duration - 12.549367755) < 1e-6, "Departure duration changed")
+local axle = mid * Vector3.new(0, 0, -4.7)
+local center = Vector3.new(59, 1, 32.9)
+assert(math.abs((axle - center).Magnitude - 16.5) < 0.001 and math.abs(angle - math.pi / 4) < 1e-6, "Rear axle arc")
+assert((exit.Position - Vector3.new(63.7, 1, 49.4)).Magnitude < 0.001, "Missed street")
+assert(math.abs(finish.Z - 49.4) < 0.001 and finish.ZVector.X > 0.999 and straight == 0, "Street heading")
+local _, _, _, lead = drive.pose(enter)
+assert(lead > 0 and lead < steering and math.abs(steering - math.rad(16)) < 1e-6, "Steering transition")
+for _, x in { -2.807, 2.807 } do
+	for _, z in { -4.7, 4.7 } do
+		local rest = CFrame.new(x, 1.1, z) * CFrame.Angles(0, if x > 0 then math.pi else 0, 0)
+		local quarter = drive.wheelPose(rest, 0.55 * math.pi, 0, 0)
+		assert(quarter.YVector.Z > 0.999 and quarter.XVector:Dot(rest.XVector) > 0.999, "Wheel rolling backwards")
+		local wheel = drive.wheelPose(rest, distance, angle, steering)
+		local radius = math.sqrt((16.5 - x) ^ 2 + (z + 4.7) ^ 2)
+		local roll = (65.6 + radius * math.pi / 4) / 1.1
+		assert(wheel.Position == rest.Position and math.abs(wheel.YVector.Y - math.cos(roll)) < 0.001, "Wheel arc")
+		local turn = -wheel.XVector.Z * rest.XVector.X
+		assert(
+			if z < 0 then math.abs(turn) < 0.001 else turn > 0.15 and turn <= math.sin(steering) + 0.001,
+			"Wheel steering"
+		)
+	end
+end
 piles:Destroy()
 area:Destroy()
-return "OK: both tracks, thin snow, both front bends, imprint, pile clearance, completion"
+return "OK: both tracks, thin snow, both front bends, imprint, pile clearance, completion, departure, wheel poses"

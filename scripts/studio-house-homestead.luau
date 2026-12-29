@@ -40,6 +40,7 @@ if installed then
 	if not REMOVE then
 		return "Already installed"
 	end
+	assert(installed:GetAttribute("SnowlineRevision") == nil, "Remove Snowline before Homestead")
 	assert(
 		#installed:GetDescendants() == previous:GetAttribute("SceneSize"),
 		"Homestead scene changed, inspect before removal"
@@ -254,7 +255,7 @@ end
 local woods = group(scene, "Woodland")
 local anchors = 0
 for _, tree in block.Trees:GetChildren() do
-	assert(tree.Name == "Pine")
+	assert(tree.Name == "Pine", "Check legacy tree " .. tree.Name)
 	local trunk = tree:FindFirstChild("TrunkCollision")
 	if trunk then
 		anchors += 1

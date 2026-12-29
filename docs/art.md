@@ -13,6 +13,7 @@
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
 | Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
 | Изменить оформление House Map | [Сборка Homestead](#homestead) | [Установка и откат в House Map](studio-world.md#homestead) |
+| Изменить снег, посадки или машину в House Map | [Сборка Snowline](#snowline) | [Установка Snowline](studio-world.md#snowline), [материалы](studio-world.md#свет-и-материалы) |
 | Изменить набережную, лавки, горку или транспорт в Lobby | [Сборка Winter Harbor](#winter-harbor) | `Workspace.WinterHarbor`, очереди и вывески в [Lobby](studio-world.md#lobby) |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
 | Найти старый макет и его ракурс | [Экспорты](../blender/exports/) и [альбомы](../blender/renders/) | Датированный JSON или README рядом с файлами |
@@ -114,6 +115,30 @@ foreach ($name in 'ground', 'valley', 'chalet', 'rink', 'courtyard') {
 | `CedarGlow.png` | `SCS Cedar Windows` · `83764242186719` | Все пять мешей `CedarHouse` |
 | `CourtyardGlow.png` | `SCS Workshop Hearth` · `113146020558395` | `WorkshopGlass` и `Stove` |
 | `EmissiveMask.png` | `SCS Candlelit Sashes` · `106448291316083` | Дома в `AcrossTheRoad` |
+
+### Snowline
+
+Пакет для [House Map поверх Homestead](studio-world.md#snowline) включает три модели со встроенными текстурами и четыре отдельных PNG для снега. Для сборки рисунка дорожек нужен `Surface.blend` из [AlpineEstate 9](#alpineestate). Если его нет, выполните команду для `surface.py` выше.
+
+```powershell
+foreach ($name in 'bough', 'bramble', 'wagon', 'powder') {
+    blender -b --factory-startup --python-exit-code 1 -P "blender/snowline/$name.py" -- "$out/snowline/$name"
+    if ($LASTEXITCODE) { throw "Failed to build $name" }
+}
+blender -b --factory-startup --python-exit-code 1 -P blender/snowline/powder_imprints.py -- "$out/estate/Surface.blend" "$out/snowline/powder"
+```
+
+| Экспорт и генератор | Модель в `ServerStorage` House | ID модели | Содержимое |
+| --- | --- | --- | --- |
+| [Bough.glb](../blender/snowline/bough.py) | `SCS Rime Boughs` | `103412039836423` | `SnowFir`, `SnowSpire`, `SnowBalsam` и облегчённая `SnowTimberline`. Закруглённые снежные шапки и пучки хвои заданы геометрией. |
+| [Bramble.glb](../blender/snowline/bramble.py) | `SCS Winter Copse` | `131498534562979` | Три куста с камнями у основания — `Rowan`, `Hazel` и `Juniper`. |
+| [Wagon.glb](../blender/snowline/wagon.py) | `SCS Alpine Touring` | `126098509917027` | Кузов, оптика, стёкла, снег, колесо, лыжи и номерные знаки. При смене цвета кузова меняйте только `Paint`. |
+
+Для контрольных кадров трёх моделей добавьте `proof` после каталога вывода. Сохраните JSON рядом с каждым GLB. В нём записаны размеры и центры мешей в осях Roblox в studs. Деревья и кусты в Blender разнесены для просмотра. При установке используйте смещения из JSON. Материал машины собирает [wagon_bake.py](../blender/snowline/wagon_bake.py). Нос направлен вдоль +Z, четыре колеса используют один шаблон `Wheel`.
+
+[powder.py](../blender/snowline/powder.py) создаёт бесшовные `PowderColor.png`, `PowderNormal.png` и `PowderRough.png` по 1024 × 1024 px. При новом импорте обновите ID в [установщике](../scripts/studio-house-snowline.luau). Масштаб `SCS Wind Powder` в Studio должен совпадать с `TILE` в генераторе.
+
+[powder_imprints.py](../blender/snowline/powder_imprints.py) проецирует камни участка и рисует протектор в одном `Imprints.png`. Сохраняйте альфа-канал и прозрачные поля по краям обеих частей. При изменении пропорций атласа обновите [imprintUV](../src/house/replicated/SnowGame/SnowRelief.luau) и [проверку поверхности](../scripts/studio-snow-surface-check.luau). После импорта укажите новый ID в [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau). Прежние `Paths.png` и `DrivewayTread.png` нужны для отката.
 
 ### Winter Harbor
 

@@ -8,6 +8,7 @@
 -- Mesh / Image APIs), снег этапа рисуется блоками BLOCK_SIZE × BLOCK_SIZE studs (высота — средняя под блоком, без следов).
 -- В Studio его можно включить атрибутом workspace DebugSnowBlocks = true до запуска.
 local AssetService = game:GetService("AssetService")
+local MaterialService = game:GetService("MaterialService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,6 +28,13 @@ local QUANT = config.SnowHeightQuant
 local Y_LIFT = 0.02 -- чтобы пустое место не мерцало с землёй
 local SKIRT_BOTTOM = -0.25 -- низ «юбки» по краям поля, ниже уровня земли
 local UV_SCALE = 1 / 8
+-- Материал и атлас ставятся вместе в House Map. При откате сцены остаются
+-- исходные UV и раздельные карты снега над дорожками и выездом.
+local WIND_POWDER = "SCS Wind Powder"
+local variant = MaterialService:FindFirstChild(WIND_POWDER, true)
+local windPowder = variant and variant:IsA("MaterialVariant") and variant.BaseMaterial == Enum.Material.Snow
+local POWDER = if windPowder then WIND_POWDER else "SCS Fresh Powder"
+local IMPRINTS = "rbxassetid://135596526493852" -- blender/snowline/powder_imprints.py
 local DRIVEWAY_TEXTURE = "rbxassetid://113290905895954" -- blender/estate/track.mjs
 local PATH_TEXTURE = "rbxassetid://124270257290999" -- blender/estate/surface.py
 local PATH_FIELDS = { Yard = true, SideYard = true, Backyard = true }
@@ -37,7 +45,7 @@ local HIDDEN_Y = SKIRT_BOTTOM
 local COLOR_FRESH = Color3.fromRGB(255, 255, 255)
 local COLOR_THIN = Color3.fromRGB(176, 190, 214)
 local COLOR_FULL_DEPTH = 0.3
-local COLOR_HOLLOW = Color3.fromRGB(222, 234, 249)
+local COLOR_HOLLOW = Color3.fromRGB(211, 226, 245)
 
 -- Впадины холоднее гребней. Доля от местной глубины сохраняет градиент на стыках полей.
 local function snowColor(h: number, cap: number): Color3
@@ -52,9 +60,7 @@ local BUILD_CHUNK = 24 -- рядов сетки за кадр при сборк�
 
 -- Следы: каждый шаг приминает снег, повторные проходы топчут тропу глубже
 local STEP_LENGTH = 1.72
-local FOOT_RADIUS = 1.3
-local FOOT_PRESS = 0.35 -- сколько приминает один шаг в центре
-local FOOT_MAX_RATIO = 0.56 -- не глубже этой доли слоя, чтобы след не протирал снег до земли
+local FOOT_RADIUS = 1.72 -- включая валик у края подошвы
 local FOOT_SIDE = 0.5
 local COLOR_TRAMPLED = Color3.fromRGB(150, 166, 198) -- примятый снег темнее, чтобы тропу было видно
 
@@ -158,9 +164,9 @@ for stageIndex, sc in zoneConfig.Stages do
 	-- У этапа общий MeshPart. Отдельная карта протектора годится только для этапа с одним полем.
 	local texture = ""
 	if sc.Name == "Driveway" and #sc.Fields == 1 then
-		texture = DRIVEWAY_TEXTURE
+		texture = if windPowder then IMPRINTS else DRIVEWAY_TEXTURE
 	elseif PATH_FIELDS[sc.Name] then
-		texture = PATH_TEXTURE
+		texture = if windPowder then IMPRINTS else PATH_TEXTURE
 	end
 	stages[stageIndex] = {
 		config = sc,
@@ -176,19 +182,20 @@ for stageIndex, sc in zoneConfig.Stages do
 	}
 end
 
--- Тень у основания предметов. Центры запекаются в Edit, поэтому стриминг
+-- Тень у основания и необязательный предел высоты снега в центре пятна. Центры запекаются в Edit, поэтому стриминг
 -- декора не меняет цвет уже видимых сугробов. Обходим лишь ближайшие вершины.
-local function contactShade(field, nx: number, nz: number, res: number): { [number]: number }
+local function snowContacts(field, nx: number, nz: number, res: number): ({ [number]: number }, { [number]: number })
 	local result: { [number]: number } = {}
+	local limits: { [number]: number } = {}
 	local data = workspace:GetAttribute("YardSnowContacts")
 	if type(data) ~= "string" or field.GroundTopY ~= 1 then
-		return result
+		return result, limits
 	end
 	local ok, spots = pcall(function()
 		return game:GetService("HttpService"):JSONDecode(data)
 	end)
 	if not ok or type(spots) ~= "table" then
-		return result
+		return result, limits
 	end
 	for _, spot in spots do
 		local x = (spot[1] - field.Center.X + field.SizeX / 2) / res
@@ -200,11 +207,15 @@ local function contactShade(field, nx: number, nz: number, res: number): { [numb
 				if d < 1 then
 					local i = ix * nz + iz + 1
 					result[i] = math.max(result[i] or 0, spot[4] * (1 - d) ^ 2)
+					if type(spot[5]) == "number" and spot[5] > 0 then
+						-- d уже в квадрате. К краю пятна ограничение исчезает.
+						limits[i] = math.min(limits[i] or math.huge, spot[5] / (1 - d * d))
+					end
 				end
 			end
 		end
 	end
-	return result
+	return result, limits
 end
 
 local function shadedSnow(color: Color3, weight: number?, h: number): Color3
@@ -271,6 +282,7 @@ local function buildField(fieldIndex: number)
 	end
 
 	local ground = stage.config.Fields[1]
+	local shade, limits = snowContacts(zc, nx, nz, res)
 	local z = {
 		zc = zc,
 		driveway = driveway,
@@ -294,11 +306,12 @@ local function buildField(fieldIndex: number)
 		tracks = tracks,
 		wind = wind,
 		refresh = {}, -- изменившиеся вершины и их соседи, без дублей
-		shade = contactShade(zc, nx, nz, res),
+		shade = shade,
+		limits = limits,
 		srv = table.create(count, 0), -- высоты с сервера
 		shown = table.create(count, 0), -- показанные высоты: плавно догоняют easeTarget (EASE_TAU)
 		moving = {}, -- [i] = true: вершины, которые ещё догоняют высоту с сервера
-		foot = table.create(count, 0), -- глубина локальных следов
+		foot = table.create(count, 0), -- глубина локальных следов, отрицательная на валиках
 		dirty = {},
 		mesh = nil, -- { em, stride, verts, colors }: вершины этого поля в меше этапа
 		part = nil, -- MeshPart этапа или папка запасных блоков поля
@@ -348,15 +361,19 @@ local function fillMesh(z, mesh)
 		end
 		local wx, wz = z.zc.Center.X + x, z.zc.Center.Z + zz
 		if road then
-			-- Центры шин на 1/3 и 2/3 ширины. По длине оставлен запас в один stud с каждого края.
+			-- На обоих рисунках одно и то же окно 12 × 52 studs.
 			local width = (road.tracks[2] - road.tracks[1]) * 3
 			local u = 0.5 + (wx - road.center) / width
 			local v = ((wz - road.startZ) * road.step + 1) / (road.length + 2)
+			if windPowder then
+				return SnowRelief.imprintUV(u, v, true)
+			end
 			return Vector2.new(math.clamp(u, 0, 1), math.clamp(v, 0, 1))
 		end
 		if PATH_FIELDS[z.zc.Name] then
 			-- Единый вид сверху. Север участка соответствует верхнему краю PNG.
-			return Vector2.new((wx + 64) / 128, (wz + 144) / 192)
+			local u, v = (wx + 64) / 128, (wz + 144) / 192
+			return if windPowder then SnowRelief.imprintUV(u, v, false) else Vector2.new(u, v)
 		end
 		return Vector2.new(1 / 64, 1 / 64) -- веранда, ступени и сарай берут чистый угол карты
 	end
@@ -481,7 +498,7 @@ end
 local function vertexValues(z, i: number): (Vector3, Color3)
 	local shown = z.shown[i]
 	local foot = z.foot[i]
-	local h = math.max(0, shown - foot)
+	local h = math.max(0, shown - math.max(foot, 0))
 	-- Ниже нуля — снег уходит под землю (см. easeTarget)
 	local minimum = MIN_VISIBLE_HEIGHT * math.clamp(shown / config.SnowMinHeight, 0, 1)
 	local y = if shown < 0 then shown * depthScale else math.max(minimum, visualHeight(h, z.cap[i], z.keep[i]))
@@ -500,7 +517,10 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 		y = math.max(minimum, y)
 	end
 	local color = shadedSnow(snowColor(h, z.cap[i]), z.shade[i], h)
-	local hollow = math.clamp((nearby - shown) * 0.52 - wind * 0.4, 0, 0.55)
+	-- На свежем срезе голубоватая тень отмечает уплотнённый нижний слой.
+	-- Гребень оставляем светлым даже при выключенных картах нормалей.
+	local cut = (1 - coverage) * (1 - math.clamp(shown, 0, 1))
+	local hollow = math.clamp((nearby - shown) * 0.52 - wind * 0.47 + cut * 0.44, 0, 0.55)
 	color = color:Lerp(COLOR_TRAMPLED, hollow)
 	-- Колеи и примятая дорожка меняют только поверхность. После среза полоса исчезает со снегом.
 	local track = z.tracks[i]
@@ -511,10 +531,15 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 	end
 	if shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
+	elseif shown > 0 and foot < 0 then
+		local rim = -foot * coverage
+		y += rim * depthScale
+		color = color:Lerp(COLOR_FRESH, math.min(rim * 5, 0.3))
 	end
 	if event and z.highlight and z.highlight[i] and shown > 0 then
 		color = color:Lerp(Weather.colors[event.kind], 0.48)
 	end
+	y = SnowRelief.settle(y, z.limits[i])
 	return z.offset + Vector3.new(x, y, zz), color
 end
 
@@ -580,6 +605,7 @@ local function makeBlocks(z)
 			p.CanQuery = false
 			p.CastShadow = false
 			p.Material = Enum.Material.Snow
+			p.MaterialVariant = POWDER
 			p.TopSurface = Enum.SurfaceType.Smooth
 			p.BottomSurface = Enum.SurfaceType.Smooth
 			p.Transparency = 1
@@ -653,7 +679,10 @@ local function updateBlocks(z)
 				else math.max(MIN_VISIBLE_HEIGHT, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
 			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
 			if sum > 0 then
-				vh = math.max(MIN_VISIBLE_HEIGHT, SnowRelief.shape(vh, h, h, z.wind[mid], 1))
+				vh = math.max(
+					MIN_VISIBLE_HEIGHT,
+					SnowRelief.settle(SnowRelief.shape(vh, h, h, z.wind[mid], 1), z.limits[mid])
+				)
 			end
 			p.Size = Vector3.new(cell.w, vh, cell.d)
 			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
@@ -780,7 +809,7 @@ local function showMesh(stage, stride: number)
 	part.CanQuery = false
 	part.Material = Enum.Material.Snow
 	part.Color = Color3.fromRGB(255, 255, 255) -- цвет задают вершины
-	part.MaterialVariant = "SCS Fresh Powder"
+	part.MaterialVariant = POWDER
 	-- Вершины рисуются относительно начала координат меша (а не центра габаритов):
 	-- y = 0 в меше — это поверхность земли (проверено в play mode 2026-10-14)
 	local ground = stage.config.Fields[1]
@@ -793,7 +822,9 @@ local function showMesh(stage, stride: number)
 		imprint.MaterialVariant = ""
 		imprint.Material = Enum.Material.SmoothPlastic
 		imprint.TextureID = stage.texture
-		imprint.Transparency = if name == "Driveway" then 0.51 else 0.6
+		-- Новый атлас прозрачен за пределами рисунка. Белая подложка здесь
+		-- гасила фактуру основного материала даже на нетронутом снегу.
+		imprint.Transparency = if windPowder then 0.46 elseif name == "Driveway" then 0.51 else 0.6
 		imprint.CastShadow = false
 		imprint.Position += Vector3.yAxis * 0.009
 		imprint.Parent = part
@@ -970,14 +1001,11 @@ local function stamp(pos: Vector3, dir: Vector3)
 			for iz = izMin, izMax do
 				local dx = ix * res - z.halfX - lx
 				local dz = iz * res - z.halfZ - lz
-				local f = SnowRelief.sole(dx * dir.X + dz * dir.Z, dz * dir.X - dx * dir.Z)
-				if f > 0 then
-					local i = ix * nz + iz + 1
-					local depth = math.min(z.foot[i] + FOOT_PRESS * f, z.srv[i] * FOOT_MAX_RATIO)
-					if depth > z.foot[i] then
-						z.foot[i] = depth
-						z.dirty[i] = true
-					end
+				local i = ix * nz + iz + 1
+				local depth = SnowRelief.press(z.foot[i], z.srv[i], dx * dir.X + dz * dir.Z, dz * dir.X - dx * dir.Z)
+				if depth ~= z.foot[i] then
+					z.foot[i] = depth
+					z.dirty[i] = true
 				end
 			end
 		end

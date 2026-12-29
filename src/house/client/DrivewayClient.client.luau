@@ -11,34 +11,46 @@ local props = blockout:WaitForChild("Props")
 local house = blockout:WaitForChild("HouseModel")
 local warm = Color3.fromRGB(255, 211, 128)
 
--- В модели world_kit обе фары и номерные знаки объединены в Lens. Подсвечиваем только передние кромки.
-local function headlight(lens: BasePart, side: number): Attachment
+-- У универсала передние линзы и задние габариты заданы в осях машины в blender/snowline/wagon.py.
+local function lamp(lens: BasePart, mount: CFrame?, name: string, side: number, rear: boolean): Attachment
 	local a = Instance.new("Attachment")
-	a.Name = "Headlight" .. side
-	a.CFrame = CFrame.new(side * 2.34, 0.68, -7.69) * CFrame.Angles(math.rad(-17), 0, 0)
+	a.Name = name
 	local b = Instance.new("Attachment")
 	b.Name = "LampEdge"
-	b.Position = Vector3.new(side * 3.01, 0.59, -7.37)
+	local tilt = CFrame.Angles(math.rad(-17), 0, 0)
+	if mount and rear then
+		a.CFrame = mount * CFrame.new(side * 2.42, 2.611, -7.64)
+		b.Position = mount * Vector3.new(side * 2.92, 2.611, -7.64)
+	elseif mount then
+		a.CFrame = mount * CFrame.new(side * 1.41, 2.415, 7.55) * CFrame.Angles(0, math.pi, 0) * tilt
+		b.Position = mount * Vector3.new(side * 2.62, 2.415, 7.55)
+	else
+		-- Исходная модель world_kit с координатами относительно Lens.
+		a.CFrame = CFrame.new(side * 2.34, 0.68, -7.69) * tilt
+		b.Position = Vector3.new(side * 3.01, 0.59, -7.37)
+	end
 	b.Parent = lens
 	local edge = Instance.new("Beam")
 	edge.Attachment0 = a
 	edge.Attachment1 = b
 	edge.FaceCamera = true
 	edge.Segments = 1
-	edge.Width0 = 0.21
-	edge.Width1 = 0.28
-	edge.Transparency = NumberSequence.new(0)
-	edge.Color = ColorSequence.new(Color3.fromRGB(255, 245, 193))
+	edge.Width0 = if rear then 0.16 elseif mount then 0.39 else 0.21
+	edge.Width1 = if rear then 0.16 elseif mount then 0.39 else 0.28
+	edge.Transparency = NumberSequence.new(if rear then 0.32 else 0)
+	edge.Color = ColorSequence.new(if rear then Color3.fromRGB(255, 61, 32) else Color3.fromRGB(255, 245, 193))
 	edge.LightInfluence = 0
 	edge.Enabled = false
 	edge.Parent = a
-	local light = Instance.new("SpotLight")
-	light.Color = warm
-	light.Range = 18
-	light.Angle = 58
-	light.Brightness = 3
-	light.Enabled = false
-	light.Parent = a
+	if not rear then
+		local light = Instance.new("SpotLight")
+		light.Color = warm
+		light.Range = 18
+		light.Angle = 58
+		light.Brightness = 3
+		light.Enabled = false
+		light.Parent = a
+	end
 	a.Parent = lens
 	return a
 end
@@ -73,18 +85,29 @@ local function refresh()
 		end
 	end
 	local car = props:FindFirstChild("Car")
-	local lens = car and car:FindFirstChild("Lens")
+	if not car or not car:IsA("Model") then
+		return
+	end
+	local lens = car:FindFirstChild("Lens")
 	if not lens or not lens:IsA("BasePart") then
 		return
 	end
-	local enabled = cleared or (state.Value == "active" and signal)
-	for _, side in { -1, 1 } do
-		local anchor = lens:FindFirstChild("Headlight" .. side)
-		if enabled or anchor then
-			local lamp = anchor or headlight(lens, side)
-			for _, child in lamp:GetChildren() do
-				if child:IsA("Beam") or child:IsA("SpotLight") then
-					child.Enabled = enabled
+	local leaving = typeof(driveway:GetAttribute("DepartureAt")) == "number"
+	local mount = if car:GetAttribute("AlpineTouring") then lens.CFrame:ToObjectSpace(car:GetPivot()) else nil
+	for _, rear in { false, true } do
+		if rear and not mount then
+			continue
+		end
+		local enabled = if rear then leaving else leaving or cleared or (state.Value == "active" and signal)
+		for _, side in { -1, 1 } do
+			local name = (if rear then "Taillight" else "Headlight") .. side
+			local anchor = lens:FindFirstChild(name)
+			if enabled or anchor then
+				local light = anchor or lamp(lens, mount, name, side, rear)
+				for _, child in light:GetChildren() do
+					if child:IsA("Beam") or child:IsA("SpotLight") then
+						child.Enabled = enabled
+					end
 				end
 			end
 		end
@@ -104,10 +127,24 @@ local function drive()
 		motion:Disconnect()
 	end
 	local vehicle: Model = car
+	refresh()
 	local parts: { BasePart } = {}
+	local wheels: { [BasePart]: CFrame } = {}
+	local lights: { Beam | SpotLight } = {}
 	for _, item in vehicle:GetChildren() do
 		if item:IsA("BasePart") and item.Transparency < 1 then
 			table.insert(parts, item)
+			local rest = item:GetAttribute("Rest")
+			if typeof(rest) == "CFrame" and item.Name:sub(1, 5) == "Wheel" then
+				wheels[item] = rest
+			end
+		end
+		if item.Name == "Lens" then
+			for _, light in item:GetDescendants() do
+				if light:IsA("Beam") or light:IsA("SpotLight") then
+					table.insert(lights, light)
+				end
+			end
 		end
 	end
 	local faded = false
@@ -122,8 +159,11 @@ local function drive()
 		if age < 0 then
 			return
 		end
-		local frame = DrivePath.pose(age)
+		local frame, distance, angle, steering = DrivePath.pose(age)
 		vehicle:PivotTo(frame)
+		for wheel, rest in wheels do
+			wheel.CFrame = frame * DrivePath.wheelPose(rest, distance, angle, steering)
+		end
 		-- На узкой дорожке кузов не должен закрывать обзор изнутри.
 		local camera = workspace.CurrentCamera
 		local pos = if camera then frame:PointToObjectSpace(camera.CFrame.Position) else Vector3.zero
@@ -133,6 +173,13 @@ local function drive()
 			local opacity = math.max(if faded then 0.9 else 0, math.clamp(age - DrivePath.duration + 1, 0, 1))
 			for _, part in parts do
 				part.LocalTransparencyModifier = opacity
+			end
+			for _, light in lights do
+				if light:IsA("Beam") then
+					light.LocalTransparencyModifier = opacity
+				else
+					light.Brightness = 3 * (1 - opacity)
+				end
 			end
 		end
 		if age >= DrivePath.duration and motion then

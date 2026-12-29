@@ -11,12 +11,42 @@ local function near(a: number, b: number)
 	assert(math.abs(a - b) < 0.0001, ("%g ~= %g"):format(a, b))
 end
 
+-- Глубокий снег оставляет видимыми светильники и сиденья санок.
+near(relief.settle(-0.1, 2.5), -0.1)
+near(relief.settle(1.1, nil), 1.1)
+for _, limit in { 0.69, 2.52 } do
+	local previous = 0
+	for k = 1, 80 do
+		local nextHeight = relief.settle(k / 10, limit)
+		assert(nextHeight > previous and nextHeight <= math.min(k / 10, limit), "Non-monotone drift")
+		previous = nextHeight
+	end
+end
+
 -- Приминание не увеличивается при срезе, исчезает со снятым верхом и при новой засыпке.
 near(relief.remainingPrint(0.35, 0.8, 0.7), 0.25)
 near(relief.remainingPrint(0.35, 0.8, 0.2), 0)
 near(relief.remainingPrint(0.35, 0.8, 0.9), 0)
-assert(relief.sole(-0.5, 0) > relief.sole(-0.5, 0.6))
+assert(relief.sole(-0.5, 0) > relief.sole(-0.5, 0.6), "Heel must compress the centre")
 near(relief.sole(0, 1), 0)
+near(relief.press(0, 0, 0, 0), 0)
+local rim = relief.press(0, 0.8, 0.31, 0.96)
+assert(rim < 0 and rim >= -0.06, "Displaced powder height")
+near(relief.press(rim, 0.8, 0.31, 0.96), rim)
+near(relief.remainingPrint(rim, 0.8, 0.79), rim + 0.01)
+near(relief.remainingPrint(rim, 0.8, 0.6), 0)
+near(relief.remainingPrint(rim, 0.8, 0.82), 0)
+local toe = relief.press(rim, 0.8, 0.31, 0)
+near(toe, 0.31)
+near(relief.press(toe, 0.8, 0.31, 0.96), toe)
+near(relief.press(toe, 0.8, 0.31, 0), 0.8 * 0.56)
+near(relief.press(0, 0.04, 0.31, 0), 0.04 * 0.56)
+
+-- 768 px двора, 256 px колеи. Узлы за пределами дорожек не цепляют соседнюю часть.
+assert(relief.imprintUV(0.5, 0.25, false) == Vector2.new(0.5, 0.25), "Path UV offset")
+assert(relief.imprintUV(0.92, 1.4, false) == Vector2.new(0.75, 1), "Path UV overflow")
+assert(relief.imprintUV(0.5, 0.5, true) == Vector2.new(0.875, 0.5), "Tread centre UV")
+assert(relief.imprintUV(-1, -1, true) == Vector2.new(0.75, 0), "Tread UV overflow")
 near(relief.sample(1, 0, 0, 1, 0.5, 0.5), 0)
 near(relief.sample(1, 0, 0, 0, 0.2, 0.3), 0.5)
 near(relief.sample(0, 0, 0, 1, 0.8, 0.7), 0.5)
@@ -39,7 +69,7 @@ local _, empty = relief.nearby(bare, 5, 3)
 near(empty, 0)
 bare[2] = 0.8
 local _, mixed = relief.nearby(bare, 5, 3)
-assert(mixed > 0 and mixed < 1)
+assert(mixed > 0 and mixed < 1, "Partial snow coverage")
 for _, wind in { -1, 0, 1 } do
 	assert(relief.shape(-0.25, -0.16, 1, wind, mixed) < 0, "Empty node resurfaced")
 	assert(relief.shape(1, 0.8, 0.2, wind, mixed) < relief.shape(1, 0.8, 0.8, wind, 1), "Steep bank")
@@ -80,10 +110,10 @@ local function check(em: EditableMesh)
 
 	local baseFaces = #em:GetFaces()
 	local update, split = edge.new(mesh, n, n, lift, limit)
-	assert(update and split)
+	assert(update and split, "Edge pool allocation")
 	-- Две общие вершины удерживают неиспользуемые грани под землёй.
 	local vertices = #em:GetVertices()
-	assert(vertices <= n * n + limit + 2)
+	assert(vertices <= n * n + limit + 2, "Edge vertex budget")
 	local function verify(changed: { number }, expected: number)
 		for _, i in changed do
 			em:SetPosition(mesh.verts[i], position(i))
@@ -104,7 +134,7 @@ local function check(em: EditableMesh)
 		for i, f in mesh.first do
 			local a, b, c, d = height[i], height[i + n], height[i + 1], height[i + n + 1]
 			if split[i] then
-				assert(math.min(a, b, c, d) <= -lift and math.max(a, b, c, d) > -lift)
+				assert(math.min(a, b, c, d) <= -lift and math.max(a, b, c, d) > -lift, "Split away from cut")
 				count += 1
 			else
 				restored(f, { i, i + 1, i + n })
@@ -153,7 +183,7 @@ local function check(em: EditableMesh)
 		height[i] = -0.25
 	end
 	verify(ids, 0)
-	return ("PASS | prints, contact, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
+	return ("PASS | prints, rims, atlas, contact, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
 		#em:GetVertices(),
 		#em:GetFaces()
 	)

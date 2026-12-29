@@ -486,7 +486,109 @@ path(melter, "SellZone.IndustrialNameplate.Melter_Enamel.MelterNameplatePrint.In
 path(melter, "Melter_Fire.FireSpill")
 local car = path(workspace, "Blockout.Props.Car")
 assert(car:IsA("Model") and car.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Car streaming")
+local storage = game:GetService("ServerStorage")
+local previous = path(storage, "_SnowlineRollback")
+assert(
+	house:GetAttribute("SnowlineRevision") == 1
+		and previous:GetAttribute("Count") == #previous:GetChildren()
+		and previous:GetAttribute("InstalledContacts") == workspace:GetAttribute("YardSnowContacts"),
+	"Check Snowline installer"
+)
+local contacts = game:GetService("HttpService"):JSONDecode(previous:GetAttribute("InstalledContacts"))
+local markers, sleds = 0, 0
+for _, spot in contacts do
+	if spot[5] == 2.52 then
+		markers += 1
+	elseif spot[5] == 0.69 then
+		sleds += 1
+	end
+end
+assert(markers == 8 and sleds == 3, "Check snow cover around lamps and sleds")
+local powder = path(game:GetService("MaterialService"), "SCS Wind Powder")
+assert(
+	powder:IsA("MaterialVariant")
+		and powder.BaseMaterial == Enum.Material.Snow
+		and powder.StudsPerTile == 22
+		and powder.MaterialPattern == Enum.MaterialPattern.Organic
+		and powder.ColorMap == "rbxassetid://74871363556302"
+		and powder.NormalMap == "rbxassetid://87859393898921"
+		and powder.RoughnessMap == "rbxassetid://127124714598229",
+	"Check wind powder"
+)
+local function finishCount(group: Instance, map: string): number
+	local count = 0
+	for _, s in group:GetDescendants() do
+		if s:IsA("SurfaceAppearance") and s.ColorMap == "rbxassetid://" .. map then
+			local p = s.Parent
+			assert(
+				p
+					and p:IsA("MeshPart")
+					and p.Anchored
+					and not p.CanCollide
+					and not p.CanTouch
+					and not p.CanQuery
+					and p.Transparency == 0
+					and s.NormalMap ~= ""
+					and s.RoughnessMap ~= "",
+				"Check " .. s:GetFullName()
+			)
+			count += 1
+		end
+	end
+	return count
+end
+local props = path(workspace, "Blockout.Props")
+assert(
+	finishCount(house, "126805905839785") == 96 and finishCount(props, "126555660528653") == 8,
+	"Check boughs and shrubs"
+)
+local function touring(vehicle: Instance, hero: boolean)
+	assert(
+		vehicle:IsA("Model")
+			and vehicle:GetAttribute("AlpineTouring")
+			and vehicle.ModelStreamingMode == Enum.ModelStreamingMode.Atomic
+			and vehicle.PrimaryPart == path(vehicle, "Collision")
+			and finishCount(vehicle, "125663989055763") == (if hero then 10 else 8),
+		"Check Alpine Touring"
+	)
+	for _, k in { "WheelFL", "WheelFR", "WheelRL", "WheelRR" } do
+		local wheel = path(vehicle, k)
+		local rest = wheel:GetAttribute("Rest")
+		assert(
+			wheel:IsA("MeshPart")
+				and typeof(rest) == "CFrame"
+				and (vehicle:GetPivot() * rest):FuzzyEq(wheel.CFrame, 0.001),
+			"Check " .. k
+		)
+	end
+	path(vehicle, "Lens")
+end
+touring(car, true)
+local parked = path(workspace, "Blockout.ParkedCars"):GetChildren()
+assert(#parked == 3, "Street parking")
+for _, vehicle in parked do
+	touring(vehicle, false)
+end
+local lamps = 0
+local rail = path(workspace, "AlpineEstate.ArrivalGate")
+for _, model in props:GetChildren() do
+	if model.Name ~= "GardenLamp" then
+		continue
+	end
+	local bulb = path(model, "Light")
+	if bulb:IsA("BasePart") and bulb:GetAttribute("Zone") == "Yard" and bulb:GetAttribute("Order") <= 2 then
+		lamps += 1
+		for _, p in rail:GetDescendants() do
+			if p:IsA("BasePart") and p.Transparency < 1 then
+				local q = p.CFrame:PointToObjectSpace(bulb.Position)
+				local dx, dz = math.max(0, math.abs(q.X) - p.Size.X / 2), math.max(0, math.abs(q.Z) - p.Size.Z / 2)
+				assert(dx * dx + dz * dz > 0.83 ^ 2, "Entry lamp touches " .. p.Name)
+			end
+		end
+	end
+end
+assert(lamps == 2, "Check entry lights")
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, materials, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, Snowline, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

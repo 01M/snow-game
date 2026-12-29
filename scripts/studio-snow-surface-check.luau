@@ -42,6 +42,27 @@ near(relief.press(toe, 0.8, 0.31, 0.96), toe)
 near(relief.press(toe, 0.8, 0.31, 0), 0.8 * 0.56)
 near(relief.press(0, 0.04, 0.31, 0), 0.04 * 0.56)
 
+-- На изгибах плит верхний след остаётся парным. Между тремя
+-- участками перемёты закрывают обе борозды. На срезе восстанавливать их нельзя.
+local yard = require(shared:WaitForChild("Routes")).byZone.Yard
+local function runner(x: number, z: number): number
+	return relief.runner(x - yard.center, (z - yard.startZ) * yard.step, yard.bend, yard.length)
+end
+for _, point in { { 1, 26 }, { 2, 18 }, { 1, -2 }, { 0, -6 }, { -2, -30 } } do
+	local x, z = point[1], point[2]
+	for _, side in { -1, 1 } do
+		local groove = runner(x + side, z)
+		assert(groove > 0.05 and groove <= 0.1 and groove > runner(x, z), "Sled runner missing")
+		near(relief.remainingPrint(groove, 0.55, 0.45), 0)
+		near(relief.remainingPrint(groove, 0.55, 0.56), 0)
+	end
+end
+for _, z in { 31, 10, -13, -42 } do
+	for x = -5, 5 do
+		near(runner(x, z), 0)
+	end
+end
+
 -- 768 px двора, 256 px колеи. Узлы за пределами дорожек не цепляют соседнюю часть.
 assert(relief.imprintUV(0.5, 0.25, false) == Vector2.new(0.5, 0.25), "Path UV offset")
 assert(relief.imprintUV(0.92, 1.4, false) == Vector2.new(0.75, 1), "Path UV overflow")
@@ -210,7 +231,7 @@ local function check(em: EditableMesh)
 		height[i] = -0.25
 	end
 	verify(ids, 0)
-	return ("PASS | prints, rims, atlas, contact, meltline, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
+	return ("PASS | prints, runners, rims, atlas, contact, meltline, slopes, split, UV and reuse | %d vertices, %d triangles"):format(
 		#em:GetVertices(),
 		#em:GetFaces()
 	)

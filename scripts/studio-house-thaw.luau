@@ -42,6 +42,10 @@ local function restore(archive: Instance, layer: Instance, partial: boolean)
 	archive:Destroy()
 end
 if REMOVE then
+	assert(
+		not workspace:FindFirstChild("Lamplight") and not storage:FindFirstChild("_LamplightRollback"),
+		"Remove Lamplight first"
+	)
 	if not saved or not live then
 		return "Already removed"
 	end

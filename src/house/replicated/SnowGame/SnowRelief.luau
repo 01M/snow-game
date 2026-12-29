@@ -17,6 +17,32 @@ function SnowRelief.imprintUV(u: number, v: number, driveway: boolean): Vector2
 	return Vector2.new(x, math.clamp(v, 0, 1))
 end
 
+-- Старый след санок от ворот к крыльцу. Плавный изгиб плит из estate/surface.py
+-- до округления на серверной сетке. Между полозьями оставляем целую вершину снега.
+function SnowRelief.runner(x: number, row: number, bend: number, length: number): number
+	if row < 0 or row >= length or math.abs(x) > bend + 2.3 then
+		return 0
+	end
+	local center = bend * math.sin(row * 2 * math.pi / (length - 1)) + 0.18 * math.sin(0.43 * row)
+	local side = x - center
+	local band = 1 - math.abs(math.abs(side) - 1.18) / 1.04
+	if band <= 0 then
+		return 0
+	end
+	-- Перемёты закрывают соседние борозды в чуть разных местах.
+	local z = row + math.sign(side) * 0.85
+	local strength = math.clamp(
+		math.max(
+			math.min((z - 0.5) / 3, (18 - z) / 5),
+			math.min((z - 22) / 4, (41 - z) / 6),
+			math.min((z - 46) / 5, (65 - z) / 5)
+		),
+		0,
+		1
+	)
+	return 0.1 * band * strength * (0.89 + 0.11 * math.sin(1.05 * z))
+end
+
 -- Плавно прижимаем высокий нанос у расставленных в Edit предметов.
 -- Тонкий слой сохраняет рельеф. Срез всегда понижает поверхность.
 function SnowRelief.settle(height: number, ceiling: number?): number

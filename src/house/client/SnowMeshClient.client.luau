@@ -250,6 +250,7 @@ local function buildField(fieldIndex: number)
 	local stage = stages[zc.Stage]
 	local driveway = zc.Name == "Driveway"
 	local tracks = {}
+	local runners = {}
 	local wind = table.create(count, 0)
 	local frostEdge = 1 + res / math.max(LateDrop.WarmRadius.X, LateDrop.WarmRadius.Y)
 	for ix = 0, nx - 1 do
@@ -261,6 +262,13 @@ local function buildField(fieldIndex: number)
 				wind[ix * nz + iz + 1] = SnowRelief.wind(wx, wz)
 			end
 			if route and depth > 0 then
+				if zc.Name == "Yard" and route.bend then
+					local row = (wz - route.startZ) * route.step
+					local groove = SnowRelief.runner(wx - route.center, row, route.bend, route.length)
+					if groove > 0 then
+						runners[ix * nz + iz + 1] = groove
+					end
+				end
 				local weight = Routes.imprint(route, wx, wz)
 				if weight > 0 then
 					if driveway then
@@ -304,6 +312,7 @@ local function buildField(fieldIndex: number)
 		keep = keep,
 		frost = frost,
 		tracks = tracks,
+		runners = runners,
 		wind = wind,
 		refresh = {}, -- изменившиеся вершины и их соседи, без дублей
 		shade = shade,
@@ -498,7 +507,8 @@ end
 local function vertexValues(z, i: number): (Vector3, Color3)
 	local shown = z.shown[i]
 	local foot = z.foot[i]
-	local h = math.max(0, shown - math.max(foot, 0))
+	local runner = z.runners[i] or 0
+	local h = math.max(0, shown - math.max(foot, runner))
 	-- Ниже нуля — снег уходит под землю (см. easeTarget)
 	local minimum = MIN_VISIBLE_HEIGHT * math.clamp(shown / config.SnowMinHeight, 0, 1)
 	local y = if shown < 0 then shown * depthScale else math.max(minimum, visualHeight(h, z.cap[i], z.keep[i]))
@@ -529,9 +539,12 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 		y = math.max(minimum, y - pressure * 0.23)
 		color = color:Lerp(COLOR_TRAMPLED, pressure * (if z.driveway then 0.32 else 0.85))
 	end
-	if shown > 0 and foot > 0 then
+	if shown > 0 and runner > math.max(foot, 0) then
+		color = color:Lerp(COLOR_TRAMPLED, math.min(0.86, runner * 9))
+	elseif shown > 0 and foot > 0 then
 		color = color:Lerp(COLOR_TRAMPLED, math.clamp(foot / shown * 2.5, 0, 1))
-	elseif shown > 0 and foot < 0 then
+	end
+	if shown > 0 and foot < 0 then
 		local rim = -foot * coverage
 		y += rim * depthScale
 		color = color:Lerp(COLOR_FRESH, math.min(rim * 5, 0.3))
@@ -943,6 +956,15 @@ local function setDepth(z, i: number, height: number)
 		return
 	end
 	z.foot[i] = SnowRelief.remainingPrint(z.foot[i], old, height)
+	local groove = z.runners[i]
+	if groove then
+		-- Начальный пакет задаёт высоту под следом. Дальше срез и засыпка
+		-- стирают его навсегда, даже при повторной синхронизации поля.
+		local left = if z.hasFull
+			then SnowRelief.remainingPrint(groove, old, height)
+			else math.min(groove, height * 0.3)
+		z.runners[i] = if left > 0 then left else nil
+	end
 	z.srv[i] = height
 	z.dirty[i] = true
 end

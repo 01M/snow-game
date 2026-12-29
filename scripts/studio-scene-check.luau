@@ -596,6 +596,47 @@ for i = 1, 4 do
 		drain.Name
 	)
 end
+local lamplight = path(workspace, "Lamplight")
+local archive = path(storage, "_LamplightRollback")
+assert(
+	#archive:GetChildren() == archive:GetAttribute("Count")
+		and #lamplight:GetDescendants() == archive:GetAttribute("Size"),
+	"Check Lamplight rollback"
+)
+for _, room in { "Porch.Library", "Porch.Curtain", "Porch.Landing", "Porch.Balcony", "Sauna.ReadingLamp" } do
+	local glass = path(lamplight, room .. ".Interior")
+	local image = path(glass, "Cedar")
+	assert(
+		glass:IsA("SurfaceGui")
+			and glass.Face == Enum.NormalId.Back
+			and not glass.AlwaysOnTop
+			and not glass.Active
+			and glass.ClipsDescendants
+			and image:IsA("ImageLabel")
+			and image.Image == "rbxassetid://122924009476628",
+		room
+	)
+end
+local focusedLights = 0
+for _, item in lamplight:GetDescendants() do
+	if item:IsA("BasePart") then
+		assert(
+			item.Anchored and not item.CanCollide and not item.CanTouch and not item.CanQuery,
+			"Unsafe detail " .. item.Name
+		)
+	elseif item:IsA("SpotLight") then
+		assert(
+			item.Enabled and item.Brightness > 0 and not item.Shadows and item.Parent and item.Parent:IsA("Attachment"),
+			item.Name
+		)
+		focusedLights += 1
+	end
+end
+assert(focusedLights == 7, "Missing local lights")
+for _, key in { "Driveway", "SideYard", "Backyard" } do
+	local face = path(workspace, "Blockout.Fences.Gate_" .. key .. ".GateModel.Snow")
+	assert(face:IsA("BasePart") and face.Size.X > 6.5 and face.Size.Y > 2, "Gate plate needs a snow cap: " .. key)
+end
 local function touring(vehicle: Instance, hero: boolean)
 	assert(
 		vehicle:IsA("Model")
@@ -645,4 +686,4 @@ assert(lamps == 2, "Check entry lights")
 assert(active("DrivewayGate", 1)[1]:IsDescendantOf(path(workspace, "Blockout.FenceModel")), "Driveway gate")
 local tools = path(game:GetService("ServerStorage"), "SnowTools")
 assert(not tools:FindFirstChild("SuctionDust", true), "Retired automatic dust on a playable tool")
-return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"
+return "PASS House: 178 Homestead meshes, Snowline, SpringThaw, Lamplight, powder, 96 firs, 8 shrubs, 4 cars, 2 entry lamps, rollback, pond, three trunks, four prices, melter, driveway, tools and localized signs"

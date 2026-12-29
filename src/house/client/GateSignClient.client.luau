@@ -1,8 +1,6 @@
 --!strict
--- GateSignClient: табличка на закрытых воротах зоны (V-5). Только клиент.
--- Ворота — Workspace.Blockout.Fences.<Gate> из ZoneConfig (невидимая коллизия, меш ворот внутри).
--- На обеих широких гранях — SurfaceGui с замком, подсказкой «Очисти <зоны прошлого этапа>» и общим прогрессом этих зон.
--- Табличка видна, пока State зоны за воротами = "locked" (SnowYard.<Зона>.State ставит BlowServer).
+-- У створок виден только замок. При подходе над ним раскрывается подсказка с прогрессом.
+-- Состояние ворот и условия открытия по-прежнему задаёт сервер.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,98 +14,132 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local new = Ui.new
 
-local PIXELS_PER_STUD = 50
-local SIGN_STUDS = Vector2.new(7.5, 3) -- размер таблички
-local SIGN_CENTER_Y = 8 -- высота центра таблички: над воротами (~1..7), снег у забора их почти засыпает
-local UPDATE_EVERY = 0.25
+local PIXELS_PER_STUD = 60
+local PLATE = UDim2.fromOffset(388, 146)
+local CLOSED = UDim2.fromOffset(PLATE.X.Offset, 0)
+local SHOW_DISTANCE, HIDE_DISTANCE = 13, 16
+local UPDATE_EVERY = 0.2
+local enamel = Color3.fromHex("244844")
+local brass = Color3.fromHex("EFC67E")
 
 type Zone = typeof(zoneConfig.Zones[1])
+type Face = {
+	gui: SurfaceGui,
+	badge: Frame,
+	reveal: Frame,
+	hint: TextLabel,
+	percent: TextLabel,
+	setBar: (number, Color3?) -> (),
+}
 type Sign = {
 	zone: Zone,
 	previous: { Zone },
-	guis: { SurfaceGui },
-	hints: { TextLabel },
-	percents: { TextLabel },
-	setBars: { (number, Color3?) -> () },
+	faces: { Face },
+	near: boolean,
+	panel: BasePart?,
 }
 
--- Две широкие грани детали ворот
-local function wideFaces(part: BasePart): { Enum.NormalId }
-	if part.Size.X < part.Size.Z then
-		return { Enum.NormalId.Right, Enum.NormalId.Left }
-	end
-	return { Enum.NormalId.Front, Enum.NormalId.Back }
-end
-
-local function buildFace(part: BasePart, face: Enum.NormalId, sign: Sign)
-	local wide = if face == Enum.NormalId.Right or face == Enum.NormalId.Left then part.Size.Z else part.Size.X
-	local bottom = part.Position.Y - part.Size.Y / 2
-	local fromTop = (part.Size.Y - (SIGN_CENTER_Y - bottom)) / part.Size.Y
+local function buildFace(gate: BasePart, face: Enum.NormalId): Face
+	-- Над узким мешем Snow движок отсекает строки текста даже при ClipsDescendants = false.
+	-- Высокая коллизия ворот вмещает и сам замок, и раскрывшуюся табличку.
 	local gui = new("SurfaceGui", {
-		Name = "GateSign_" .. part.Name,
-		Adornee = part,
+		Name = "GateSign_" .. gate.Name,
 		Face = face,
 		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 		PixelsPerStud = PIXELS_PER_STUD,
-		LightInfluence = 0.3,
-		MaxDistance = 34,
+		LightInfluence = 0.42,
+		MaxDistance = 55,
+		Adornee = gate,
+		Active = false,
 		ResetOnSpawn = false,
 		Enabled = false,
 		Parent = playerGui,
 	})
-	local board = new("Frame", {
-		Name = "GatePlate",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, fromTop),
-		Size = UDim2.fromOffset(SIGN_STUDS.X * PIXELS_PER_STUD, SIGN_STUDS.Y * PIXELS_PER_STUD),
-		BackgroundColor3 = Ui.Color.nightRaised,
+	local badge = new("Frame", {
+		Name = "GateLock",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(98, 78),
+		BackgroundColor3 = enamel,
 		BorderSizePixel = 0,
 		Parent = gui,
-	}, { Ui.corner(6), Ui.border(2) })
-	local lock = Ui.icon("Lock", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(16, 52),
-		Size = UDim2.fromOffset(58, 58),
-		Parent = board,
+	}, { Ui.corner(9), Ui.border(3, Ui.Color.nightDeep) })
+	Ui.icon("Lock", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(68, 68),
+		ImageColor3 = brass,
+		Parent = badge,
 	})
-	lock.ImageColor3 = Ui.Color.gold
+	for _, x in { 10, 88 } do
+		new("Frame", {
+			Name = "Rivet",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, x, 0.5, 0),
+			Size = UDim2.fromOffset(7, 7),
+			BackgroundColor3 = Ui.Color.paperLine,
+			BorderSizePixel = 0,
+			Parent = badge,
+		}, { Ui.corner("full"), Ui.border(1) })
+	end
+	-- Раскрываем маску, а не шрифт. Текст не меняет переносы во время движения.
+	local reveal = new("Frame", {
+		Name = "Reveal",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Size = CLOSED,
+		ClipsDescendants = true,
+		BackgroundTransparency = 1,
+		Parent = gui,
+	})
+	local board = new("Frame", {
+		Name = "GatePlate",
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.fromOffset(PLATE.X.Offset - 8, PLATE.Y.Offset - 8),
+		BackgroundColor3 = enamel,
+		BorderSizePixel = 0,
+		Parent = reveal,
+	}, { Ui.corner(7), Ui.border(3, Ui.Color.nightDeep) })
+	new("Frame", {
+		Name = "Pinstripe",
+		Position = UDim2.fromOffset(6, 6),
+		Size = UDim2.new(1, -12, 1, -12),
+		BackgroundTransparency = 1,
+		Parent = board,
+	}, { Ui.corner(4), Ui.border(2, Ui.Color.paperLine) })
 	local hint = Ui.label({
-		Position = UDim2.fromOffset(88, 9),
-		Size = UDim2.new(1, -106, 0, 86),
+		Name = "Hint",
+		Position = UDim2.fromOffset(15, 10),
+		Size = UDim2.new(1, -30, 0, 82),
 		FontFace = Ui.Font.bold,
 		TextColor3 = Ui.Color.text,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextScaled = true,
 		TextWrapped = true,
 		Text = "",
 		Parent = board,
 	}, { new("UITextSizeConstraint", { MaxTextSize = 34 }) })
-	local _bar, setBar = Ui.bar({
-		Position = UDim2.fromOffset(20, 111),
-		Size = UDim2.new(1, -120, 0, 12),
+	local _, setBar = Ui.bar({
+		Name = "Progress",
+		Position = UDim2.fromOffset(22, 103),
+		Size = UDim2.new(1, -122, 0, 9),
+		BorderSizePixel = 0,
 		Parent = board,
 	})
 	local percent = Ui.label({
+		Name = "Percent",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -18, 0, 117),
-		Size = UDim2.fromOffset(74, 36),
+		Position = UDim2.new(1, -20, 0, 107),
+		Size = UDim2.fromOffset(72, 32),
 		FontFace = Ui.Font.numbers,
-		TextColor3 = Ui.Color.text,
+		TextColor3 = brass,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 		Parent = board,
 	})
-	-- ширина грани нужна только чтобы табличка не вылезла за ворота
-	if wide < SIGN_STUDS.X then
-		board.Size = UDim2.fromOffset(wide * PIXELS_PER_STUD, SIGN_STUDS.Y * PIXELS_PER_STUD)
-	end
-	table.insert(sign.guis, gui)
-	table.insert(sign.hints, hint)
-	table.insert(sign.percents, percent)
-	table.insert(sign.setBars, setBar)
+	return { gui = gui, badge = badge, reveal = reveal, hint = hint, percent = percent, setBar = setBar }
 end
 
-local signs: { [Instance]: Sign } = {}
+local signs: { [BasePart]: Sign } = {}
 local fences = workspace:WaitForChild("Blockout"):WaitForChild("Fences")
 local zonesByGate: { [string]: Zone } = {}
 for _, zone in zoneConfig.Zones do
@@ -127,20 +159,28 @@ local function mount(gate: Instance)
 			table.insert(previous, z)
 		end
 	end
-	local sign: Sign = { zone = zone, previous = previous, guis = {}, hints = {}, percents = {}, setBars = {} }
-	for _, face in wideFaces(gate) do
-		buildFace(gate, face, sign)
-	end
-	signs[gate] = sign
+	local acrossX = gate.Size.X > gate.Size.Z
+	signs[gate] = {
+		zone = zone,
+		previous = previous,
+		faces = {
+			buildFace(gate, if acrossX then Enum.NormalId.Front else Enum.NormalId.Right),
+			buildFace(gate, if acrossX then Enum.NormalId.Back else Enum.NormalId.Left),
+		},
+		near = false,
+	}
 end
 
 fences.ChildAdded:Connect(mount)
 fences.ChildRemoved:Connect(function(gate)
+	if not gate:IsA("BasePart") then
+		return
+	end
 	local sign = signs[gate]
 	if sign then
 		signs[gate] = nil
-		for _, gui in sign.guis do
-			gui:Destroy()
+		for _, face in sign.faces do
+			face.gui:Destroy()
 		end
 	end
 end)
@@ -149,12 +189,36 @@ for _, gate in fences:GetChildren() do
 end
 
 local function update()
-	for _, sign in signs do
-		local locked = ZoneProgress.read(sign.zone.Name).state == "locked"
-		for _, gui in sign.guis do
-			gui.Enabled = locked
+	local character = player.Character
+	local position = if character then character:GetPivot().Position else nil
+	for gate, sign in signs do
+		-- Меш может прийти по стримингу позже самой коллизии или выгрузиться отдельно.
+		local model = gate:FindFirstChild("GateModel")
+		local mesh = model and model:FindFirstChild("Snow")
+		local panel = if mesh and mesh:IsA("BasePart") then mesh else nil
+		local locked = panel ~= nil and ZoneProgress.read(sign.zone.Name).state == "locked"
+		local distance = if position and panel then (position - panel.Position).Magnitude else math.huge
+		local near = locked and distance <= (if sign.near then HIDE_DISTANCE else SHOW_DISTANCE)
+		if sign.panel ~= panel then
+			sign.panel = panel
+			if panel then
+				local top = math.round((gate.Position.Y - panel.Position.Y - panel.Size.Y / 2) * PIXELS_PER_STUD)
+				for _, face in sign.faces do
+					face.badge.Position = UDim2.new(0.5, 0, 0.5, top + 23)
+					face.reveal.Position = UDim2.new(0.5, 0, 0.5, top + 26)
+				end
+			end
 		end
-		if not locked then
+		for _, face in sign.faces do
+			if face.gui.Enabled ~= locked then
+				face.gui.Enabled = locked
+			end
+			if sign.near ~= near then
+				Ui.Motion.tween(face.reveal, 0.17, { Size = if near then PLATE else CLOSED })
+			end
+		end
+		sign.near = near
+		if not near then
 			continue
 		end
 		local names, waiting = {}, {}
@@ -198,10 +262,10 @@ local function update()
 			end
 		end
 		local pct = ZoneProgress.percent(share)
-		for i in sign.guis do
-			sign.hints[i].Text = hint
-			sign.percents[i].Text = pct
-			sign.setBars[i](share, Ui.Color.gold)
+		for _, face in sign.faces do
+			face.hint.Text = hint
+			face.percent.Text = pct
+			face.setBar(share, brass)
 		end
 	end
 end

@@ -5,6 +5,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local Motion = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Ui")).Motion
+local SkyBlend = require(script.Parent:WaitForChild("SkyBlend"))
 local ToolUse = require(script.Parent:WaitForChild("ToolUse"))
 
 local night = Instance.new("Sky")
@@ -75,28 +76,22 @@ local function makeVeil(parent: Attachment, path: { number }, index: number, lit
 	return beam
 end
 
-return function(anchor: BasePart)
+local AuroraSky = { duration = SkyBlend.duration }
+
+function AuroraSky.new(anchor: BasePart)
 	local sky = Lighting:WaitForChild("WinterSky") :: Sky
 	local air = Lighting:WaitForChild("Atmosphere") :: Atmosphere
 	local day = sky:Clone()
-	local clear = { Density = air.Density, Haze = air.Haze, Glare = air.Glare, Color = air.Color, Decay = air.Decay }
+	local clear = { Haze = air.Haze, Glare = air.Glare, Color = air.Color, Decay = air.Decay }
 	local polar = {
-		Density = 0.197,
 		Haze = 0.24,
 		Glare = 0,
 		Color = Color3.fromRGB(135, 183, 206),
 		Decay = Color3.fromRGB(74, 105, 168),
 	}
-	local dusk = {
-		Density = 0.44,
-		Haze = 3.75,
-		Glare = 0,
-		Color = Color3.fromRGB(115, 150, 193),
-		Decay = Color3.fromRGB(91, 126, 179),
-	}
-	local active, ready, loading = false, false, false
+	local active, loading = false, false
 	local threadsReady = false
-	local step, generation = 0, 0
+	local step = 0
 	local group: Attachment? = nil
 	local ribbons: { Beam } = {}
 	local motion: { Tween } = {}
@@ -148,54 +143,70 @@ return function(anchor: BasePart)
 		end
 	end
 
-	local function change(enabled: boolean)
-		generation += 1
-		local serial = generation
-		if not enabled then
-			illuminate(0)
-		end
-		local function reveal()
-			if generation ~= serial then
-				return
-			end
-			copyFaces(sky, if enabled then night else day)
-			if enabled then
-				unfurl()
-				illuminate(step)
-			else
-				release()
-			end
-			Motion.tween(air, 1.35, if enabled then polar else clear)
-		end
-		if Motion.reduced() then
-			reveal()
+	local function switch(isNight: boolean)
+		copyFaces(sky, if isNight then night else day)
+		if isNight then
+			unfurl()
+			illuminate(step)
 		else
-			Motion.tween(air, 0.89, dusk, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut).Completed:Once(reveal)
+			release()
 		end
+	end
+	local blend: ((boolean, boolean) -> ())? = nil
+	local blendReady = false
+	local function change(enabled: boolean)
+		local play = blend
+		if not play then
+			return
+		end
+		if enabled then
+			-- Start the actual beam textures at zero brightness during twilight.
+			-- An ImageLabel can be ready before the renderer has the beam variant.
+			unfurl()
+		end
+		if sky.SkyboxFt == night.SkyboxFt then
+			illuminate(if enabled then step else 0)
+		elseif not enabled then
+			release()
+		end
+		play(enabled, Motion.reduced() or not blendReady)
+		Motion.tween(
+			air,
+			SkyBlend.duration,
+			if enabled then polar else clear,
+			Enum.EasingStyle.Sine,
+			Enum.EasingDirection.InOut
+		)
 	end
 
 	local function prepare()
-		if loading or ready then
+		if loading or blend then
 			return
 		end
 		loading = true
 		task.spawn(function()
-			ready = preload(night)
+			if not preload(night) then
+				loading = false
+				return
+			end
+			local layer, play = SkyBlend.new(sky, night, air, 0.197, switch)
+			blendReady = not Motion.reduced() and preload(layer)
+			blend = play
 			loading = false
-			if ready and active then
+			if active then
 				change(true)
 			end
 			-- A missing filament must never suppress the six background faces.
-			if ready and not Motion.reduced() then
-				-- Give the loader an explicit image type. A bare content ID can
-				-- report Failure even when this image is available.
-				local texture = Instance.new("ImageLabel")
-				texture.Image = veil
+			if not Motion.reduced() then
+				local texture = Instance.new("Beam")
+				texture.Texture = veil
 				threadsReady = preload(texture)
 				texture:Destroy()
-				if threadsReady and active and sky.SkyboxFt == night.SkyboxFt and not group then
+				if threadsReady and active and not group then
 					unfurl()
-					illuminate(step)
+					if sky.SkyboxFt == night.SkyboxFt then
+						illuminate(step)
+					end
 				end
 			end
 		end)
@@ -217,14 +228,18 @@ return function(anchor: BasePart)
 		end
 		step = level
 		if active == (level > 0) then
-			illuminate(level)
+			if sky.SkyboxFt == night.SkyboxFt then
+				illuminate(level)
+			end
 			return
 		end
 		active = level > 0
-		if ready then
+		if blend then
 			change(active)
 		elseif active then
 			prepare()
 		end
 	end
 end
+
+return AuroraSky

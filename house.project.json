@@ -4,6 +4,11 @@
   "servePlaceIds": [77433112786408],
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "Shared": {
+        "$path": "src/shared/first"
+      }
+    },
     "ServerScriptService": {
       "$path": "src/house/server",
       "Shared": {

@@ -19,7 +19,8 @@ local baseline = {
 	EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
 }
 local speed, wind, flakes = snow.Speed, snow.Acceleration, snow.Color
-local setSky = require(snowGame:WaitForChild("AuroraSky"))(anchor)
+local AuroraSky = require(snowGame:WaitForChild("AuroraSky"))
+local setSky = AuroraSky.new(anchor)
 local twilight = Instance.new("ColorCorrectionEffect")
 twilight.Name = "AuroraBlue"
 twilight.Enabled = false
@@ -37,19 +38,21 @@ local function refresh()
 	if current == kind then
 		return
 	end
+	local polar = kind == "Aurora" or current == "Aurora"
+	local duration = if polar then AuroraSky.duration else 1.5
 	current = kind
 	Ui.Sound.setAurora(kind == "Aurora")
 	if kind == "Aurora" then
 		twilight.Enabled = true
 		Motion.tween(
 			twilight,
-			1.8,
+			duration,
 			{ TintColor = Color3.fromRGB(246, 248, 255), Contrast = 0.008, Saturation = 0.015, Brightness = 0.002 }
 		)
 	elseif twilight.Enabled then
 		local restore = Motion.tween(
 			twilight,
-			1.5,
+			duration,
 			{ TintColor = Color3.new(1, 1, 1), Contrast = 0, Saturation = 0, Brightness = 0 }
 		)
 		restore.Completed:Once(function(state)
@@ -85,7 +88,11 @@ local function refresh()
 		palette.ExposureCompensation = -0.42
 		snow.Color = ColorSequence.new(Color3.fromRGB(236, 255, 249), Color3.fromRGB(229, 227, 255))
 	end
-	Motion.tween(Lighting, 1.5, palette)
+	if polar then
+		Motion.tween(Lighting, duration, palette, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	else
+		Motion.tween(Lighting, duration, palette)
+	end
 	Motion.tween(snow, 1, { Acceleration = acceleration })
 end
 

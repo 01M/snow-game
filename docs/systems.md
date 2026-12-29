@@ -11,6 +11,12 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 | Which assets, models, prompts and volumes must be present? | [Studio world](studio-world.md) |
 | How should changes be tested and released? | [Development guide](../CLAUDE.md) |
 
+## Arrival
+
+[Arrival](../src/shared/first/Arrival.client.luau) runs from `ReplicatedFirst.Shared` in both places. The [postcard](../src/shared/first/Postcard.luau) replaces the default loading screen once it is in PlayerGui. The scene and match clock run underneath. The client prioritizes the sky and a small set of meshes visible from spawn. Materials, lighting and shadows continue to resolve in the renderer.
+
+The reveal waits for a character, a camera subject, the HUD and several rendered frames. In House, [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) sets `LocalSnow.InitialReady` after the active stages have full-resolution snow or their fallback cover. A late asset request stops holding the reveal after 1.5 seconds. The client stops waiting 3.5 seconds after observing game load or 10 seconds after showing the card, whichever comes first.
+
 ## Lobby and departure
 
 [LobbyServer](../src/lobby/server/LobbyServer.server.luau) checks character roots against each pad in `Blockout.QueuePads` every 0.2 seconds in the pad's local coordinates. `QueueAction` carries player requests. The server sends the initial `QueueState` snapshots to the joining player and broadcasts subsequent changes. [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau) retains the latest snapshot per pad for the HUD, menu, truck effects and signs, including signs that stream back in. The moving truck body is cosmetic and the pad stays fixed.
@@ -155,7 +161,9 @@ The scheduler skips a job if the zone has reached 78% at selection. It samples a
 
 `Workspace.SnowEvent` stores the current snapshot for joining players. `Weather.points` supplies the shared mask. `WeatherHudClient` shows the job. [WeatherTarget](../src/house/replicated/SnowGame/WeatherTarget.luau) draws a bright edge over a darker border for Aurora. Both snow renderers blend 16% of its target colour into the snow, compared with 48% for Thaw and Gust.
 
-[WeatherClient](../src/house/client/WeatherClient.client.luau) changes the local light and snow colour. [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) preloads the [night panorama](art.md#сияние-в-house) when Backyard opens. It switches all six faces of `WinterSky` under a brief rise in haze. The orientation stays fixed. Eight animated beams on the snowfall anchor add moving filaments, with 32 segments each or 14 on Lite. The panorama works independently of the filament texture. Reduced motion keeps the sky still and omits the particles above the target.
+[WeatherClient](../src/house/client/WeatherClient.client.luau) changes the local light and snow colour. [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) prepares the [night panorama](art.md#сияние-в-house) when Backyard opens. During the six-second transition [SkyBlend](../src/house/replicated/SnowGame/SkyBlend.luau) fades in the night panorama behind the valley. The six native `WinterSky` faces switch while the overlay is opaque and atmospheric scattering is at its minimum. The orientation stays fixed. The same transition runs backwards on exit and can reverse partway. The overlay leaves Workspace and releases its render connection at either endpoint.
+
+Eight beams on the snowfall anchor start at zero brightness and add moving filaments after the night sky takes over. They have 32 segments each or 14 on Lite. The panorama works independently of the filament texture. Reduced motion skips the blend, moving filaments and particles above the target.
 
 Each new target brightens the filaments without restarting the sky or replaying the bell. [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) softens the wind and plays the tail of the zone bell at entry and exit. The sky persists through the bonus. When the event clears or the match ends, the client releases the beams and restores the original sky, atmosphere, lighting, snowfall and wind.
 

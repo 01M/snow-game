@@ -23,6 +23,7 @@ Start with the [project guide](README.md#project-guide) for gameplay, economy, S
 | `<place>/replicated` | `ReplicatedStorage` |
 | `<place>/client` | `StarterPlayer.StarterPlayerScripts` |
 | `<place>/character` | `StarterPlayer.StarterCharacterScripts` |
+| `shared/first` | `ReplicatedFirst.Shared` |
 | `shared/server`, `shared/replicated`, `shared/client` | The corresponding `Shared` child of the first three destinations |
 
 Here `<place>` is `house` or `lobby`. Rojo can remove unmanaged children from these paths. Represent remotes as `Name.model.json` files with the right `className`. Keep checked-in model files such as `PileMound.rbxmx` and `LateDropModel.rbxmx` with their consumers. [Studio-managed objects](docs/studio-world.md) must be maintained in each place separately.

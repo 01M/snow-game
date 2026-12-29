@@ -909,10 +909,30 @@ local function refreshStage(stage)
 	refreshStage(stage) -- пока собирали, этап мог смениться
 end
 
+-- При перезаходе двор уже может быть очищен, а при раннем выезде открыты два этапа.
+local function markInitialReady()
+	if snowFolder:GetAttribute("InitialReady") then
+		return
+	end
+	local active = false
+	for _, stage in stages do
+		if stageState(stage) == "active" then
+			if stage.building or not (stage.cover or (stage.stride == 1 and stage.part)) then
+				return
+			end
+			active = true
+		end
+	end
+	if active then
+		snowFolder:SetAttribute("InitialReady", true)
+	end
+end
+
 for _, stage in stages do
 	for _, s in stage.states do
 		s.Changed:Connect(function()
 			refreshStage(stage)
+			markInitialReady()
 		end)
 	end
 end
@@ -926,6 +946,7 @@ if RunService:IsStudio() then
 			if not stage.cover and stage.stride then
 				stage.stride = nil
 				refreshStage(stage)
+				markInitialReady()
 			end
 		end
 	end)
@@ -973,6 +994,7 @@ snowSync.OnClientEvent:Connect(function(kind: string, fieldIndex: number, data: 
 		end
 		z.hasFull = true
 		refreshStage(z.stage)
+		markInitialReady()
 	elseif kind == "delta" then
 		-- До полной карты изменения не нужны: она их уже содержит
 		if not z or not z.hasFull then

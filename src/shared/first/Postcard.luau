@@ -1,6 +1,10 @@
 --!strict
--- ReplicatedFirst paints before the shared UI arrives. Use the same Dusk and
--- Valley prints as the windows, with a text-only masthead while the atlas loads.
+-- The three adjacent prints are rendered directly from the UI's vector artwork.
+-- Four pixels of the neighboring image on either side keep filtered edges clean.
+local housePanels = { "rbxassetid://78072205743818", "rbxassetid://97843230953230", "rbxassetid://82214632461672" }
+local lobbyPanels = { "rbxassetid://114362384952689", "rbxassetid://138403568128629", "rbxassetid://88526549089986" }
+local tileWidth = 1016
+local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local gold = Color3.fromRGB(255, 207, 123)
@@ -52,22 +56,45 @@ return function(playerGui: PlayerGui, house: boolean)
 	)
 	tint.Parent = sky
 
-	local landscape = Instance.new("ImageLabel")
+	local panels = if house then housePanels else lobbyPanels
+	local tileHeight = if house then 828 else 726
+	local landscape = Instance.new("Frame")
 	landscape.Name = if house then "Dusk" else "Valley"
 	landscape.BackgroundTransparency = 1
-	landscape.AnchorPoint = Vector2.new(0, 1)
-	landscape.Image = if house then "rbxassetid://92487164193188" else "rbxassetid://91813477787016"
-	landscape.ImageRectOffset = if house then Vector2.new(4, 611) else Vector2.new(8, 776)
-	landscape.ImageRectSize = if house then Vector2.new(744, 202) else Vector2.new(1008, 240)
 	landscape.Parent = sky
-	local horizon = Instance.new("UIGradient")
-	horizon.Rotation = 90
-	horizon.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.12, 0),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	horizon.Parent = landscape
+	local tiles: { ImageLabel } = {}
+	local dismissing = false
+	local function loaded(): boolean
+		for _, tile in tiles do
+			if not tile.IsLoaded then
+				return false
+			end
+		end
+		return true
+	end
+	for index, id in panels do
+		local tile = Instance.new("ImageLabel")
+		tile.Name = "Panel" .. tostring(index)
+		tile.BackgroundTransparency = 1
+		tile.Size = UDim2.fromScale(1 / #panels, 1)
+		tile.Position = UDim2.fromScale((index - 1) / #panels, 0)
+		tile.ImageRectOffset = Vector2.new(4, 0)
+		tile.ImageRectSize = Vector2.new(tileWidth, tileHeight)
+		-- Fully transparent UI can be skipped by the asset loader. Reveal the
+		-- whole horizon together without delaying entry for a late image.
+		tile.ImageTransparency = 0.995
+		local horizon = Instance.new("UIGradient")
+		horizon.Rotation = 90
+		horizon.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.13, 0),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		horizon.Parent = tile
+		table.insert(tiles, tile)
+		tile.Image = id
+		tile.Parent = landscape
+	end
 
 	local logo = Instance.new("Frame")
 	logo.Name = "Masthead"
@@ -122,17 +149,31 @@ return function(playerGui: PlayerGui, house: boolean)
 		local view = sky.AbsoluteSize
 		local width = math.min(view.X * 0.82, view.Y * 0.89)
 		logo.Size = UDim2.fromOffset(width, width * 0.26)
-		local height = math.ceil(view.Y * 0.52)
-		local span = math.max(view.X, math.ceil(height * landscape.ImageRectSize.X / landscape.ImageRectSize.Y))
+		local aspect = tileWidth * #panels / tileHeight
+		local span = math.ceil(math.max(view.X, view.Y * 0.52 * aspect))
+		local height = math.ceil(span / aspect)
 		local left = math.clamp(view.X * 0.5 - span * (if house then 0.69 else 0.71), view.X - span, 0)
 		landscape.Size = UDim2.fromOffset(span, height)
-		landscape.Position = UDim2.new(0, math.round(left), 1, 0)
+		landscape.Position = UDim2.fromOffset(math.round(left), math.floor(view.Y * 0.48))
 	end
 	sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	screen.Parent = playerGui
 	fit()
+	-- IsLoaded can change without raising a property notification.
+	task.spawn(function()
+		while screen.Parent and not dismissing do
+			if loaded() then
+				for _, tile in tiles do
+					tile.ImageTransparency = 0
+				end
+				return
+			end
+			RunService.PreRender:Wait()
+		end
+	end)
 
 	local function dismiss()
+		dismissing = true
 		if ok and reduced then
 			screen:Destroy()
 			return

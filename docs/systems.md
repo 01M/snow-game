@@ -13,7 +13,7 @@ Snow Cleaning Simulator has two places. Players form a crew in the lobby, clear 
 
 ## Arrival
 
-[Arrival](../src/shared/first/Arrival.client.luau) runs from `ReplicatedFirst.Shared` in both places. The [postcard](../src/shared/first/Postcard.luau) replaces the default loading screen once it is in PlayerGui. The scene and match clock run underneath. The client prioritizes the sky and a small set of meshes visible from spawn. Materials, lighting and shadows continue to resolve in the renderer.
+[Arrival](../src/shared/first/Arrival.client.luau) runs from `ReplicatedFirst.Shared` in both places. The [postcard](../src/shared/first/Postcard.luau) replaces the default loading screen once it is in PlayerGui. The scene and match clock run underneath. The client prioritizes the sky and a small set of meshes visible from spawn. Materials, lighting and shadows continue to resolve in the renderer. Each place displays its own [three-panel illustration](art.md#иллюстрации-интерфейса) once all three panels are ready. A slow or missing panel leaves the title and sky visible without holding the player back.
 
 The reveal waits for a character, a camera subject, the HUD and several rendered frames. In House, [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) sets `LocalSnow.InitialReady` after the active stages have full-resolution snow or their fallback cover. A late asset request stops holding the reveal after 1.5 seconds. The client stops waiting 3.5 seconds after observing game load or 10 seconds after showing the card, whichever comes first.
 
@@ -163,9 +163,9 @@ The scheduler skips a job if the zone has reached 78% at selection. It samples a
 
 [WeatherClient](../src/house/client/WeatherClient.client.luau) changes the local light and snow colour. [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) prepares the [night panorama](art.md#сияние-в-house) when Backyard opens. During the six-second transition [SkyBlend](../src/house/replicated/SnowGame/SkyBlend.luau) fades in the night panorama behind the valley. The six native `WinterSky` faces switch while the overlay is opaque and atmospheric scattering is at its minimum. The orientation stays fixed. The same transition runs backwards on exit and can reverse partway. The overlay leaves Workspace and releases its render connection at either endpoint.
 
-Eight beams on the snowfall anchor start at zero brightness and add moving filaments after the night sky takes over. They have 32 segments each or 14 on Lite. The panorama works independently of the filament texture. Reduced motion skips the blend, moving filaments and particles above the target.
+Eight local, unlit `SurfaceGui` ribbons use the same `Threads` image. The client preloads it as an `ImageLabel`. In Studio a `Beam` requested a missing texture representation even when content fetch ultimately reported success. The surfaces drift independently and follow camera position, with collision, queries and shadows disabled. The panorama works independently of the filament texture. Reduced motion skips the blend, moving filaments and particles above the target.
 
-Each new target brightens the filaments without restarting the sky or replaying the bell. [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) softens the wind and plays the tail of the zone bell at entry and exit. The sky persists through the bonus. When the event clears or the match ends, the client releases the beams and restores the original sky, atmosphere, lighting, snowfall and wind.
+Each new target brightens the filaments without restarting the sky or replaying the bell. [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) softens the wind and plays the tail of the zone bell at entry and exit. The sky persists through the bonus. When the event clears or the match ends, the client removes the ribbon surfaces, disconnects their render callback and restores the original sky, atmosphere, lighting, snowfall and wind.
 
 ### Finds
 

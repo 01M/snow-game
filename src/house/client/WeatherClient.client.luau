@@ -20,7 +20,7 @@ local baseline = {
 }
 local speed, wind, flakes = snow.Speed, snow.Acceleration, snow.Color
 local AuroraSky = require(snowGame:WaitForChild("AuroraSky"))
-local setSky = AuroraSky.new(anchor)
+local setSky = AuroraSky.new()
 local twilight = Instance.new("ColorCorrectionEffect")
 twilight.Name = "AuroraBlue"
 twilight.Enabled = false

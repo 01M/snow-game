@@ -7,11 +7,12 @@ const repeat = (n, paint) => Array.from({length:n}, (_, i) => paint(i)).join("")
 const dot = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
 const star = (x,y,s,c) => `<path transform="translate(${x} ${y}) scale(${s/12})" d="M0 -12Q1 -1 9 0Q1 1 0 12Q-1 1 -9 0Q-1 -1 0 -12" fill="${c}"/>`;
 const gradient = (id, colors, horizontal=false) => `<linearGradient id="${id}" x2="${horizontal?1:0}" y2="${horizontal?0:1}">${colors.map((c,i)=>`<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+const blueHour = gradient("blueHour",["#102E40","#245663","#C88761"]);
 const defs = [
   gradient("paper",["#E7C691","#FFF2CA","#FFF6D9","#FAE8B7","#DFB67E"]),
   gradient("gold",["#B57533","#FDD681","#FEF2BE","#C38640","#A15C2C"]),
   gradient("fir",["#215052","#123F43","#0B303A"]),
-  gradient("blueHour",["#102E40","#245663","#C88761"]),
+  blueHour,
   gradient("prism",["#EEFDFF","#80DAF9","#2B71AD","#1C446F"]),
 ].join("");
 function sprig() {
@@ -64,7 +65,9 @@ function stamp(illustration) {
 function pine(x,y,h,c) {
   return `<path transform="translate(${x} ${y}) scale(${h/100})" fill="${c}" d="M0 -100L16 -63L9 -65L24 -37L15 -40L33 -8L4 -11V0H-4V-11L-31 -9L-15 -40L-24 -37L-9 -65L-17 -63Z"/>`;
 }
-function valley() {
+function valley(shade = true) {
+  // Carry the houses below the snow line in the large print.
+  const wall = shade ? "M-36 0V-37L0 -66L36 -37V0Z" : "M-36 32V-38L0 -71L36 -38V32Z";
   return `<g>
     <rect x="4" y="4" width="1016" height="248" fill="url(#blueHour)"/>
     ${repeat(68,i=>dot(i*193%1012+5,i*i*73%130+10,i%3+1,"#E8D6AD"))}
@@ -75,12 +78,14 @@ function valley() {
     ${repeat(36,i=>pine(i*28+10,231+Math.sin(i)*18,36+(29*i%83),"#173F46"))}
     <path fill="#B3CBBD" d="M4 202C320 173 560 253 760 208S940 195 1020 177V252H4Z"/>
     ${[0,1,2].map(i=>`<g transform="translate(${655+i*80} ${211-i*9}) scale(${i===1?.78:.97})">
-      <path fill="#683E2E" d="M-36 0V-37L0 -66L36 -37V0Z"/><path d="M-46 -32L0 -74L45 -32" fill="none" stroke="#F5EBD1" stroke-width="10"/>
-      <path fill="#FDCF66" d="M-23 -26H-10V-11H-23ZM9 -26H22V-11H9ZM-6 -49H6V-37H-6Z"/></g>`).join("")}
+      <path fill="#683E2E" d="${wall}"/><path d="M-46 -32L0 -74L45 -32" fill="none" stroke="#F5EBD1" stroke-width="10"/>
+      <path fill="#FDCF66" d="M-23 -26H-10V-11H-23ZM9 -26H22V-11H9ZM-6 -49H6V-37H-6Z"/>
+      ${shade ? "" : `<path d="M-16.5 -26V-11M15.5 -26V-11M-23 -19H-10M9 -19H22M0 -49V-37" stroke="#89442B" stroke-width="1.5"/>
+        <path d="M-25 -10H-8M7 -10H24" stroke="#F5EBD1" stroke-width="2.5"/>`}</g>`).join("")}
     <path fill="#32606D" d="M4 187Q427 231 577 210T1020 236V252H4Z"/>
     ${[566,599,872,915,975].map((x,i)=>pine(x,243,122+(i*43)%115,"#0D3138")).join("")}
     ${[498,569,873,920].map((x,i)=>star(x,45+i%3*29,14,"#FFDB79")).join("")}
-    <rect x="4" y="4" width="1016" height="248" fill="url(#shade)"/>
+    ${shade ? '<rect x="4" y="4" width="1016" height="248" fill="url(#shade)"/>' : ""}
   </g>`;
 }
 function crystal(){
@@ -129,4 +134,5 @@ async function render(output) {
   fs.mkdirSync(path.dirname(output),{recursive:true});
   await sharp(pixels,{raw:{width:1024,height:1024,channels:4}}).png().toFile(output);
 }
-render(process.argv[2]).catch(err=>{console.error(err);process.exitCode=1;});
+if (require.main === module) render(process.argv[2]).catch(err=>{console.error(err);process.exitCode=1;});
+module.exports = { valley: () => `<defs>${blueHour}</defs>${valley(false)}` };

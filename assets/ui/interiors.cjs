@@ -31,7 +31,7 @@ async function main(){
   await render("souvenirs",souvenirs.map((art,i)=>at(i%4*256,Math.floor(i/4)*256,art)).join(""));
   if(process.argv[3]!=="souvenirs") await render("winter-press",press());
 }
-main().catch(err=>{console.error(err);process.exitCode=1;});
+if (require.main === module) main().catch(err=>{console.error(err);process.exitCode=1;});
 
 // Printer's ornaments. Leave the lettering to the game's localization.
 const tea="#75412b", red="#af3828", cream="#fff4c9", gilt="#eeb85f", navy="#16373f";
@@ -81,7 +81,7 @@ function flourish(){
   return at(124,32,half+turn(180,half)+p("M0 -15L10 0L0 15L-10 0Z","url(#gold)",tea,2));
 }
 
-function vista(dark){
+function vista(dark, shade = true){
   const tree=(x,y,h)=>group(`translate(${x} ${y}) scale(${h/100})`,
     p("M-3 0V-19H3V0","#66372a")+rep(3,i=>at(0,-i*22,group(`scale(${1-i*.15})`,
     p("M-36 -8L0 -76L36 -8L16 -14L0 -7L-11 -13Z","#184749")+
@@ -90,13 +90,13 @@ function vista(dark){
   const cabin = (x,y,s)=>group(`translate(${x} ${y}) scale(${s})`,
     p("M-43 0V-44L0 -80L42 -44H96V0Z","#aa5030","#552d22",4)+
     p("M45 -2V-41H96V-2Z","#823922")+rep(4,i=>line(`M-42 -${i*9+4}H95`,"#582e25",2))+
-    p("M47 -71V-96H62V-71","#ac5933",tea,3)+line("M45 -96H64",cream,6)+
+    at(0,shade?0:-12,p("M47 -71V-96H62V-71","#ac5933",tea,3)+line("M45 -96H64",cream,6))+
     p("M-54 -39L0 -87H66L108 -39H49L0 -78Z","#254349","#633325",4)+
     p("M-56 -43L0 -92H67L109 -43L94 -48L69 -42L52 -46L0 -84Z","#f9f3d8")+
     line("M-54 -41L0 -86L51 -41",cream,9)+circle(0,-52,9,gilt,tea,4)+
     rep(4,i=>at(-30+i*34,-29,p("M0 0H18V21H0Z","#ffcd65","#572b1f",4)+
     line("M9 1V19M0 10H18",tea,2)+line("M-2 22H20",cream,4)))+
-    p("M41 -99Q22 -111 47 -114T87 -126Q93 -109 69 -109Q53 -110 60 -99","#fff4cc88"));
+    at(0,shade?0:-12,p("M41 -99Q22 -111 47 -114T87 -126Q93 -109 69 -109Q53 -110 60 -99","#fff4cc88")));
   return `<g clip-path="url(#field)">`+
     p("M0 0H752V208H0Z",dark?"url(#dusk)":"url(#noon)")+
     circle(492,61,40,"#fff5bc")+
@@ -104,7 +104,7 @@ function vista(dark){
     rep(7,i=>at(i*125,135,group(`scale(${.6+rng()*.52})`,
       p("M-139 0L-53 -50L-44 -45L0 -101L12 -98L61 -41L76 -51L158 0Z","#487a8a")+
       p("M-121 -11L-50 -54L-45 -45L3 -108L43 -60L15 -67L7 -49L2 -78L-45 -27L-51 -44Z","#fff4d4")+
-      p("M3 -108L26 -79L68 -27L34 -49L19 -62","#a3c7ce"))))+
+      p(shade?"M3 -108L26 -79L68 -27L34 -49L19 -62":"M3 -108L43 -60L68 -27L34 -49L19 -62","#a3c7ce"))))+
     p("M0 117Q108 98 239 122T495 110T752 108V208H0Z","#4b7780")+
     rep(95,i=>at(i*8,126+Math.sin(i*.2)*8,p(`M-8 4L0 -${rng()*22+8}L12 7`,"#315864")))+
     p("M0 139Q100 98 320 138Q490 144 638 115L752 117V208H0Z","#9cc6cf")+
@@ -115,8 +115,18 @@ function vista(dark){
     p("M0 182Q114 135 321 183Q450 197 545 177Q681 147 752 186V208H0Z","#fffbe7")+
     tree(28,189,154)+tree(102,179,119)+tree(167,174,84)+tree(700,193,114)+tree(754,189,189)+
     p("M0 199Q134 172 370 201Q655 169 752 193V208H0Z","#93bccd")+
-    (dark?'<path fill="url(#fadeInk)" d="M0 0H752V208H0Z"/>':"")+"</g>";
+    (dark && shade?'<path fill="url(#fadeInk)" d="M0 0H752V208H0Z"/>':"")+"</g>";
 }
+
+const duskDefs = `${grad("dusk",["#154450","#458595","#f7ca8e"])}
+    <clipPath id="field"><rect width="752" height="208"/></clipPath>`;
+
+function dusk() {
+  // Freeze the RNG state at the start of the original atlas's evening scene.
+  seed = 1150315094;
+  return `<defs>${duskDefs}</defs>${vista(true, false)}`;
+}
+module.exports = { dusk };
 
 function press(){
   seed=20408;
@@ -128,8 +138,7 @@ function press(){
     ${grad("leaf",["#86a95f","#387054","#224e43"])}
     ${grad("gold",["#f4ba52","#ffedac","#cb7932","#f7c863"])}
     ${grad("noon",["#5b9eb7","#f8e9c1"])}
-    ${grad("dusk",["#154450","#458595","#f7ca8e"])}
-    <clipPath id="field"><rect width="752" height="208"/></clipPath>
+    ${duskDefs}
     <linearGradient id="fadeInk" x2="1" y2="0"><stop stop-color="${navy}"/><stop offset=".39" stop-color="${navy}" stop-opacity="0"/></linearGradient>
     <clipPath id="paper"><rect width="256" height="256"/></clipPath>
   </defs>`;

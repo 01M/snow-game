@@ -3,10 +3,9 @@
 -- foreground filaments move. They sit above the peaks, clear of the rock.
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 local Motion = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local SkyBlend = require(script.Parent:WaitForChild("SkyBlend"))
-local ToolUse = require(script.Parent:WaitForChild("ToolUse"))
 
 local night = Instance.new("Sky")
 night.SkyboxFt = "rbxassetid://97770601030833"
@@ -35,50 +34,68 @@ local function copyFaces(target: Sky, source: Sky)
 	target.SkyboxUp, target.SkyboxDn = source.SkyboxUp, source.SkyboxDn
 end
 
--- Azimuth, altitude, azimuth, altitude, curve depth, drift time. The
--- receiving plane of the texture is vertical even when the path doubles back.
+-- Bearings and elevations of the two ends of each fold, then its drift period.
 local paths = {
-	{ -52, 46, -5, 37, 40, 13 },
-	{ 8, 30, 55, 45, -49, 17 },
-	{ 44, 37, 84, 31, 56, 12 },
-	{ 84, 37, 144, 43, -38, 19 },
-	{ 127, 40, 179, 36, 44, 16 },
-	{ 183, 41, 234, 40, -36, 12 },
-	{ -140, 38, -92, 40, 52, 15 },
-	{ -109, 46, -56, 39, -31, 18 },
+	{ -52, 46, -5, 37, 13 },
+	{ 10, 33, 56, 38, 17 },
+	{ 44, 37, 84, 31, 12 },
+	{ 84, 37, 144, 43, 19 },
+	{ 127, 40, 179, 36, 16 },
+	{ 183, 41, 234, 40, 12 },
+	{ -140, 38, -92, 40, 15 },
+	{ -109, 46, -56, 39, 18 },
 }
 
-local function makeVeil(parent: Attachment, path: { number }, index: number, lite: boolean): Beam
-	local function endpoint(angle: number, height: number, offset: number)
-		local bearing = CFrame.Angles(0, -math.rad(angle), 0)
-		local pos = bearing.LookVector * 180 + Vector3.yAxis * (180 * math.tan(math.rad(height)))
-		local point = Instance.new("Attachment")
-		-- Flip the transverse axis so the green rim points down towards the peaks.
-		point.CFrame = CFrame.new(pos) * bearing * CFrame.Angles(0, math.rad(offset), 0) * CFrame.Angles(math.pi, 0, 0)
-		point.Parent = parent
-		return point
-	end
-	local beam = Instance.new("Beam")
-	beam.Name = "PolarSilk"
-	beam.Attachment0 = endpoint(path[1], path[2], path[5])
-	beam.Attachment1 = endpoint(path[3], path[4], -path[5])
-	beam.CurveSize0, beam.CurveSize1 = 90, 110
-	beam.Width0, beam.Width1 = 122, 103
-	beam.Segments = if lite then 14 else 32
-	beam.Texture = veil
-	beam.TextureMode = Enum.TextureMode.Stretch
-	beam.TextureSpeed = (if index % 2 == 0 then -1 else 1) / path[6] * 0.39
+local function endpoint(angle: number, height: number): Vector3
+	return (CFrame.Angles(0, -math.rad(angle), 0).LookVector + Vector3.yAxis * math.tan(math.rad(height))) * 180
+end
+
+-- The Beam renderer can miss the texture representation and briefly draw white
+-- strips. Draw the original RGBA image through the same UI path as SkyBlend.
+type Ribbon = { plane: Part, image: ImageLabel, rest: CFrame, rate: number }
+local function makeVeil(parent: Model, path: { number }): Ribbon
+	local a, b = endpoint(path[1], path[2]), endpoint(path[3], path[4])
+	local along = (b - a).Unit
+	local across = (Vector3.yAxis - along * along.Y).Unit
+	local plane = Instance.new("Part")
+	plane.Name = "PolarSilk"
+	plane.Anchored = true
+	plane.CanCollide, plane.CanQuery, plane.CanTouch, plane.CastShadow = false, false, false, false
+	plane.Transparency = 1
+	plane.Size = Vector3.new(105, (b - a).Magnitude * 1.23, 0.08)
+	plane.Parent = parent
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(512, 1024)
+	gui.LightInfluence = 0
+	gui.Brightness = 2.55
+	gui.Parent = plane
+	local image = Instance.new("ImageLabel")
+	image.Size = UDim2.fromScale(1, 1)
+	image.BackgroundTransparency = 1
+	image.ImageTransparency = 1
+	image.Image = veil
+	image.Parent = gui
+	local edge = Instance.new("UIGradient")
+	edge.Rotation = 90
 	local key = NumberSequenceKeypoint.new
-	beam.Transparency = NumberSequence.new({ key(0, 1), key(0.23, 0.28), key(0.59, 0.02), key(0.8, 0.29), key(1, 1) })
-	beam.LightInfluence, beam.LightEmission = 0, 1
-	beam.Brightness = 0
-	beam.Parent = parent
-	return beam
+	edge.Transparency =
+		NumberSequence.new({ key(0, 1), key(0.19, 0.62), key(0.46, 0.02), key(0.59, 0), key(0.8, 0.48), key(1, 1) })
+	edge.Parent = image
+	return {
+		plane = plane,
+		image = image,
+		-- The green rim of Threads is on the left edge of the source image.
+		rest = CFrame.fromMatrix((a + b) * 0.5, across, -along),
+		rate = 2 * math.pi / path[5],
+	}
 end
 
 local AuroraSky = { duration = SkyBlend.duration }
 
-function AuroraSky.new(anchor: BasePart)
+function AuroraSky.new()
 	local sky = Lighting:WaitForChild("WinterSky") :: Sky
 	local air = Lighting:WaitForChild("Atmosphere") :: Atmosphere
 	local day = sky:Clone()
@@ -92,23 +109,28 @@ function AuroraSky.new(anchor: BasePart)
 	local active, loading = false, false
 	local threadsReady = false
 	local step = 0
-	local group: Attachment? = nil
-	local ribbons: { Beam } = {}
-	local motion: { Tween } = {}
+	local group: Model? = nil
+	local ribbons: { Ribbon } = {}
+	local motion: RBXScriptConnection? = nil
 
 	local function illuminate(level: number)
-		for index, beam in ribbons do
-			local strength = (if index % 2 == 0 then 0.29 else 0.38) * level
-			Motion.tween(beam, 1.4, { Brightness = strength }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		for index, ribbon in ribbons do
+			local strength = (if index % 2 == 0 then 0.13 else 0.17) * math.min(level, 3)
+			Motion.tween(
+				ribbon.image,
+				1.4,
+				{ ImageTransparency = 1 - strength },
+				Enum.EasingStyle.Sine,
+				Enum.EasingDirection.InOut
+			)
 		end
 	end
 
 	local function release()
-		for _, tween in motion do
-			tween:Cancel()
-			tween:Destroy()
+		if motion then
+			motion:Disconnect()
+			motion = nil
 		end
-		table.clear(motion)
 		table.clear(ribbons)
 		if group then
 			group:Destroy()
@@ -120,27 +142,30 @@ function AuroraSky.new(anchor: BasePart)
 		if not threadsReady or Motion.reduced() or group then
 			return
 		end
-		local lite = ToolUse.isLite()
-		local root = Instance.new("Attachment")
+		local root = Instance.new("Model")
 		root.Name = "AuroraLayer"
-		root.Position = -Vector3.yAxis * 30 -- SnowfallAnchor rides above the camera.
-		root.Parent = anchor
 		group = root
 		for i, path in paths do
-			local layer = Instance.new("Attachment")
-			layer.Parent = root
-			table.insert(ribbons, makeVeil(layer, path, i, lite))
-			local sway = TweenService:Create(
-				layer,
-				TweenInfo.new(path[6], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-				{
-					CFrame = CFrame.new(0, if i % 2 == 0 then 7 else -6, 0)
-						* CFrame.Angles(0, math.rad(if i % 2 == 0 then -5 else 4), 0),
-				}
-			)
-			sway:Play()
-			table.insert(motion, sway)
+			ribbons[i] = makeVeil(root, path)
 		end
+		local start = os.clock()
+		local function drift()
+			local camera = workspace.CurrentCamera
+			if not camera then
+				return
+			end
+			local t = os.clock() - start
+			local origin = CFrame.new(camera.CFrame.Position)
+			for i, ribbon in ribbons do
+				local phase = t * ribbon.rate + i * 1.7
+				local sway = CFrame.Angles(0, math.rad(6) * math.sin(phase), 0)
+				local rise = CFrame.new(0, 5 * math.cos(phase * 0.7), 0)
+				ribbon.plane.CFrame = origin * rise * sway * ribbon.rest
+			end
+		end
+		drift()
+		root.Parent = workspace
+		motion = RunService.PreRender:Connect(drift)
 	end
 
 	local function switch(isNight: boolean)
@@ -159,15 +184,8 @@ function AuroraSky.new(anchor: BasePart)
 		if not play then
 			return
 		end
-		if enabled then
-			-- Start the actual beam textures at zero brightness during twilight.
-			-- An ImageLabel can be ready before the renderer has the beam variant.
-			unfurl()
-		end
 		if sky.SkyboxFt == night.SkyboxFt then
 			illuminate(if enabled then step else 0)
-		elseif not enabled then
-			release()
 		end
 		play(enabled, Motion.reduced() or not blendReady)
 		Motion.tween(
@@ -198,15 +216,13 @@ function AuroraSky.new(anchor: BasePart)
 			end
 			-- A missing filament must never suppress the six background faces.
 			if not Motion.reduced() then
-				local texture = Instance.new("Beam")
-				texture.Texture = veil
+				local texture = Instance.new("ImageLabel")
+				texture.Image = veil
 				threadsReady = preload(texture)
 				texture:Destroy()
-				if threadsReady and active and not group then
+				if threadsReady and active and not group and sky.SkyboxFt == night.SkyboxFt then
 					unfurl()
-					if sky.SkyboxFt == night.SkyboxFt then
-						illuminate(step)
-					end
+					illuminate(step)
 				end
 			end
 		end)

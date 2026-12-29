@@ -16,6 +16,9 @@ local function hook(prompt: Instance)
 	prompt.Triggered:Connect(function(player)
 		ToolServer.buyTool(player, toolId)
 	end)
+	if toolId == "Vacuum" and prompt.Name == "BuyPrompt" then
+		ToolServer.bindTrial(prompt)
+	end
 end
 
 for _, d in shop:GetDescendants() do

@@ -464,7 +464,7 @@ local function readout(name, icon, isTimer)
 		BackgroundTransparency = 1,
 		Parent = bag,
 	})
-	Ui.icon(icon, {
+	local symbol = Ui.icon(icon, {
 		Position = UDim2.fromOffset(-2, -2),
 		Size = UDim2.fromOffset(28, 28),
 		ImageColor3 = C.white,
@@ -478,10 +478,11 @@ local function readout(name, icon, isTimer)
 		TextScaled = true,
 		TextXAlignment = if isTimer then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left,
 		Parent = frame,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12 }) })
+	}, { new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12 }) }),
+		symbol
 end
 local zoneLabel = readout("Zone", "SnowArt", false)
-local timerLabel = readout("Timer", "ClockArt", true)
+local timerLabel, timerIcon = readout("Timer", "ClockArt", true)
 local barZone = mainZone -- зона, в которой стоит игрок; вне зон остаётся прежняя
 
 -- Всплывающее «+N», когда растёт Cash (продажа, награда): общая стопка SnowGame.Toasts, суммы подряд складываются
@@ -804,7 +805,7 @@ local TABS = {
 	{ Id = "Tips", Text = L("Journal.Tab.Tips"), Icon = "LanternArt" },
 }
 
-local refreshCareer, refreshCollection
+local refreshCareer, refreshCollection, refreshUpgrades
 local function showPage(id)
 	if currentPage and currentPage ~= id and journalWindow.isOpen() then
 		Ui.Motion.turnPage(screen, tabs.buttons[id].LayoutOrder > tabs.buttons[currentPage].LayoutOrder)
@@ -818,6 +819,8 @@ local function showPage(id)
 		refreshCareer()
 	elseif id == "Collection" then
 		refreshCollection()
+	elseif id == "Upgrades" then
+		refreshUpgrades()
 	end
 end
 
@@ -1321,7 +1324,10 @@ table.insert(UPGRADE_ROWS, 2, {
 -- Список инструментов прокручивается, выбранная модификация с ценой и кнопкой покупки остаётся на месте.
 local selectedUpgrade = nil
 local descTitle, descTag, descText, descIcon, levelText, levelPips, walletLabel, buyPrice
-local refreshUpgrades
+local sawChoice = false
+local function hasToolChoice()
+	return ownsTool("Shovel") and not ownsTool("Blower") and not ownsTool("Vacuum")
+end
 
 local function selectUpgrade(item)
 	local changed = selectedUpgrade and selectedUpgrade ~= item
@@ -1409,12 +1415,15 @@ for r, rowData in ipairs(UPGRADE_ROWS) do
 			Size = UDim2.fromOffset(56, 56),
 			Parent = offer,
 		})
-		label({
+		rowData.role = label({
 			Name = "Role",
 			Position = UDim2.fromOffset(74, 6),
 			Size = UDim2.new(1, -177, 1, -12),
 			FontFace = Ui.Font.medium,
-			Text = L("Upgrade." .. tool.Id .. ".Role", { pct = math.round(config.ManholePayRatio * 100) }),
+			Text = L(
+				"Upgrade." .. tool.Id .. ".Role",
+				{ pct = math.round(config.ManholePayRatio * 100), n = tool.StripWidth }
+			),
 			TextColor3 = C.ink,
 			TextWrapped = true,
 			TextScaled = true,
@@ -2121,6 +2130,8 @@ onJournalOpen = function()
 		refreshCollection()
 	elseif currentPage == "Career" then
 		refreshCareer()
+	elseif currentPage == "Upgrades" then
+		refreshUpgrades()
 	end
 end
 
@@ -2321,6 +2332,7 @@ end
 
 local lastCash: number? = nil
 local shownCash: number? = nil
+local lastTrial: string? = nil
 
 local function refreshHud()
 	local cash = getStat("Cash")
@@ -2340,7 +2352,20 @@ local function refreshHud()
 	cashPill.setTag(if multiplier > 1.001 then string.format("x%g", math.floor(multiplier * 100 + 0.5) / 100) else nil)
 	local best = nextTool()
 	local toolReady = best and cash >= Guidance.price(player, best)
-	upgradeBadge.Visible = toolReady or (price ~= nil and cash >= price) or canAffordToolUpgrade(cash)
+	local trial = player:GetAttribute("VacuumTrialState")
+	local offerTrial = Guidance.trialReady(player)
+	local trialSeconds = Guidance.trialSeconds(player)
+	if trial ~= lastTrial and workspace:GetAttribute("MatchState") == "playing" then
+		if offerTrial then
+			Toasts.get().show(L("Trial.Ready", { n = config.VacuumTrialDuration }), "info", "ToolSnowblower")
+		elseif trial == "active" then
+			Toasts.get().show(L("Trial.Start"), "info", "ToolSnowblower")
+		elseif trial == "done" and lastTrial == "active" then
+			Toasts.get().show(L("Trial.End"), "info", "ToolSnowblower")
+		end
+		lastTrial = trial
+	end
+	upgradeBadge.Visible = offerTrial or toolReady or (price ~= nil and cash >= price) or canAffordToolUpgrade(cash)
 
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local standing = hrp and zoneConfig.zoneAt(hrp.Position.X, hrp.Position.Z)
@@ -2417,19 +2442,25 @@ local function refreshHud()
 			and (onboardingDone or (current and current.id ~= "Collect" and current.id ~= "Sell"))
 		then
 			local ready = cash >= Guidance.price(player, target)
+			local tryFirst = target.Id == "Vacuum" and offerTrial
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.FundTag")
-			taskText.Text = L(if ready then "Hud.ToolReady" else "Hud.ToolFund", {
-				tool = L("Tool." .. target.Id),
-				n = Guidance.price(player, target) - cash,
-			})
 			setTaskReward(nil)
-			taskBar.Visible = true
-			setTaskBar(
-				math.min(1, cash / Guidance.price(player, target)),
-				if ready then Ui.Color.green else Ui.Color.blue
-			)
-			taskCount.Text = Ui.number(Guidance.price(player, target))
+			taskBar.Visible = not tryFirst
+			if tryFirst then
+				taskText.Text = L("Trial.Name")
+				taskHint.Text = L("Trial.AtShelf")
+				taskHint.Visible = true
+				taskCount.Text = formatTime(config.VacuumTrialDuration)
+			else
+				local toolPrice = Guidance.price(player, target)
+				taskText.Text = L(if ready then "Hud.ToolReady" else "Hud.ToolFund", {
+					tool = L("Tool." .. target.Id),
+					n = toolPrice - cash,
+				})
+				setTaskBar(math.min(1, cash / toolPrice), if ready then Ui.Color.green else Ui.Color.blue)
+				taskCount.Text = Ui.number(toolPrice)
+			end
 		elseif shovelGoal then
 			taskCard.Visible = true
 			taskTag.Text = L(if current then "Hud.CurrentTask" else "Hud.NextGoal")
@@ -2499,10 +2530,20 @@ local function refreshHud()
 			taskCard.Visible = false
 		end
 		-- Полка остаётся добровольной целью из журнала. Процент участка и маршрут не исчезают.
-		if zoneGoal and toolReady and not taskHint.Visible and not barProgress.waitingForPiles and not full then
-			taskHint.Text = L("Hud.ShedOffer", { tool = L("Tool." .. best.Id), price = Guidance.price(player, best) })
-			taskHint.Visible = true
-			taskBar.Visible = false
+		if zoneGoal and not taskHint.Visible and not barProgress.waitingForPiles and not full and not trialSeconds then
+			local hint = if offerTrial
+				then L("Trial.Shed", { n = config.VacuumTrialDuration })
+				elseif toolReady then L(
+					"Hud.ShedOffer",
+					{ tool = L("Tool." .. best.Id), price = Guidance.price(player, best) }
+				)
+				elseif not sawChoice and hasToolChoice() then L("Hud.ChooseTool")
+				else nil
+			if hint then
+				taskHint.Text = hint
+				taskHint.Visible = true
+				taskBar.Visible = false
+			end
 		end
 		if hud:GetAttribute("RouteZone") ~= routeZone then
 			hud:SetAttribute("RouteZone", routeZone)
@@ -2525,7 +2566,10 @@ local function refreshHud()
 	if startTime then
 		local endTime = workspace:GetAttribute("MatchEndTime") or workspace:GetServerTimeNow()
 		elapsed = formatTime(endTime - startTime)
-		timerLabel.Text = elapsed
+		-- Во время пробы вместо часов — оставшееся время машины. В журнале остаётся время матча.
+		Ui.setIcon(timerIcon, if trialSeconds then "ToolSnowblower" else "ClockArt")
+		timerLabel.TextColor3 = if trialSeconds then Ui.Color.gold else Ui.Color.text
+		timerLabel.Text = if trialSeconds then formatTime(trialSeconds) else elapsed
 	end
 	return zoneText, elapsed
 end
@@ -2564,14 +2608,43 @@ refreshUpgrades = function()
 	local capacity = player:GetAttribute("BackpackCapacity") or config.BackpackCapacity
 	local levels = decodeLevels()
 	local goal = Guidance.target(player)
+	local choice = hasToolChoice()
+	local tryVacuum = Guidance.trialReady(player)
+	local trialSeconds = Guidance.trialSeconds(player)
+	local crew = #Players:GetPlayers() > 1
+	-- После лопаты обе ещё не купленные машины видны без прокрутки. Подробности и
+	-- закрепление остаются на той же карточке. Выбор игрока не меняем на каждом обновлении.
+	local firstLook = choice and not sawChoice and currentPage == "Upgrades" and journalWindow.isOpen()
+	if firstLook then
+		sawChoice = true
+		upgradeList.CanvasPosition = Vector2.zero
+	elseif not ownsTool("Shovel") then
+		sawChoice = false
+	end
 	walletLabel.Text = L("Shop.CashPrice", { price = Ui.number(cash) })
 
-	for _, row in ipairs(UPGRADE_ROWS) do
+	for index, row in ipairs(UPGRADE_ROWS) do
 		local open = not row.offer or ownsTool(row.toolId)
 		row.cards.Visible = open
 		if row.offer then
+			local vacuum = row.toolId == "Vacuum"
+			local forward = (choice and (vacuum or row.toolId == "Blower")) or (vacuum and (tryVacuum or trialSeconds))
+			row.cards.Parent.LayoutOrder = if forward then (if vacuum then -1 else -2) else index
 			row.offer.Visible = not open
 			if not open then
+				if firstLook and row.toolId == (goal or (if tryVacuum then "Vacuum" else "Blower")) then
+					selectedUpgrade = row
+				end
+				if vacuum then
+					row.role.Text = if tryVacuum
+						then L("Trial.Shed", { n = config.VacuumTrialDuration })
+						elseif trialSeconds then L("Trial.Active", { time = formatTime(trialSeconds) })
+						else L("Upgrade.Vacuum.Role", { n = row.tool.StripWidth })
+				elseif row.toolId == "Blower" then
+					row.role.Text = L(if crew then "Upgrade.Blower.Crew" else "Upgrade.Blower.Role", {
+						pct = math.round(config.ManholePayRatio * 100),
+					})
+				end
 				row.priceLabel.Text = Ui.number(Guidance.price(player, row.tool))
 				Ui.setIcon(row.symbol, if goal == row.toolId then "StarArt" else "CashArt")
 				row.offer.BackgroundTransparency = if selectedUpgrade == row then 0 else 0.5
@@ -2622,6 +2695,7 @@ refreshUpgrades = function()
 	if isOffer then
 		local tool = item.tool
 		local pinned = goal == tool.Id
+		local trialOffer = tool.Id == "Vacuum" and tryVacuum
 		local params = {
 			pct = math.round(config.ManholePayRatio * 100),
 			n = tool.StripWidth
@@ -2631,16 +2705,21 @@ refreshUpgrades = function()
 		Ui.setIcon(descIcon, if blueprint.Visible then "ShopArt" else TOOL_ART[tool.Id])
 		Ui.setIcon(upgradeArt, TOOL_ART[tool.Id])
 		descTag.Text = L("Shop.CashPrice", { price = Ui.number(Guidance.price(player, tool)) })
-		descText.Text = L("Upgrade." .. tool.Id .. ".Use", params)
+		descText.Text = if trialOffer
+			then L("Trial.Use", { n = config.VacuumTrialDuration })
+			elseif tool.Id == "Blower" and crew then L("Upgrade.Blower.CrewUse", params)
+			else L("Upgrade." .. tool.Id .. ".Use", params)
 		setDetailLevel(
-			if cash >= Guidance.price(player, tool)
-				then L("Upgrade.InShed")
+			if trialOffer
+				then L("Trial.Free")
+				elseif cash >= Guidance.price(player, tool) then L("Upgrade.InShed")
 				else L("Upgrade.Short", { n = Guidance.price(player, tool) - cash }),
 			0,
 			0
 		)
 		Ui.setKind(trackButton, if pinned then "neutral" else "primary")
-		trackButton:FindFirstChild("Text").Text = L(if pinned then "Upgrade.Untrack" else "Upgrade.Track")
+		trackButton:FindFirstChild("Text").Text =
+			L(if pinned then "Upgrade.Untrack" elseif trialOffer then "Trial.ShowShelf" else "Upgrade.Track")
 		return
 	end
 

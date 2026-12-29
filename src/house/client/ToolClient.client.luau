@@ -512,7 +512,10 @@ local function watchCharacterTools(character: Model)
 	end)
 	character.ChildRemoved:Connect(function(child)
 		if child:IsA("Tool") then
-			if child == heldTool then
+			if child:GetAttribute("VacuumTrial") == true then
+				-- При истечении времени сервер удаляет Tool даже на зажатом курке.
+				stopUse()
+			elseif child == heldTool then
 				releaseHeld()
 			end
 			refreshTouchButton()

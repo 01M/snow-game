@@ -14,6 +14,11 @@ local buyToolUpgrade = snowGame:WaitForChild("Remotes"):WaitForChild("BuyToolUpg
 -- Короткий ответ игроку на покупку (тост у клиента, NoticeClient): "NotEnough", "BoughtTool", "BoughtUpgrade"
 local notice = snowGame:WaitForChild("Remotes"):WaitForChild("Notice")
 local toolFolder = ServerStorage:WaitForChild("SnowTools")
+local serverShared = game:GetService("ServerScriptService"):WaitForChild("Shared")
+local SaveStore = require(serverShared:WaitForChild("SaveStore"))
+local Analytics = require(serverShared:WaitForChild("Analytics"))
+local Crystals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Crystals"))
+local VacuumTrial = require(script.Parent:WaitForChild("VacuumTrial"))
 
 local ToolServer = {}
 
@@ -146,6 +151,191 @@ local function giveAll(player: Player)
 	end
 end
 
+-- Проба не даёт прав собственности. В ownedList/апгрейды попадает только покупка.
+local minimum = Crystals.Match.MinWork
+local trials = VacuumTrial.new(config.VacuumTrialDuration, minimum)
+local borrowed: { [Player]: Tool } = {}
+local requests: { [Player]: number } = {}
+local trialShelf: ProximityPrompt?
+local sideOpen = false
+local testCrewUntil = 0
+
+local function participating(player: Player): boolean
+	return player.Parent == Players and owned[player] ~= nil and player:GetAttribute("MatchSaveStatus") == nil
+end
+
+local function work(player: Player): number
+	return (player:GetAttribute("SnowCut") or 0) + (player:GetAttribute("MatchAssisted") or 0)
+end
+
+local function context(player: Player): VacuumTrial.Context
+	local count = 0
+	for _, member in Players:GetPlayers() do
+		if participating(member) then
+			count += 1
+		end
+	end
+	return {
+		owned = ToolServer.owns(player, "Vacuum"),
+		unlocked = sideOpen,
+		crew = if os.clock() < testCrewUntil then math.max(count, 2) else count,
+		work = work(player),
+	}
+end
+
+local function release(player: Player, purchased: boolean)
+	local item = borrowed[player]
+	if not item then
+		return
+	end
+	borrowed[player] = nil
+	if
+		purchased
+		and item.Parent
+		and (item.Parent == player.Character or item.Parent == player:FindFirstChildOfClass("Backpack"))
+	then
+		-- Покупка не прерывает экипировку и не создаёт вторую копию в хотбаре.
+		item:SetAttribute("VacuumTrial", nil)
+		local original = templateFor("Vacuum")
+		item.CanBeDropped = original ~= nil and original.CanBeDropped
+	else
+		item:Destroy()
+	end
+end
+
+local function refreshTrial(player: Player)
+	local state, deadline
+	if trialShelf and participating(player) and workspace:GetAttribute("MatchState") == "playing" then
+		state, deadline = trials.state(player.UserId, workspace:GetServerTimeNow(), context(player))
+	end
+	if state == "active" then
+		local bag = player:FindFirstChildOfClass("Backpack")
+		local item = borrowed[player]
+		if item and (not item.Parent or (item.Parent ~= bag and item.Parent ~= player.Character)) then
+			release(player, false)
+		end
+		if bag and player.Character and not borrowed[player] then
+			local original = templateFor("Vacuum")
+			if original then
+				local copy = original:Clone()
+				copy.CanBeDropped = false
+				copy:SetAttribute("VacuumTrial", true)
+				borrowed[player] = copy
+				copy.Parent = bag
+			end
+		end
+	else
+		release(player, ToolServer.owns(player, "Vacuum"))
+	end
+	player:SetAttribute("VacuumTrialEndsAt", deadline)
+	player:SetAttribute("VacuumTrialState", state)
+end
+
+local function refreshCrew()
+	for _, member in Players:GetPlayers() do
+		refreshTrial(member)
+	end
+end
+
+-- Серверный срок проверяется и в момент среза, независимо от планировщика и UI.
+function ToolServer.canUse(player: Player, item: Tool, id: string): boolean
+	if item:GetAttribute("VacuumTrial") == true then
+		return id == "Vacuum"
+			and borrowed[player] == item
+			and workspace:GetAttribute("MatchState") == "playing"
+			and trials.active(player.UserId, workspace:GetServerTimeNow())
+	end
+	return ToolServer.owns(player, id)
+end
+
+local function expire(userId: number, deadline: number)
+	local left = deadline - workspace:GetServerTimeNow()
+	if left > 0 then
+		task.delay(left, expire, userId, deadline)
+		return
+	end
+	-- За время пробы игрок мог вернуться с новым объектом Player.
+	local current = Players:GetPlayerByUserId(userId)
+	if current then
+		refreshTrial(current)
+	end
+end
+
+local function requestTrial(player: Player, ...: any)
+	local now = os.clock()
+	if select("#", ...) ~= 0 or now - (requests[player] or -math.huge) < BUY_COOLDOWN then
+		return
+	end
+	requests[player] = now
+	local prompt = trialShelf
+	local anchor = prompt and prompt.Parent
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if
+		not participating(player)
+		or workspace:GetAttribute("MatchState") ~= "playing"
+		or not prompt
+		or not anchor
+		or not anchor:IsA("BasePart")
+		or not anchor:IsDescendantOf(workspace)
+		or not humanoid
+		or humanoid.Health <= 0
+		or not root
+		or not root:IsA("BasePart")
+		or (root.Position - anchor.Position).Magnitude > prompt.MaxActivationDistance
+		or not player:FindFirstChildOfClass("Backpack")
+		or not templateFor("Vacuum")
+	then
+		return
+	end
+	local deadline = trials.claim(player.UserId, workspace:GetServerTimeNow(), context(player))
+	if deadline then
+		expire(player.UserId, deadline)
+		refreshTrial(player)
+		local item = borrowed[player]
+		if item then
+			humanoid:EquipTool(item)
+			Analytics.custom(player, "MachineTrialTaken", 1, { tostring(#Players:GetPlayers()) })
+		end
+	end
+end
+
+function ToolServer.bindTrial(prompt: ProximityPrompt)
+	if trialShelf then
+		return
+	end
+	trialShelf = prompt
+	snowGame:WaitForChild("Remotes"):WaitForChild("RequestVacuumTrial").OnServerEvent:Connect(requestTrial)
+	workspace:GetAttributeChangedSignal("MatchState"):Connect(refreshCrew)
+	-- BlowServer создаёт State после загрузки ToolServer. Не задерживаем остальные полки.
+	task.spawn(function()
+		local side = workspace:WaitForChild("SnowYard"):WaitForChild("SideYard"):WaitForChild("State")
+		local function update()
+			sideOpen = side.Value == "active" or side.Value == "finished"
+			refreshCrew()
+		end
+		side.Changed:Connect(update)
+		update()
+	end)
+end
+
+if SaveStore.TEST_SAVE then
+	-- Только в TestSave. Добавляем к соло одного напарника без изменения прогресса.
+	workspace:GetAttributeChangedSignal("DebugTrialCrew"):Connect(function()
+		local enabled = workspace:GetAttribute("DebugTrialCrew")
+		if typeof(enabled) ~= "boolean" then
+			return
+		end
+		workspace:SetAttribute("DebugTrialCrew", nil)
+		testCrewUntil = if enabled then os.clock() + 90 else 0
+		refreshCrew()
+		if enabled then
+			task.delay(90, refreshCrew)
+		end
+	end)
+end
+
 -- Вызывает LeaderstatsServer после загрузки сохранения. ids — из DataStore, фильтруем по Config.Tools
 function ToolServer.setLoaded(player: Player, ids: { any }?, rawUpgrades: any)
 	upgrades[player] = sanitizeUpgrades(rawUpgrades)
@@ -157,8 +347,12 @@ function ToolServer.setLoaded(player: Player, ids: { any }?, rawUpgrades: any)
 		end
 	end
 	owned[player] = set
+	if set.Vacuum then
+		trials.purchase(player.UserId)
+	end
 	updateAttribute(player)
 	giveAll(player)
+	refreshCrew()
 end
 
 -- Добавить купленный инструмент (проверки цены — у вызывающего)
@@ -171,15 +365,34 @@ function ToolServer.grant(player: Player, id: string)
 		owned[player][tool.Id] = true
 	end
 	updateAttribute(player)
+	if tool.Id == "Vacuum" then
+		trials.purchase(player.UserId)
+		refreshTrial(player)
+	end
 	giveTool(player, tool.Id)
 end
 
 local function onPlayerAdded(player: Player)
-	player.CharacterAdded:Connect(function()
+	-- Изменение состава проверяем только при пересечении порога, не на каждом срезе.
+	local eligible = false
+	local function checkWork()
+		local enough = work(player) >= minimum
+		if enough ~= eligible then
+			eligible = enough
+			refreshTrial(player)
+		end
+	end
+	player:GetAttributeChangedSignal("SnowCut"):Connect(checkWork)
+	player:GetAttributeChangedSignal("MatchAssisted"):Connect(checkWork)
+	player:GetAttributeChangedSignal("MatchSaveStatus"):Connect(refreshCrew)
+	player.CharacterRemoving:Connect(function()
+		release(player, false)
+	end)
+	player.CharacterAdded:Connect(function(character)
 		-- Backpack пересоздаётся при респауне; до загрузки сохранения ничего не выдаём
-		if owned[player] then
-			player:WaitForChild("Backpack")
+		if owned[player] and player:WaitForChild("Backpack", 10) and player.Character == character then
 			giveAll(player)
+			refreshTrial(player)
 		end
 	end)
 end
@@ -191,6 +404,9 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	-- данные для сохранения читаются в PlayerRemoving LeaderstatsServer — чистим чуть позже
 	lastBuy[player] = nil
+	requests[player] = nil
+	release(player, false)
+	task.defer(refreshCrew)
 	task.delay(30, function()
 		owned[player] = nil
 		upgrades[player] = nil

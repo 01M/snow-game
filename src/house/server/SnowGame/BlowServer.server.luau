@@ -22,6 +22,7 @@ local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local PileServer = require(script.Parent:WaitForChild("PileServer"))
 local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local RouteProgress = require(script.Parent:WaitForChild("RouteProgress"))
+local RinkLane = require(script.Parent:WaitForChild("RinkLane"))
 local StageFlow = require(script.Parent:WaitForChild("StageFlow"))
 local DrivewayExit = require(script.Parent:WaitForChild("DrivewayExit"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
@@ -153,6 +154,9 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 	table.insert(zones, {
 		index = zoneIndex,
 		checkRoute = RouteProgress.new(fields[1], zoneFolder, yard:WaitForChild("Piles")),
+		checkRink = if zc.Name == "Backyard"
+			then RinkLane.new(fields[1], zoneFolder, yard:WaitForChild("Piles"))
+			else nil,
 		work = {},
 		onContribution = FindServer.onContribution,
 		config = zc,
@@ -327,6 +331,9 @@ local function tryFinish(zone)
 		return
 	end
 	-- Общий опрос раз в полсекунды и последняя проверка при доочистке. Заказ не задерживает ворота.
+	if zone.checkRink then
+		zone.checkRink()
+	end
 	if zone.checkRoute then
 		zone.checkRoute()
 		if zone.folder:GetAttribute("RouteMask") == 7 then
@@ -400,7 +407,7 @@ local aimDirs: { [Player]: Vector3 } = {}
 -- Инструмент, которым игрок сейчас убирает (для проверки, что он всё ещё в руках); у Руки его нет
 local blowTools: { [Player]: Tool } = {}
 
--- Чем игрок убирает: Tool в персонаже с SnowToolId из Config.Tools, купленный игроком.
+-- Чем игрок убирает: свой Tool с SnowToolId из Config.Tools или выданная ему пробная машина.
 -- Пустые руки — Рука (Config.BareTool): Tool = nil, конфиг есть. Нечем убирать — nil, nil.
 local function getSnowTool(player: Player): (Tool?, any)
 	local character = player.Character
@@ -417,7 +424,7 @@ local function getSnowTool(player: Player): (Tool?, any)
 	end
 	local id = tool:GetAttribute("SnowToolId")
 	local toolCfg = config.getTool(id)
-	if not toolCfg or not ToolServer.owns(player, toolCfg.Id) then
+	if not toolCfg or not ToolServer.canUse(player, tool, toolCfg.Id) then
 		return nil, nil
 	end
 	return tool, toolCfg
@@ -444,9 +451,11 @@ end
 
 -- По одному событию на инструмент и UserId за матч, включая перезаходы.
 -- Только срез поля: пустой взмах или разбор кучи не доказывают начало работы инструментом.
-local firstCuts: { [string]: { [number]: boolean } } = { Shovel = {}, Vacuum = {} }
+local firstCuts: { [string]: { [number]: boolean } } = { Shovel = {}, Vacuum = {}, Trial = {} }
 local function recordFirstCut(player: Player, id: string, amount: number, now: number)
-	local sent = firstCuts[id]
+	-- Первый срез после покупки учитывается отдельно, даже если игрок уже брал пробу.
+	local trial = id == "Vacuum" and not ToolServer.owns(player, id)
+	local sent = firstCuts[if trial then "Trial" else id]
 	if not sent or sent[player.UserId] or amount <= 0 then
 		return
 	end
@@ -468,7 +477,8 @@ local function recordFirstCut(player: Player, id: string, amount: number, now: n
 		for _, zone in zones do
 			remaining += zoneRemaining(zone) / zone.portionVolume
 		end
-		Analytics.custom(player, "MachineStart", math.clamp(100 * remaining / mapPortions, 0, 100), fields)
+		local event = if trial then "MachineTrialStart" else "MachineStart"
+		Analytics.custom(player, event, math.clamp(100 * remaining / mapPortions, 0, 100), fields)
 	end
 end
 

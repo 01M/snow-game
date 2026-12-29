@@ -8,7 +8,7 @@ local L = require(shared:WaitForChild("Locale")).t
 
 local WorldUi = require(script.Parent:WaitForChild("WorldUi"))
 local Plaque = {}
-export type Update = (name: string, price: number, owned: boolean, affordable: boolean) -> ()
+export type Update = (name: string, price: number, owned: boolean, affordable: boolean, offer: string?) -> ()
 
 function Plaque.create(anchor: BasePart): (Update, SurfaceGui)
 	local shelf = anchor.Parent
@@ -92,15 +92,19 @@ function Plaque.create(anchor: BasePart): (Update, SurfaceGui)
 		TextColor3 = Ui.Color.ink,
 		Parent = state,
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 44 }) })
-	local function update(name: string, price: number, owned: boolean, affordable: boolean)
+	local function update(name: string, price: number, owned: boolean, affordable: boolean, offer: string?)
 		title.Text = name
 		-- Keep the list price as reference after purchase; ownership is communicated in its own column.
 		detail.Text = Ui.number(price)
 		detail.TextColor3 = if owned then Ui.Color.ink:Lerp(Ui.Color.inkSoft, 0.55) else Ui.Color.ink
 		cashMark.ImageTransparency = if owned then 0.2 else 0
-		status.Text = L(if owned then "Shop.Owned" elseif affordable then "Shop.Buy" else "World.Purchase.Insufficient")
+		status.Position = UDim2.fromOffset(if offer then 0 else 64, 0)
+		status.Size = UDim2.fromOffset(if offer then 254 else 190, 76)
+		status.TextColor3 = if offer then Ui.Color.blueDark else Ui.Color.ink
+		status.Text = offer
+			or L(if owned then "Shop.Owned" elseif affordable then "Shop.Buy" else "World.Purchase.Insufficient")
 		check.Visible = owned
-		alert.Visible = not owned and not affordable
+		alert.Visible = not owned and not affordable and not offer
 	end
 	return update, gui
 end

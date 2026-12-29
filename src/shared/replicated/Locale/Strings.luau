@@ -21,6 +21,33 @@ return {
 	["Hud.SellReady"] = { en = "Walk up close to sell", ru = "Подойди вплотную" },
 	["Hud.Sold"] = { en = "Sold {n}/{goal}", ru = "Сдано {n}/{goal}" },
 	["Hud.ShedOffer"] = { en = "Shed · {tool} · {price} Cash", ru = "В сарае · {tool} · {price} Cash" },
+	["Hud.ChooseTool"] = { en = "Choose a tool in Upgrades", ru = "Выбери цель в «Апгрейдах»" },
+	["Hud.Pile.Help"] = { en = "Help {name}", ru = "Помоги · {name}" },
+	["Trial.Ready"] = {
+		en = "Try the snowblower free in the shed · {n}s",
+		ru = "В сарае можно бесплатно попробовать снегоуборщик · {n} с",
+	},
+	["Trial.Start"] = {
+		en = "Trial started · hold to clear a strip",
+		ru = "Проба началась · зажми кнопку уборки",
+	},
+	["Trial.End"] = {
+		en = "Snowblower trial over",
+		ru = "Проба снегоуборщика закончилась",
+	},
+	["Trial.Try"] = { en = "Try free · {n}s", ru = "Проба · {n} с" },
+	["Trial.Plaque"] = { en = "Try {n}s", ru = "Проба {n} с" },
+	["Trial.Free"] = { en = "Free trial", ru = "Проба бесплатно" },
+	["Trial.Marker"] = { en = "Free trial · {m} m", ru = "Проба · {m} м" },
+	["Trial.Name"] = { en = "Snowblower trial", ru = "Снегоуборщик на пробу" },
+	["Trial.AtShelf"] = { en = "Free at the shed shelf", ru = "Бесплатно на полке в сарае" },
+	["Trial.Shed"] = { en = "Shed · free trial · {n}s", ru = "В сарае · проба на {n} с" },
+	["Trial.Active"] = { en = "Trial · {time} left", ru = "До конца пробы · {time}" },
+	["Trial.ShowShelf"] = { en = "PIN SHELF", ru = "ОТМЕТИТЬ ПОЛКУ" },
+	["Trial.Use"] = {
+		en = "Try it free once for {n}s. Start at the shed shelf. Buying it separately keeps it for this match.",
+		ru = "Одна бесплатная проба на {n} с. Начни у полки в сарае. Чтобы оставить машину до конца матча, купи её отдельно.",
+	},
 	["Hud.ShovelGoal"] = { en = "Save for a shovel", ru = "Накопи на лопату" },
 	["Hud.ShovelShelf"] = { en = "Left shelf in the tool shed", ru = "В сарае на левой полке" },
 	["Hud.HoldOffer"] = {
@@ -179,12 +206,20 @@ return {
 		ru = "Разбирай кучи и вычищай углы",
 	},
 	["Upgrade.Blower.Role"] = {
-		en = "Push piles onto manholes for {pct}% Cash",
-		ru = "Толкай кучи на люки за {pct}% Cash",
+		en = "Push to a manhole for {pct}% Cash without a trip to the melter",
+		ru = "Толкай на люк за {pct}% без похода к печке",
+	},
+	["Upgrade.Blower.Crew"] = {
+		en = "Push to a manhole for {pct}% or let a teammate scoop",
+		ru = "Вези к люку за {pct}% или подай кучу напарнику",
+	},
+	["Upgrade.Blower.CrewUse"] = {
+		en = "Push even with a full bag. Manholes pay {pct}%. Teammates can scoop your pile and sell it at the full rate.",
+		ru = "Толкай даже с полным рюкзаком. Люк платит {pct}%. Напарник может собрать кучу и сдать у печки за полную цену.",
 	},
 	["Upgrade.Vacuum.Role"] = {
-		en = "Clear wide strips on open ground",
-		ru = "Убирай снег широкими полосами",
+		en = "Clear a strip {n} studs wide into your bag",
+		ru = "Убирай в рюкзак полосой в {n} студов",
 	},
 	["Upgrade.Shovel.Use"] = {
 		en = "Scoop {n} snow per second from piles. Aim into corners to clear narrow gaps.",
@@ -325,6 +360,9 @@ return {
 	["Zone.Driveway"] = { en = "Driveway", ru = "Подъездная дорожка" },
 	["Zone.SideYard"] = { en = "Side Yard", ru = "Боковой двор" },
 	["Zone.Backyard"] = { en = "Backyard", ru = "Задний двор" },
+	["Rink.Lane"] = { en = "Clear a lane to the net", ru = "Расчисти лёд до ворот" },
+	["Rink.Shoot"] = { en = "Shoot the puck", ru = "Бросить шайбу" },
+	["Rink.Ready"] = { en = "Ice is clear! Take a shot", ru = "Лёд чист! Брось шайбу" },
 	["Zone.ClearPiles"] = { en = "Clear the piles", ru = "Уберите кучи" },
 
 	-- Вкладка «Коллекция» и находки (Finds, FindClient)

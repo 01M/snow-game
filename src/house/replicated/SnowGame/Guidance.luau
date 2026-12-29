@@ -41,6 +41,19 @@ function Guidance.ownsTool(player: Player, toolId: string): boolean
 	return string.find("," .. owned .. ",", "," .. toolId .. ",", 1, true) ~= nil
 end
 
+-- Проба не открывает модификации и не снимает цель накопить на собственную машину.
+function Guidance.trialReady(player: Player): boolean
+	return player:GetAttribute("VacuumTrialState") == "ready" and not Guidance.ownsTool(player, "Vacuum")
+end
+
+function Guidance.trialSeconds(player: Player): number?
+	local deadline = player:GetAttribute("VacuumTrialEndsAt")
+	if player:GetAttribute("VacuumTrialState") == "active" and typeof(deadline) == "number" then
+		return math.max(0, math.ceil(deadline - workspace:GetServerTimeNow()))
+	end
+	return nil
+end
+
 function Guidance.wantsShovel(player: Player): boolean
 	local done = player:GetAttribute("OnboardingStep")
 	if typeof(done) ~= "number" or Guidance.ownsTool(player, "Shovel") then
@@ -89,6 +102,9 @@ function Guidance.shedGoal(player: Player): string?
 		local step = if typeof(done) == "number" then config.Onboarding[done + 1] else nil
 		if step and (step.Id == "Collect" or step.Id == "Sell") then
 			return nil
+		end
+		if wanted == "Vacuum" and Guidance.trialReady(player) then
+			return wanted
 		end
 	end
 	if not wanted and Guidance.wantsShovel(player) then

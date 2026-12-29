@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
+local YardAudio = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("YardAudio"))
 local estate = workspace:WaitForChild("AlpineEstate")
 local yard = workspace:WaitForChild("SnowYard")
 local score = yard:WaitForChild("Yard"):WaitForChild("Score") :: IntValue
@@ -81,6 +82,10 @@ local function watch(name: string, duration: number, awaitOpen: () -> ())
 	end
 	awaitOpen()
 	added:Disconnect()
+	if #poses > 0 then
+		local pos = if name == "ArrivalGate" then Vector3.new(0, 3.5, 26.68) else Vector3.new(-51.68, 3.5, -88.32)
+		YardAudio.gate(pos, duration)
+	end
 	if not Motion.reduced() then
 		local elapsed = 0
 		while #poses > 0 and elapsed < duration do

@@ -9,8 +9,10 @@ local snowGame = storage:WaitForChild("SnowGame")
 local zones = require(snowGame:WaitForChild("ZoneConfig")).Zones
 local Guidance = require(snowGame:WaitForChild("Guidance"))
 local Routes = require(snowGame:WaitForChild("Routes"))
+local Rink = require(snowGame:WaitForChild("Rink"))
 local Toasts = require(snowGame:WaitForChild("Toasts"))
 local yard = workspace:WaitForChild("SnowYard")
+local backyard = yard:WaitForChild("Backyard")
 local player = Players.LocalPlayer
 local gui = player:WaitForChild("PlayerGui")
 local point = Instance.new("Attachment")
@@ -81,6 +83,42 @@ for name in Routes.byZone do
 	end)
 end
 
+local function pinpoint(target: Vector3, key: string, range: number): boolean
+	point.WorldPosition = target + Vector3.new(0, 3.4, 0)
+	title.Text = L(key)
+	title.Visible = true
+	title.Position = UDim2.fromOffset(40, 10)
+	marker.Size = UDim2.fromOffset(if range > 55 then 177 else 212, 64)
+	marker.AlwaysOnTop = range > 55
+	marker.MaxDistance = range
+	for _, bar in bars do
+		bar.Visible = false
+	end
+	return true
+end
+
+-- Подсказка живёт только у бортов. На самой точке её заменяет штатная кнопка броска.
+local function rinkLane(pos: Vector3): boolean
+	local state = backyard:FindFirstChild("State")
+	if
+		not state
+		or not state:IsA("StringValue")
+		or state.Value ~= "active"
+		or backyard:GetAttribute("RinkShotAt")
+		or math.abs(pos.X + 4) > 31
+		or math.abs(pos.Z - Rink.Start.Z) > 18
+	then
+		return false
+	end
+	local open = backyard:GetAttribute("RinkOpen")
+	local target = if open then Rink.Start else backyard:GetAttribute("RinkGap")
+	if typeof(target) ~= "Vector3" or (target - pos).Magnitude < 9 then
+		return false
+	end
+	local key = if open then "Rink.Ready" elseif backyard:GetAttribute("RinkPile") then "Route.Pile" else "Rink.Lane"
+	return pinpoint(target, key, 55)
+end
+
 -- Дать команде закончить самой. Если счёт не менялся четыре секунды, указать
 -- ближайший настоящий остаток. Вблизи освобождаем обзор, дальний не перекрывает маршрут.
 local tails: { [string]: { score: number, changed: number } } = {}
@@ -109,17 +147,7 @@ local function lastPatch(pos: Vector3): boolean
 	if not nearest or distance < 6 then
 		return false
 	end
-	point.WorldPosition = nearest + Vector3.new(0, 3.4, 0)
-	title.Text = L(if pile then "Hud.LastPile" else "Hud.LastSnow")
-	title.Visible = true
-	title.Position = UDim2.fromOffset(40, 10)
-	marker.Size = UDim2.fromOffset(177, 64)
-	marker.AlwaysOnTop = true
-	marker.MaxDistance = 105
-	for _, bar in bars do
-		bar.Visible = false
-	end
-	return true
+	return pinpoint(nearest, if pile then "Hud.LastPile" else "Hud.LastSnow", 105)
 end
 
 local function show(): boolean
@@ -146,6 +174,9 @@ local function show(): boolean
 	end
 
 	if not Guidance.shedGoal(player) and lastPatch(root.Position) then
+		return true
+	end
+	if rinkLane(root.Position) then
 		return true
 	end
 	marker.AlwaysOnTop = false

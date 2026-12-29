@@ -22,6 +22,7 @@ local SPARKLES = 3
 
 local alreadyOn: { [Instance]: boolean } = {}
 local progress: { [string]: number } = {}
+local rinkLit = false
 
 -- Перед домом каждый фонарь относится к участку дорожки на его высоте по Z.
 -- У выезда RequiredRouteMask задаёт нужные участки независимо от положения фонаря.
@@ -39,7 +40,9 @@ local function earned(part: Instance): boolean
 		return type(required) == "number" and required > 0 and bit32.band(n, required) == required
 	elseif zone == "Backyard" then
 		local order = part:GetAttribute("Order")
-		return type(order) == "number" and order <= n
+		-- Три огня за сеткой. Остальная гирлянда ждёт волны на финише.
+		local behindNet = part.Name == "Filament" and part.Position.X > 18 and math.abs(part.Position.Z + 115) <= 3.8
+		return (rinkLit and behindNet) or (type(order) == "number" and order <= n)
 	end
 	return false
 end
@@ -161,6 +164,19 @@ for _, zc in zoneConfig.Zones do
 			-- По фонарю на 20, 40, 60 и 80 процентах. Гирлянда ждёт закрытия всей зоны.
 			updateProgress(zc.Name, math.min(4, math.floor(score.Value * 5 / math.max(1, total.Value))))
 		end
+		local function netLights()
+			if rinkLit or not (zone:GetAttribute("RinkOpen") or zone:GetAttribute("RinkShotAt")) then
+				return
+			end
+			rinkLit = true
+			for _, part in CollectionService:GetTagged(TAG) do
+				if part:GetAttribute("Zone") == "Backyard" and not alreadyOn[part] and earned(part) then
+					setLit(part, true)
+				end
+			end
+		end
+		zone:GetAttributeChangedSignal("RinkOpen"):Connect(netLights)
+		netLights()
 		score.Changed:Connect(refresh)
 		total.Changed:Connect(refresh)
 		refresh()

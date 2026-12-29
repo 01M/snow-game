@@ -11,7 +11,29 @@ local StallSigns = require(gameFolder:WaitForChild("UpgradeStallSigns"))
 local Shop = require(shared:WaitForChild("Shop"))
 local localeModule = shared:WaitForChild("Locale")
 local L = require(localeModule).t
+local Ui = require(shared:WaitForChild("Ui"))
 local entries = {}
+
+-- Обе кнопки используют одну полку и один радиус. Закрепление цели не расходует пробу.
+local function addTrial(buy: ProximityPrompt): ProximityPrompt
+	local button = Instance.new("ProximityPrompt")
+	button.Name = "TrialPrompt"
+	button.Enabled = false
+	button.AutoLocalize = false
+	button.KeyboardKeyCode = Enum.KeyCode.F
+	button.GamepadKeyCode = Enum.KeyCode.DPadUp
+	button.HoldDuration = buy.HoldDuration
+	button.RequiresLineOfSight = buy.RequiresLineOfSight
+	button.MaxActivationDistance = buy.MaxActivationDistance
+	button.UIOffset = buy.UIOffset + Vector2.new(0, 94)
+	button.Triggered:Connect(function()
+		if button.Enabled and not Ui.hasOpenWindow() and Guidance.trialReady(player) then
+			gameFolder.Remotes.RequestVacuumTrial:FireServer()
+		end
+	end)
+	button.Parent = buy.Parent
+	return button
+end
 
 local function refresh()
 	local stats = player:FindFirstChild("leaderstats")
@@ -22,7 +44,15 @@ local function refresh()
 		if tool then
 			local have = Guidance.ownsTool(player, tool.Id)
 			local price = Guidance.price(player, tool)
-			entry.print(L("Tool." .. tool.Id), price, have, balance >= price)
+			local ready = entry.trial
+				and Guidance.trialReady(player)
+				and workspace:GetAttribute("MatchState") == "playing"
+			if entry.trial then
+				entry.trial.ActionText = L("Trial.Try", { n = config.VacuumTrialDuration })
+				entry.trial.Enabled = ready and not Ui.hasOpenWindow()
+			end
+			local offer = if ready then L("Trial.Plaque", { n = config.VacuumTrialDuration }) else nil
+			entry.print(L("Tool." .. tool.Id), price, have, balance >= price, offer)
 			prompt.Enabled = not have
 		else
 			local level = player:GetAttribute("BackpackUpgradeLevel") or 0
@@ -54,7 +84,12 @@ local function mount(prompt: Instance)
 		local tool = config.getTool(anchor:GetAttribute("ShopToolId"))
 		if tool then
 			local update, gui = ShedPricePlaque.create(anchor)
-			entries[prompt] = { tool = tool, print = update, gui = gui }
+			entries[prompt] = {
+				tool = tool,
+				print = update,
+				gui = gui,
+				trial = if tool.Id == "Vacuum" then addTrial(prompt) else nil,
+			}
 		end
 	end
 	refresh()
@@ -66,6 +101,9 @@ CollectionService:GetInstanceRemovedSignal("PricePrompt"):Connect(function(promp
 	if entry then
 		entries[prompt] = nil
 		entry.gui:Destroy()
+		if entry.trial then
+			entry.trial:Destroy()
+		end
 	end
 end)
 for _, prompt in CollectionService:GetTagged("PricePrompt") do
@@ -75,6 +113,9 @@ for _, attribute in { "HasHold", "OwnedTools", "BackpackUpgradeLevel", "Backpack
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 localeModule:GetAttributeChangedSignal("ForceLanguage"):Connect(refresh)
+Ui.windowChanged:Connect(refresh)
+workspace:GetAttributeChangedSignal("MatchState"):Connect(refresh)
+player:GetAttributeChangedSignal("VacuumTrialState"):Connect(refresh)
 local cash = player:WaitForChild("leaderstats"):WaitForChild("Cash")
 cash.Changed:Connect(refresh)
 refresh()

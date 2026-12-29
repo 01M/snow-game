@@ -6,6 +6,7 @@ local Debris = game:GetService("Debris")
 local gameFolder = ReplicatedStorage:WaitForChild("SnowGame")
 local toolUse = require(gameFolder:WaitForChild("ToolUse"))
 local motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
+local YardAudio = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("YardAudio"))
 local yard = workspace:WaitForChild("SnowYard")
 local rooms = workspace:WaitForChild("Lamplight")
 local estate = workspace:WaitForChild("AlpineEstate")
@@ -140,6 +141,9 @@ local function shedSnow(model: Instance)
 			end
 			chunk.Transparency = 1
 			if chunk.Parent then
+				if i == 1 then
+					YardAudio.snow(chunk.Position)
+				end
 				chunk.CFrame = CFrame.new(chunk.Position)
 				cloud.Enabled = false
 				cloud.Acceleration = V(0, -1.3, 0)

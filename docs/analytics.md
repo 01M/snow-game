@@ -14,16 +14,18 @@
 | `CrewTogether` | 1 when all expected passengers overlap in the same House server within that window, for groups of 2–4 | Expected size | — | — |
 | `TripFirstCut` | Whole seconds from a qualifying load to the player's first credited portion, once per initial arrival | Expected size | — | — |
 | `ShovelFirstCut` | Seconds from server match start to the player's first positive Shovel cut | Players present | Career | Cash |
-| `MachineStart` | Percent of map snow remaining immediately before the first Snowblower (`Vacuum`) cut | Players present | Career | Cash |
+| `MachineStart` | Percent of map snow remaining immediately before the first purchased Snowblower (`Vacuum`) cut | Players present | Career | Cash |
+| `MachineTrialTaken` | 1 when the server equips the loaner | Players present | — | — |
+| `MachineTrialStart` | Percent of map snow remaining at the first positive loaner cut | Players present | Career | Cash |
 | `FinishTail` | Seconds from first reaching ≤5% field snow remaining to zone completion, once per zone | Zone name | Players at completion | `piles` if piles ever delayed completion, otherwise `snow` |
 | `ExitStage` | 1 per player leaving while playing with career data, leaderstats and an active zone | Highest active stage | Players at removal | Career |
 | `MatchDuration` | Whole seconds from match start to finish, once per player present at finish | — | — | — |
 
-[BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) counts each first cut once per tool and player per match, even across a same-server rejoin. Empty swings and pile-only pickups do not qualify. Both first-cut averages exclude players who never used the tool on field snow. Late arrivals inherit the server's elapsed time.
+[BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) counts each first cut once per tool and player per match, even across a same-server rejoin. Empty swings and pile-only pickups do not qualify. First-cut averages exclude players who never used the tool on field snow. Late arrivals inherit the server's elapsed time.
 
 [CrewReplay.fromLobby](../src/house/server/SnowGame/CrewReplay.luau) checks source experience, Lobby place, House destination, departure ID, size and time. A separate tracker counts overlap for incoming crews. The ticket ID never appears in custom fields. For sizes 2–4 compare counts of `CrewTogether` and `CrewDeparture` within the same size, allowing for the arrival window. Compare counts of `TripFirstCut` and `TripLoaded` for starting work. First cuts have no 90-second limit. A missing arrival can mean a late load, a disconnect or a failed transfer. TestSave only exercises the source departure and simulated failure. Real handoffs require a live two-place test.
 
-`MachineStart` weights field snow by portions across all zones, including locked ones. A low value means little field work remained when the player first used the machine. `FinishTail` excludes unfinished zones and can be near zero when one cut crosses both thresholds.
+`MachineStart` and `MachineTrialStart` weight field snow by portions across all zones, including locked ones. A low value means little field work remained when the player first used that version of the machine. A purchase during a trial can produce both events. Compare trial starts to loans taken to measure actual use. `FinishTail` excludes unfinished zones and can be near zero when one cut crosses both thresholds.
 
 - **Career** is `returning` after at least one recorded finish and `first` otherwise. A player can make several attempts before a first finish.
 - **Cash** is `cashBoost` when the [Cash multiplier](../src/shared/replicated/Shop/init.luau) exceeds one, including stats and blizzards, and `baseCash` otherwise.

@@ -111,18 +111,18 @@ local postcard = Ui.new("Frame", {
 	Parent = body,
 }, { Ui.corner(4), Ui.border(1, C.surfaceLine) })
 Ui.paper(postcard)
-Ui.art("Tape", {
+local postcardTape = Ui.art("Tape", {
 	Position = UDim2.fromOffset(-12, -6),
 	Size = UDim2.fromOffset(78, 26),
 	Rotation = -18,
 	Parent = postcard,
 })
-Ui.icon("ChaletArt", {
+local chalet = Ui.icon("ChaletArt", {
 	Position = UDim2.fromOffset(20, 6),
 	Size = UDim2.fromOffset(88, 88),
 	Parent = postcard,
 })
-Ui.art("Postmark", {
+local postmark = Ui.art("Postmark", {
 	Position = UDim2.new(1, -100, 0, 8),
 	Size = UDim2.fromOffset(84, 84),
 	Rotation = 9,
@@ -868,6 +868,16 @@ onOpen = function()
 		settleResults()
 	else
 		presented = true
+		if postcard.Visible then
+			local zone = workspace.SnowYard:FindFirstChild("Backyard")
+			local rink = require(ReplicatedStorage.SnowGame:WaitForChild("RinkView"))
+			if zone and rink.photo(postcard, zone:GetAttribute("RinkShotAt") ~= nil) then
+				chalet.Visible = false
+				postcardTape.ZIndex = 2
+				postmark.ZIndex = 2
+			end
+			Ui.Motion.stamp(postmark)
+		end
 		presentResults()
 	end
 	refreshDecisions()

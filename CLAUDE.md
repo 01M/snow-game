@@ -58,6 +58,7 @@ Use only the flags needed for a focused check. All rows refer to `Workspace` unl
 | Before Play, House | `DebugFinds = true` | Forces lost items into the first zone and guarantees a gold snowflake in Driveway or SideYard. |
 | Lobby server | `DebugDayOffset` | Whole days added to today. Starting with a fresh first claim, offsets 1, 4 and 7 exercise days 2, 5 and 8. |
 | House server | `DebugFinishZone` | Supply an active zone name. It closes that zone and clears the flag. Snow stays in the scene. Do real work before testing reward eligibility. |
+| House server with TestSave | `DebugTrialCrew` | `true` supplies the second participant for the loaner check for 90 seconds. `false` ends the simulation. The flag clears itself. Work, gate, proximity and the trial clock still apply. |
 | House server, Player | `DebugCollect`, `DebugGiveCrystals` | Give an item by ID or a positive Crystal amount. These change the test save. Use a real prompt to check shared eligibility. |
 | House server, Player | `DebugRejoin = true` | Exercises match cache capture, reset and restoration on this server. A live disconnect and a cross-server return are separate cases. |
 | House server, Player with TestSave | `DebugMatchSaveFailure` | `BeforeFinal` rejects final writes until removed. `AfterFinal` and `AfterCheckpoint` simulate one lost reply after the write. |
@@ -83,6 +84,8 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | --- | --- |
 | [Progression](scripts/studio-progression-check.luau) | Capacity steps, total cost, scoop rates and simulated trips |
 | [Stage gates](scripts/studio-stage-check.luau) | Opening and completion with synthetic zones |
+| [Snowblower loan](scripts/studio-vacuum-trial-check.luau) | Crew, work, expiry, ownership, rejoin and a new match |
+| [Rink](scripts/studio-rink-check.luau) | Remaining field snow, obstructing piles, travel and rebound |
 | [House lot](scripts/studio-lot-check.luau) | House Edit or the server at the start of TestSave. Read-only walk grid, snow reach, routes, gates and shortcuts, shops, four lids, rink and Gnome spots. Check the returned report for unreachable cells. |
 | [Find models](scripts/studio-find-models-check.luau) | House Edit or TestSave server. Checks the atlas, scale, placement, ice and gold exposure and local pickup visibility on detached meshes. |
 | [Snow surface](scripts/studio-snow-surface-check.luau) | House Edit or TestSave server. Checks footprint removal, cut heights, triangle winding, UV mapping and reuse of the edge pool on an isolated EditableMesh. |

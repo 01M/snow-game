@@ -1,5 +1,5 @@
 --!strict
--- Один указатель к цели: люк для активной кучи, продажа или выбранная полка.
+-- Один указатель к цели: люк для активной кучи, продажа, выбранная полка или помощь рядом.
 -- В поле зрения показываем метку, за краем обзора — стрелку. Вблизи цели указатель скрывается.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +23,8 @@ local ELLIPSE_X, ELLIPSE_Y = 0.3, 0.26 -- полуоси эллипса стре
 local UPDATE_EVERY = 0.1
 local SELL = { Icon = "MelterArt", Text = "Hud.SellMarker", Offset = Vector3.new(0, 7, 0), Near = 16 }
 local MANHOLE = { Icon = "ToolSnowPusher", Text = "Hud.ManholeMarker", Offset = Vector3.new(0, 4, 0), Near = 0 }
+local ASSIST = { Icon = "ToolShovel", Text = "Hud.Pile.Help", Offset = Vector3.new(0, 5, 0), Near = 4 }
+local TRIAL = { Icon = "ToolSnowblower", Text = "Trial.Marker", Offset = Vector3.new(0, 6, 0), Near = 7 }
 local MANHOLE_RATE = math.round(config.ManholePayRatio * 100)
 local TOOL_ICONS: { [string]: string } = { Shovel = "ToolShovel", Blower = "ToolSnowPusher", Vacuum = "ToolSnowblower" }
 local SHELVES: { [string]: typeof(SELL) } = {}
@@ -151,6 +153,47 @@ local function pileDestination(): BasePart?
 	return nil
 end
 
+-- PusherId обозначает того, кто сейчас толкает кучу. Не выдаём его за автора всего
+-- снега после слияния. Отпущенную кучу продолжают показывать обычные подсказки участка.
+local function nearbyCrewPile(position: Vector3): BasePart?
+	if #Players:GetPlayers() < 2 or (tonumber(player:GetAttribute("OnboardingStep")) or 0) < 2 then
+		return nil
+	end
+	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	if tool and tool:GetAttribute("SnowToolId") ~= "Shovel" then
+		return nil
+	end
+	local yard = workspace:FindFirstChild("SnowYard")
+	local piles = yard and yard:FindFirstChild("Piles")
+	local area = ZoneConfig.zoneAt(position.X, position.Z)
+	local camera = workspace.CurrentCamera
+	if not area or not piles or not camera then
+		return nil
+	end
+	-- У последней кучи уже есть метка RouteGuideClient.
+	local folder = yard and yard:FindFirstChild(area.Name)
+	if folder and folder:GetAttribute("CleanupPile") then
+		return nil
+	end
+	local nearest: BasePart? = nil
+	local best = 42
+	for _, pile in piles:GetChildren() do
+		local id = pile:GetAttribute("PusherId")
+		if not pile:IsA("BasePart") or typeof(id) ~= "number" or id == player.UserId then
+			continue
+		end
+		local pos = pile.Position
+		local distance = (pos - position).Magnitude
+		if distance < best and ZoneConfig.zoneAt(pos.X, pos.Z) == area and Players:GetPlayerByUserId(id) then
+			local _, visible = camera:WorldToViewportPoint(pos + ASSIST.Offset)
+			if visible then
+				nearest, best = pile, distance
+			end
+		end
+	end
+	return nearest
+end
+
 local function destination(position: Vector3): (BasePart?, typeof(SELL))
 	local lid = pileDestination()
 	if lid then
@@ -178,7 +221,13 @@ local function destination(position: Vector3): (BasePart?, typeof(SELL))
 		local shelf = shelves and shelves:FindFirstChild("Shelf_" .. goal)
 		local anchor = shelf and shelf:FindFirstChild("PromptAnchor")
 		if anchor and anchor:IsA("BasePart") then
-			return anchor, SHELVES[goal]
+			return anchor, if goal == "Vacuum" and Guidance.trialReady(player) then TRIAL else SHELVES[goal]
+		end
+	end
+	if snow < (tonumber(player:GetAttribute("BackpackCapacity")) or config.BackpackCapacity) then
+		local pile = nearbyCrewPile(position)
+		if pile then
+			return pile, ASSIST
 		end
 	end
 	return nil, SELL
@@ -236,6 +285,7 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		zone = nextZone
 		if style ~= nextStyle then
 			style = nextStyle
+			marker.Size = UDim2.fromOffset(if style == ASSIST then 208 else 170, 38)
 			Ui.setIcon(markerIcon, style.Icon)
 			Ui.setIcon(arrowIcon, style.Icon)
 		end
@@ -262,6 +312,11 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 		and point.X < vp.X - margin.X
 		and point.Y > margin.Y
 		and point.Y < vp.Y - margin.Y
+	-- Помощь — короткая подпись над видимой кучей, без второй навигационной стрелки.
+	if style == ASSIST and not onScreen then
+		screen.Enabled = false
+		return
+	end
 	arrow.Visible = not onScreen
 	arrowIcon.Visible = not onScreen
 	if style == MANHOLE and not rateShown then
@@ -273,8 +328,18 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 	end
 	if onScreen then
 		if refresh or not screen.Enabled or not marker.Visible then
-			markerText.Text =
-				Locale.t(style.Text, { m = math.floor(distance * METERS_PER_STUD + 0.5), pct = MANHOLE_RATE })
+			if style == ASSIST then
+				local id = zone:GetAttribute("PusherId")
+				local driver = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+				if not driver then
+					screen.Enabled = false
+					return
+				end
+				markerText.Text = Locale.t(style.Text, { name = driver.DisplayName })
+			else
+				markerText.Text =
+					Locale.t(style.Text, { m = math.floor(distance * METERS_PER_STUD + 0.5), pct = MANHOLE_RATE })
+			end
 		end
 		markerScale.Scale = s
 		marker.Position = belowHud(point.X, point.Y, margin, vp)

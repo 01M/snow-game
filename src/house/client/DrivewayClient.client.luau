@@ -1,9 +1,11 @@
 --!strict
 -- Фары показывают начало выезда, после расчистки остаются включёнными вместе с подсветкой гаража.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local DrivePath = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("DrivePath"))
 local Motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
+local YardAudio = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("YardAudio"))
 local driveway = workspace:WaitForChild("SnowYard"):WaitForChild("Driveway")
 local state = driveway:WaitForChild("State") :: StringValue
 local blockout = workspace:WaitForChild("Blockout")
@@ -148,18 +150,24 @@ local function drive()
 		end
 	end
 	local faded = false
+	local nextAudio = -math.huge
 	local function move()
 		if not vehicle.Parent then
+			YardAudio.stopDrive()
 			if motion then
 				motion:Disconnect()
 			end
 			return
 		end
 		local age = workspace:GetServerTimeNow() - departure
+		local frame, distance, angle, steering = DrivePath.pose(age)
+		if age >= nextAudio then
+			nextAudio = age + 0.04
+			YardAudio.drive(frame, age, DrivePath.duration, DrivePath.warning)
+		end
 		if age < 0 then
 			return
 		end
-		local frame, distance, angle, steering = DrivePath.pose(age)
 		vehicle:PivotTo(frame)
 		for wheel, rest in wheels do
 			wheel.CFrame = frame * DrivePath.wheelPose(rest, distance, angle, steering)
@@ -183,6 +191,7 @@ local function drive()
 			end
 		end
 		if age >= DrivePath.duration and motion then
+			YardAudio.stopDrive()
 			motion:Disconnect()
 		end
 	end
@@ -190,7 +199,18 @@ local function drive()
 	move()
 end
 
-driveway:GetAttributeChangedSignal("DepartureAt"):Connect(drive)
+driveway:GetAttributeChangedSignal("DepartureAt"):Connect(function()
+	local departure = driveway:GetAttribute("DepartureAt")
+	if typeof(departure) == "number" and departure - workspace:GetServerTimeNow() > DrivePath.warning - 0.5 then
+		for _, gate in CollectionService:GetTagged("DrivewayGate") do
+			if gate:IsA("Model") and gate:IsDescendantOf(blockout) then
+				YardAudio.gate(gate:GetPivot().Position, 1.1)
+				break
+			end
+		end
+	end
+	drive()
+end)
 props.ChildAdded:Connect(function(child)
 	if child.Name == "Car" then
 		drive()

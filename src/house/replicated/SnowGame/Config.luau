@@ -12,6 +12,7 @@ local BACKPACK_LEVELS = {
 }
 
 local Config = {
+	VacuumTrialDuration = 50, -- секунды серверного времени, включая выход и респаун
 	-- Snow cells
 	SnowCellFolder = "SnowCells",
 	CellSize = 2.3, -- visual size (slightly larger than grid step to hide seams)

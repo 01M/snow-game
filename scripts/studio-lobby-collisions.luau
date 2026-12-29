@@ -37,6 +37,73 @@ local saved = storage:FindFirstChild(backupName)
 assert(harbor:GetAttribute("LakesideRevision") == 3, "Expected Lakeside 3")
 assert((saved ~= nil) == (existing ~= nil), "Check collision backup")
 
+local garage = C(51, 0, -73) * A(0, math.rad(-19), 0)
+local function remember(archive: Instance, p: BasePart)
+	local entry = Instance.new("ObjectValue")
+	entry.Name = p.Name
+	entry.Value = p
+	if p.Name ~= "Drift" then
+		entry:SetAttribute("Size", p.Size)
+		entry:SetAttribute("Pose", p.CFrame)
+	end
+	entry.Parent = archive
+end
+
+-- Resolve the exact background pieces before modifying a revision 1 scene.
+local function original(parent: Instance, name: string, pos: Vector3, id: string?): BasePart
+	local found: BasePart? = nil
+	for _, p in parent:GetChildren() do
+		if p.Name == name and p:IsA("BasePart") and (p.Position - pos).Magnitude < 0.05 then
+			assert(not found and p.Anchored, "Changed workshop " .. name)
+			if id then
+				assert(p:IsA("MeshPart") and p.MeshId == "rbxassetid://" .. id, "Changed mesh " .. name)
+			end
+			found = p
+		end
+	end
+	return assert(found, "Missing workshop " .. name)
+end
+local function clearWorkshop(group: Instance, archive: Instance)
+	local terrace = original(slopes, "Terrace", V(87, 2.4, -90), "103312883157733")
+	local rock = original(slopes, "Rock", V(65.366, 3.988, -66.493), "90480048965013")
+	local hull = original(group, "Outcrop", rock.Position, "90480048965013")
+	local drift = original(slopes, "Drift", V(45.582, -0.142, -57.936), "73640362276198")
+	local lamp = original(child(harbor, "Square"), "Lamp", V(40, 4.654, -59), "127696825536310")
+	local post = original(walk, "Post", V(40, 4.3, -59), nil)
+	assert(post.CanCollide and post.Transparency == 1, "Lamp collision mismatch")
+	assert(
+		(terrace.Size - V(77, 22, 60)).Magnitude < 0.01 and math.abs(terrace.Orientation.Y + 153) < 0.01,
+		"Inspect hillside"
+	)
+	assert(
+		hull.CanCollide and hull.CFrame:FuzzyEq(rock.CFrame) and (hull.Size - rock.Size).Magnitude < 0.01,
+		"Rock collision mismatch"
+	)
+	local snowRecord: ObjectValue? = nil
+	for _, item in archive:GetChildren() do
+		if item:IsA("ObjectValue") and item.Value == drift then
+			snowRecord = item
+		end
+	end
+	assert(snowRecord and drift.CanCollide and drift.CanQuery, "Missing threshold drift")
+	remember(archive, terrace)
+	remember(archive, rock)
+	remember(archive, lamp)
+	remember(archive, post)
+	snowRecord:SetAttribute("Pose", drift.CFrame)
+	-- Shorten the slope on the workshop side only. Its far edge supports the village.
+	terrace.Size -= V(5.7, 0, 0)
+	terrace.CFrame *= C(-2.85, 0, 0)
+	rock.CFrame += garage.RightVector * 4.6
+	hull.CFrame = rock.CFrame
+	drift.CFrame = garage * C(11.1, drift.Position.Y, 18.6) * A(0, math.rad(161), 0)
+	local shift = garage * V(-10.4, 0, 18.4) - V(40, 0, -59)
+	lamp.CFrame += shift
+	post.CFrame += shift
+	archive:SetAttribute("Count", #archive:GetChildren())
+	group:SetAttribute("Revision", 2)
+end
+
 -- Store references, not copies of the scene. Only restore properties touched here.
 local function restore(archive: Instance, group: Instance)
 	for _, item in archive:GetChildren() do
@@ -54,6 +121,10 @@ local function restore(archive: Instance, group: Instance)
 		if item.Name == "Drift" then
 			p.CanCollide = false
 			p.CanQuery = false
+			local pose = item:GetAttribute("Pose")
+			if typeof(pose) == "CFrame" then
+				p.CFrame = pose
+			end
 		else
 			p.Size = item:GetAttribute("Size") :: Vector3
 			p.CFrame = item:GetAttribute("Pose") :: CFrame
@@ -63,12 +134,24 @@ local function restore(archive: Instance, group: Instance)
 	archive:Destroy()
 end
 if existing and saved then
-	assert(
-		existing:GetAttribute("Revision") == 1 and saved:GetAttribute("Count") == #saved:GetChildren(),
-		"Check revision"
-	)
+	local revision = existing:GetAttribute("Revision")
+	assert((revision == 1 or revision == 2) and saved:GetAttribute("Count") == #saved:GetChildren(), "Check revision")
 	assert(saved:GetAttribute("Added") == #existing:GetChildren(), "Inspect manual edits to collision layer")
 	if not REMOVE then
+		if revision == 1 then
+			local update = record("Clear workshop interior")
+			local success, reason = pcall(clearWorkshop, existing, saved)
+			if update then
+				history:FinishRecording(
+					update,
+					if success then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel
+				)
+			end
+			if not success then
+				error(reason)
+			end
+			return "Updated workshop clearance"
+		end
 		return "Already installed"
 	end
 	local undo = record("Remove harbor collisions")
@@ -87,19 +170,9 @@ group.Name = layer
 group:SetAttribute("Revision", 1)
 local archive = Instance.new("Folder")
 archive.Name = backupName
-local function track(p: BasePart)
-	local entry = Instance.new("ObjectValue")
-	entry.Name = p.Name
-	entry.Value = p
-	if p.Name ~= "Drift" then
-		entry:SetAttribute("Size", p.Size)
-		entry:SetAttribute("Pose", p.CFrame)
-	end
-	entry.Parent = archive
-end
 local function fit(p: BasePart, cf: CFrame, size: Vector3)
 	assert(p.Anchored and p.CanCollide and p.Transparency == 1, p:GetFullName())
-	track(p)
+	remember(archive, p)
 	p.Size = size
 	p.CFrame = cf
 end
@@ -175,7 +248,6 @@ end
 assert(treeCount == 6 and #drifts == 44, "Inspect trees and snowbanks")
 
 -- Door leaves follow the splayed panels, with their backs overlapping the jambs.
-local garage = C(51, 0, -73) * A(0, math.rad(-19), 0)
 for _, side in { -1, 1 } do
 	local hinge = garage * C(side * 8.92, 5.42, 14.5) * A(0, math.rad(-side * 19), 0)
 	solid("GarageDoor", hinge * C(side * 4.2, 0, -1.3), V(8.5, 10.35, 3.4))
@@ -234,7 +306,7 @@ end
 
 local function install()
 	for _, p in drifts do
-		track(p)
+		remember(archive, p)
 		p.CanQuery = true
 		p.CanCollide = true
 	end
@@ -281,7 +353,7 @@ local function install()
 		fit(part(body, "Headboard"), cf * C(0, 4.15, -5.52), V(11.7, 3.1, 2.02))
 		solid("FleetPlate", cf * C(0, 12.42, -6.17), V(3.8, 2.32, 0.34))
 	end
-	archive:SetAttribute("Count", #archive:GetChildren())
+	clearWorkshop(group, archive)
 	archive:SetAttribute("Added", #group:GetChildren())
 	archive.Parent = storage
 	group.Parent = walk

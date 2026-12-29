@@ -315,7 +315,7 @@ if lobby then
 	local layer = path(harbor, "Walkable.HarborCollisions")
 	local collisionBackup = path(storage, "_HarborCollisionsRollback")
 	assert(
-		layer:GetAttribute("Revision") == 1 and collisionBackup:GetAttribute("Added") == #layer:GetChildren(),
+		layer:GetAttribute("Revision") == 2 and collisionBackup:GetAttribute("Added") == #layer:GetChildren(),
 		"Harbor collisions"
 	)
 	assert(collisionBackup:GetAttribute("Count") == #collisionBackup:GetChildren(), "Collision backup")
@@ -366,7 +366,32 @@ if lobby then
 	for _, x in { -13, 13 } do
 		contact(bay * v(x, 4, 22), bay.LookVector * 10, "GarageDoor")
 	end
-	assert(not workspace:Blockcast(bay * CFrame.new(0, 4, 22), v(4, 4, 1), bay.LookVector * 15, ray), "Garage entrance")
+	assert(
+		not workspace:Blockcast(bay * CFrame.new(0, 3.4, 22), v(12, 5.4, 0.5), bay.LookVector * 18, ray),
+		"Garage entrance"
+	)
+	-- Scenery with CanQuery off is invisible to the doorway cast. Check the fitted
+	-- slope as well as the separate visible and physical pieces at the right wall.
+	local function fitted(parent: Instance, name: string, position: Vector3): BasePart
+		for _, p in parent:GetChildren() do
+			if p.Name == name and p:IsA("BasePart") and (p.Position - position).Magnitude < 0.02 then
+				return p
+			end
+		end
+		error("Check workshop " .. name)
+	end
+	local slopes = path(harbor, "Slopes")
+	local slope = fitted(slopes, "Terrace", v(89.539, 2.4, -91.294))
+	assert(
+		(slope.Size - v(71.3, 22, 60)).Magnitude < 0.01 and math.abs(slope.Orientation.Y + 153) < 0.01,
+		"Workshop hillside"
+	)
+	local crag = fitted(slopes, "Rock", v(69.715, 3.988, -64.995))
+	local hull = fitted(layer, "Outcrop", crag.Position)
+	assert(hull.CFrame:FuzzyEq(crag.CFrame) and (hull.Size - crag.Size).Magnitude < 0.01, "Workshop outcrop")
+	assert(fitted(slopes, "Drift", bay * v(11.1, -0.142, 18.6)).CanCollide, "Workshop drift")
+	fitted(path(harbor, "Square"), "Lamp", bay * v(-10.4, 4.654, 18.4))
+	contact(bay * v(-10.4, 10, 18.4), v(0, -10, 0), "Post")
 	contact(bay * v(0, 5, 7), v(0, -8, 0), "GarageFloor")
 	contact(v(-78, 6, -22), v(0, -8, 0), "Pier")
 	contact(v(-47.5, 6, -76), v(0, -8, 0), "Landing")

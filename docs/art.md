@@ -17,6 +17,7 @@
 | Изменить покрытие двора House Map | [Разбор](house-visual-review.md), [сборка SpringThaw](#springthaw) | [Установка SpringThaw](studio-world.md#springthaw) |
 | Изменить рисунки за окнами и свет у входа | [Атлас Cedar](../blender/homestead/chalet_texture.py), [разбор фасада](house-visual-review.md#2-вход-и-фасад) | [Установка Lamplight](studio-world.md#lamplight) |
 | Настроить каток за домом | [Сравнение ракурсов](house-visual-review.md#3-переход-на-каток), [исходная текстура](../blender/homestead/rink_bake.py) | [Установка Skate](studio-world.md#skate) |
+| Изменить северное сияние | [Сборка ночного неба](#сияние-в-house) | [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) во время события на заднем дворе |
 | Изменить снег, посадки или машину в House Map | [Сборка Snowline](#snowline) | [Установка Snowline](studio-world.md#snowline), [материалы](studio-world.md#свет-и-материалы) |
 | Изменить набережную, лавки, горку или транспорт в Lobby | [Сборка Winter Harbor](#winter-harbor) | `Workspace.WinterHarbor`, очереди и вывески в [Lobby](studio-world.md#lobby) |
 | Исправить перевод, цену или состояние на вывеске | [Locale](../src/shared/replicated/Locale/Strings.luau), [Config](../src/house/replicated/SnowGame/Config.luau), [Shop](../src/shared/replicated/Shop/init.luau) и клиентский модуль вывески | Личный `SurfaceGui`, выдача состояния сервером, промпт |
@@ -357,6 +358,28 @@ blender -b --factory-startup --python-exit-code 1 -P blender/winter_materials/bu
 | [enamel](../blender/winter_materials/enamel.py), [powder](../blender/winter_materials/powder.py) | Наборы `color`, `normal`, `rough` для эмали и снега. |
 | [apron](../blender/winter_materials/apron.py) | Покрытие прежнего депо, `apron.glb` и карты `road_color`, `road_normal`, `road_rough`, `road_orm`. Для этого GLB используется 0,28 м на stud. Площадь [Winter Harbor](#winter-harbor) собирается отдельно. |
 | `wet` | Повторный запуск `apron.py` с `--wet` даёт альтернативные цвет и шероховатость на той же развёртке. |
+
+### Сияние в House
+
+В Edit оставьте дневной `WinterSky`. В Play [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) подменяет шесть граней на время события в полном заказе и сохраняет поворот неба House. Новый импорт для установки кода не нужен.
+
+| PNG | ID в Roblox |
+| --- | --- |
+| `NightFt` | `97770601030833` |
+| `NightBk` | `72664863756720` |
+| `NightLf` | `82627269483071` |
+| `NightRt` | `83518105044614` |
+| `NightUp` | `137447964745183` |
+| `NightDn` | `80171046406053` |
+| `Threads` | `115579687511672` |
+
+Для пересборки укажите в `$panorama` тот же исходный JPEG, что для [Summit](#панорама-summit). [ridge.py](../blender/aurora/ridge.py) использует контур гор именно этого кадра. [curtains.py](../blender/aurora/curtains.py) задаёт десять складок в пространстве и рассчитывает свет вдоль каждого луча. [bake.py](../blender/aurora/bake.py) добавляет звёзды и проецирует результат на куб.
+
+```powershell
+blender -b --factory-startup --threads 4 --python-exit-code 1 -P blender/aurora/bake.py -- "$out/aurora" "$panorama" 1536
+```
+
+Размер `0` даёт три пробных вида и текстуру движения. При размере `1536` сборка также сверяет 12 рёбер и 8 углов, пишет шесть граней и сохраняет геометрию в `FoldStudy.blend`. При замене ассетов переносите только `Night*.png` и `Threads.png`. У последней размер 512 × 1024, направление прокрутки вдоль V. Проверьте с катка и от калитки, что зелёная кромка внизу, лучи направлены вверх и хребет остаётся на месте при смене неба.
 
 ## Иллюстрации интерфейса
 

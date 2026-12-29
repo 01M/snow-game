@@ -32,6 +32,9 @@ local last: { [string]: number } = {}
 local folder: Folder? = nil
 local mix: AudioFader? = nil
 local breeze: AudioPlayer? = nil
+local shimmer: AudioPlayer? = nil
+local aurora = false
+local windGoal = 0
 local focused, modal = true, false
 local function wire(source: Instance, target: Instance)
 	local cable = Instance.new("Wire")
@@ -44,6 +47,13 @@ local function fade(object: Instance, target: number, seconds: number)
 	TweenService:Create(object, TweenInfo.new(seconds, Enum.EasingStyle.Sine), { Volume = target }):Play()
 end
 
+local function hushShimmer()
+	local voice = shimmer
+	if voice and voice.IsPlaying then
+		fade(voice, 0, 0.16)
+	end
+end
+
 local groupLevels: { [string]: number } = { ToolSfx = 1, ShovelSfx = 0.85 }
 local function balance()
 	local master = mix
@@ -54,6 +64,9 @@ local function balance()
 	fade(master, level, if level < 1 then 0.1 else 0.22)
 	local finished = workspace:GetAttribute("MatchState") == "finished"
 	local action = level * (if finished then 0 elseif modal then 0.22 else 1)
+	if action < 1 then
+		hushShimmer()
+	end
 	for name, trim in groupLevels do
 		local group = SoundService:FindFirstChild(name)
 		if group and group:IsA("SoundGroup") then
@@ -63,8 +76,12 @@ local function balance()
 	local bed = breeze
 	if bed then
 		local storm = workspace:GetAttribute("SnowEvent") ~= nil
-		local gain = if modal or finished then 0.09 elseif storm then 0.52 else 0.24
-		fade(bed, gain, if storm then 1.6 else 0.8)
+		local gain = if modal or finished then 0.09 elseif aurora then 0.12 elseif storm then 0.52 else 0.24
+		-- Progress packets for the same event must not keep restarting the fade.
+		if windGoal ~= gain then
+			windGoal = gain
+			fade(bed, gain, if storm then 1.6 else 0.8)
+		end
 	end
 end
 
@@ -101,6 +118,15 @@ function Sound.start()
 		player.Parent = root
 		wire(player, master)
 		voices[name] = player
+	end
+	if yard then
+		local bell = Instance.new("AudioPlayer")
+		bell.Name = "Aurora"
+		bell.Asset = voices.zone.Asset
+		bell.Volume = 0
+		bell.Parent = root
+		wire(bell, master)
+		shimmer = bell
 	end
 	-- A quiet natural bed. Weather changes
 	-- the envelope, so there is no additional overlapping storm loop.
@@ -139,6 +165,39 @@ end
 local alternate = false
 local lastPaper = -math.huge
 local lastAward = -math.huge
+
+-- WeatherClient owns the sky transition, including expiry and match end.
+-- Leave out the bell strike and swell into the slowed resonance as the wind dies.
+function Sound.setAurora(enabled: boolean)
+	if enabled == aurora then
+		return
+	end
+	aurora = enabled
+	Sound.start()
+	balance()
+	local wind, bell = breeze, shimmer
+	if not wind or not bell then
+		return
+	end
+	TweenService
+		:Create(wind, TweenInfo.new(1.6, Enum.EasingStyle.Sine), { PlaybackSpeed = if enabled then 0.72 else 0.92 })
+		:Play()
+	if not focused or modal or GuiService.MenuIsOpen or workspace:GetAttribute("MatchState") ~= "playing" then
+		return
+	end
+	if not bell.IsReady or os.clock() - lastAward < 0.8 then
+		return
+	end
+	if bell.IsPlaying then
+		bell:Stop()
+	end
+	bell.Volume = 0
+	bell.TimePosition = if enabled then 0.18 else 0.24
+	bell.PlaybackSpeed = if enabled then 0.41 else 0.34
+	bell:Play()
+	fade(bell, if enabled then 0.34 else 0.21, if enabled then 0.45 else 0.28)
+end
+
 function Sound.play(name: string)
 	local clip = clips[name]
 	if not clip or not focused or not RunService:IsClient() then
@@ -176,6 +235,7 @@ function Sound.play(name: string)
 		if name == "reward" and now - lastAward < 0.6 then
 			return
 		end
+		hushShimmer()
 		lastAward = now
 	end
 	last[name] = now

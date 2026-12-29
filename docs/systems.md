@@ -155,7 +155,9 @@ The scheduler skips a job if the zone has reached 78% at selection. It samples a
 
 `Workspace.SnowEvent` stores the current snapshot for joining players. `Weather.points` supplies the shared mask. `WeatherHudClient` shows the job. [WeatherTarget](../src/house/replicated/SnowGame/WeatherTarget.luau) draws a bright edge over a darker border for Aurora. Both snow renderers blend 16% of its target colour into the snow, compared with 48% for Thaw and Gust.
 
-[WeatherClient](../src/house/client/WeatherClient.client.luau) attaches Aurora to the existing snowfall anchor above the camera. The full effect moves two layers of 108 diffuse beams and 36 narrow rays, with a tapered lower edge. Lite uses one layer of 54 wide beams with its own edge. Local twilight keeps lit windows visible. The active target adds ice tips, a pool of light and rising particles. Reduced motion keeps the sky still and omits the rising particles. A step change replaces the target without restarting the sky. The client clears the effects and restores the lighting and snow settings at the end.
+[WeatherClient](../src/house/client/WeatherClient.client.luau) changes the local light and snow colour. [AuroraSky](../src/house/replicated/SnowGame/AuroraSky.luau) preloads the [night panorama](art.md#сияние-в-house) when Backyard opens. It switches all six faces of `WinterSky` under a brief rise in haze. The orientation stays fixed. Eight animated beams on the snowfall anchor add moving filaments, with 32 segments each or 14 on Lite. The panorama works independently of the filament texture. Reduced motion keeps the sky still and omits the particles above the target.
+
+Each new target brightens the filaments without restarting the sky or replaying the bell. [Soundscape](../src/shared/replicated/Ui/Soundscape.luau) softens the wind and plays the tail of the zone bell at entry and exit. The sky persists through the bonus. When the event clears or the match ends, the client releases the beams and restores the original sky, atmosphere, lighting, snowfall and wind.
 
 ### Finds
 

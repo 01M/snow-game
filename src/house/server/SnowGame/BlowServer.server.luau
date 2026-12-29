@@ -94,6 +94,7 @@ end
 -- Zone setup
 -- ============================================================
 local zones = {}
+local mapPortions = 0
 local allFields = {} -- в порядке ZoneConfig.Fields: индекс — номер поля в SnowSync
 local obstacles = collectObstacles()
 PileServer.configure(obstacles)
@@ -143,6 +144,7 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 	end
 
 	local portions = math.max(1, math.floor(total / config.SnowPortionVolume + 0.5))
+	mapPortions += portions
 	local zoneTotal = Instance.new("IntValue")
 	zoneTotal.Name = "Total"
 	zoneTotal.Value = portions
@@ -178,10 +180,15 @@ end)
 -- ============================================================
 -- Завершение зоны и матча
 -- ============================================================
+-- Считаем только новые целые порции. Выход не вычитает вклад, а MatchCache
+-- восстанавливает SnowCut при возврате игрока без повторного вызова addCut.
+local teamCut = 0
+
 -- SnowCut включает работу Движка. Забранный из кучи снег повторно в рекорд не входит.
 local function addCut(player: Player, portions: number)
 	local previous = player:GetAttribute("SnowCut")
 	local added = MatchCache.takeWhole(player, "CutCarry", portions)
+	teamCut += added
 	if added > 0 or previous == nil then
 		player:SetAttribute("SnowCut", (previous or 0) + added)
 		PlayerData.recordCareer(player, "Cut", added)
@@ -309,6 +316,8 @@ local function finishZone(zone)
 	end
 
 	weather.stop()
+	-- Score округляет высоту поля отдельно от персональных остатков CutCarry.
+	workspace:SetAttribute("TeamSnow", teamCut)
 	workspace:SetAttribute("MatchState", "finished")
 end
 
@@ -455,12 +464,11 @@ local function recordFirstCut(player: Player, id: string, amount: number, now: n
 		end
 	else
 		-- Сколько порций на всей карте было до этого среза, включая ещё закрытые зоны.
-		local remaining, total = amount, 0
+		local remaining = amount
 		for _, zone in zones do
 			remaining += zoneRemaining(zone) / zone.portionVolume
-			total += zone.portions
 		end
-		Analytics.custom(player, "MachineStart", math.clamp(100 * remaining / total, 0, 100), fields)
+		Analytics.custom(player, "MachineStart", math.clamp(100 * remaining / mapPortions, 0, 100), fields)
 	end
 end
 
@@ -471,7 +479,13 @@ local function updateZoneScore(zone)
 	local delta = score - zone.score.Value
 	if delta ~= 0 then
 		zone.score.Value = score
+		local before = globalScore.Value
 		globalScore.Value += delta
+		-- Stop advertising the match-only timer in the last tenth of field work.
+		-- Existing boosts and receipts in flight still use the normal delivery path.
+		if before < mapPortions * 0.9 and globalScore.Value >= mapPortions * 0.9 then
+			workspace:SetAttribute("BlizzardOfferClosed", true)
+		end
 	end
 end
 

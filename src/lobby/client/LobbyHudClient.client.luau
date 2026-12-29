@@ -476,7 +476,7 @@ UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(fitTicket)
 fitTicket()
 local playBtn, ticket, ticketShadow =
 	paperButton(playGroup, "Play", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), -1.5, "Ticket")
-Ui.label({
+local ticketText = Ui.label({
 	Name = "Text",
 	Position = UDim2.fromScale(130 / 640, 56 / 224),
 	Size = UDim2.fromScale(380 / 640, 112 / 224),
@@ -486,7 +486,7 @@ Ui.label({
 	TextColor3 = C.ink,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Parent = ticket,
-}, { new("UITextSizeConstraint", { MaxTextSize = 43, MinTextSize = 22 }) })
+}, { new("UITextSizeConstraint", { MaxTextSize = 43, MinTextSize = 15 }) })
 
 -- A short feed from the bottom of the dispenser on arrival and after leaving a party.
 local function issueTicket()
@@ -504,10 +504,19 @@ issueTicket()
 local myPadIndex = nil
 local pendingPlay = nil
 local playSequence = 0
+local retryId = nil
+local sending = false
+
+local function resetTicket()
+	pendingPlay = nil
+	retryId = nil
+	sending = false
+	ticketText.Text = L("Lobby.Hud.Play")
+end
+
 QueueFeed.observe(function(padIndex, state)
 	if table.find(state.players, player.UserId) then
-		-- Посадка подтверждена. Прыжок или «Выйти» до конца таймера не означают отказ.
-		pendingPlay = nil
+		resetTicket()
 		myPadIndex = padIndex
 	elseif myPadIndex == padIndex then
 		myPadIndex = nil
@@ -519,17 +528,50 @@ QueueFeed.observe(function(padIndex, state)
 end)
 
 playBtn.Activated:Connect(function()
-	if myPadIndex then
+	if myPadIndex or pendingPlay or sending then
+		return
+	end
+	if retryId then
+		QueueAction:FireServer("cancelRetry", retryId)
 		return
 	end
 	playSequence += 1
-	pendingPlay = playSequence
-	QueueAction:FireServer("quickPlay", playSequence)
+	local request = playSequence
+	pendingPlay = request
+	ticketText.Text = L("Lobby.Hud.Searching")
+	QueueAction:FireServer("quickPlay", request)
+	-- Server friendship checks may take three seconds. Never leave the ticket stuck on a lost reply.
+	task.delay(7, function()
+		if pendingPlay == request then
+			resetTicket()
+			showToast(L("Lobby.Hud.SearchTimeout"))
+		end
+	end)
 end)
 
-QueueAction.OnClientEvent:Connect(function(action, request)
-	if action == "noFreePads" and request == pendingPlay and not myPadIndex then
-		pendingPlay = nil
-		showToast(L("Lobby.Hud.NoFreePads"))
+QueueAction.OnClientEvent:Connect(function(action, request, deadline)
+	if action == "inviteNotice" then
+		showToast(L(request))
+	elseif action == "retryWaiting" then
+		resetTicket()
+		retryId = request
+		showToast(L("Lobby.Hud.Reconnecting"))
+		while retryId == request do
+			local left = math.max(0, math.ceil(deadline - workspace:GetServerTimeNow()))
+			ticketText.Text = L("Lobby.Hud.CancelRetry", { n = left })
+			task.wait(0.2)
+		end
+	elseif action == "retrySending" then
+		retryId = nil
+		sending = true
+		ticketText.Text = L("Lobby.Hud.Departing")
+	elseif action == "retryCancelled" and retryId == request then
+		resetTicket()
+	elseif action == "tripFailed" then
+		resetTicket()
+		showToast(L(if request == "GameFull" then "Lobby.Hud.TripFull" else "Lobby.Hud.TripFailed"))
+	elseif (action == "noFreePads" or action == "quickBusy") and request == pendingPlay and not myPadIndex then
+		resetTicket()
+		showToast(L(if action == "noFreePads" then "Lobby.Hud.NoFreePads" else "Lobby.Hud.Busy"))
 	end
 end)

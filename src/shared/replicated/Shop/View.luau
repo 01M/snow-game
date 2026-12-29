@@ -114,8 +114,11 @@ local function metadata(item: any, isPass: boolean): string
 	if isPass then
 		return L("Shop.Permanent")
 	end
-	if item.BoostMinutes or item.BlizzardMinutes then
-		return L("Shop.Minutes", { n = item.BoostMinutes or item.BlizzardMinutes })
+	if item.BlizzardMinutes then
+		return L("Shop.UpToMinutes", { n = item.BlizzardMinutes })
+	end
+	if item.BoostMinutes then
+		return L("Shop.Minutes", { n = item.BoostMinutes })
 	end
 	return L("Shop.ThisMatch")
 end
@@ -599,14 +602,17 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 
 		local selected: { Entry } = {}
 		for _, entry in entries do
-			if entry.isPass == (active == "Passes") then
+			if
+				entry.isPass == (active == "Passes")
+				and not (entry.item.BlizzardMinutes and workspace:GetAttribute("BlizzardOfferClosed"))
+			then
 				table.insert(selected, entry)
 			end
 		end
 		local single = #selected == 1
 		local width = if desktop and single then 680 else p.width
 		local headerH, navH = p.header, p.nav
-		local key = mode .. active .. tostring(width)
+		local key = mode .. active .. tostring(width) .. "/" .. tostring(#selected)
 		local heights: { number } = {}
 		local groups: { { Entry } } = {}
 		if desktop and active == "Products" and #selected == 5 then
@@ -831,6 +837,9 @@ function View.new(isMatch: boolean, onBuy: (Entry) -> (), onOpen: () -> ()): Sho
 				Ui.Motion.pop(messageIconScale)
 			end
 		end
+	end
+	if isMatch then
+		workspace:GetAttributeChangedSignal("BlizzardOfferClosed"):Connect(layout)
 	end
 	GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(scrollToSelection)
 	passes:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(scrollToSelection)

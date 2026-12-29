@@ -165,6 +165,9 @@ local function promptFinished(entry, purchased: boolean)
 end
 
 local function buy(entry)
+	if entry.item.BlizzardMinutes and workspace:GetAttribute("BlizzardOfferClosed") then
+		return
+	end
 	local fixture = preview()
 	if fixture then
 		if fixture == "error" then

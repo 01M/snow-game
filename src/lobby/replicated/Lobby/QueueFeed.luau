@@ -11,6 +11,8 @@ export type State = {
 	mapId: string,
 	timeLeft: number,
 	friendsOnly: boolean,
+	waiting: boolean,
+	canWait: boolean,
 }
 
 local latest: { [number]: State } = {}

@@ -8,6 +8,19 @@ return {
 	["Hud.JournalKey"] = { en = "Tab", ru = "Tab" },
 	["Hud.ShopKey"] = { en = "B", ru = "B" },
 	["Hud.CurrentTask"] = { en = "TASK", ru = "ЗАДАЧА" },
+	["Hud.LeftMouse"] = { en = "LMB", ru = "ЛКМ" },
+	["Hud.ConnectPad"] = {
+		en = "Connect a mouse or controller",
+		ru = "Подключи мышь или геймпад",
+	},
+	["Hud.PressKey"] = { en = "{key} · scoop snow ahead", ru = "{key} · собери снег перед собой" },
+	["Hud.HoldKey"] = { en = "Hold {key} to scoop", ru = "Зажми {key} для уборки" },
+	["Hud.TapMitten"] = { en = "Tap the mitten on the right", ru = "Нажми на варежку справа" },
+	["Hud.HoldTouch"] = { en = "Hold the button on the right", ru = "Зажми кнопку справа" },
+	["Hud.SellGather"] = { en = "Collect {n} more snow", ru = "Собери ещё {n} снега" },
+	["Hud.SellReady"] = { en = "Walk up close to sell", ru = "Подойди вплотную" },
+	["Hud.Sold"] = { en = "Sold {n}/{goal}", ru = "Сдано {n}/{goal}" },
+	["Hud.ShedOffer"] = { en = "Shed · {tool} · {price} Cash", ru = "В сарае · {tool} · {price} Cash" },
 	["Hud.ShovelGoal"] = { en = "Save for a shovel", ru = "Накопи на лопату" },
 	["Hud.ShovelShelf"] = { en = "Left shelf in the tool shed", ru = "В сарае на левой полке" },
 	["Hud.HoldOffer"] = {
@@ -19,8 +32,8 @@ return {
 		ru = "За удержание зачтено {price} Cash",
 	},
 	["Hud.FreshSnow"] = {
-		en = "Step onto fresh snow and tap",
-		ru = "Встань на свежий снег и нажми",
+		en = "Stand on fresh snow and face the drift",
+		ru = "Встань на свежий снег лицом к сугробу",
 	},
 	["Hud.LastSnow"] = { en = "Last patch", ru = "Остаток снега" },
 	["Hud.LastPile"] = { en = "Last piles", ru = "Остаток в кучах" },
@@ -69,8 +82,8 @@ return {
 	-- Цепочка задач новичка (Config.Onboarding)
 	["Task.Collect"] = { en = "Collect {goal} snow", ru = "Собери {goal} снега" },
 	["Task.Sell"] = {
-		en = "Sell {goal} snow at the Snow Melter",
-		ru = "Продай {goal} снега в снегоплавилке",
+		en = "Sell {goal} snow at the melter",
+		ru = "Продай {goal} снега у печки",
 	},
 	["Task.BuyShovel"] = { en = "Buy a Shovel in the shed", ru = "Купи Лопату в сарае" },
 	["Task.SellSide"] = {
@@ -78,8 +91,8 @@ return {
 		ru = "Сдай {goal} снега у боковых ворот",
 	},
 	["Task.AutoSell"] = {
-		en = "Fill the bag to auto-sell",
-		ru = "Наполни рюкзак для автопродажи",
+		en = "Auto-sell when full",
+		ru = "Автосдача при заполнении",
 	},
 	["Task.ClearVeranda"] = { en = "Clear the porch", ru = "Очисти веранду" },
 	["Task.ClearShed"] = { en = "Clear the shed", ru = "Очисти сарай" },
@@ -129,10 +142,6 @@ return {
 	["Gate.Both"] = {
 		en = "Clear the front lot and driveway",
 		ru = "Убери передний двор и выезд",
-	},
-	["MatchEnd.DeliveredWithHelp"] = {
-		en = "Delivered  {n}  ·  Pile assists  {help}",
-		ru = "Сдано  {n}  ·  Помощь с кучами  {help}",
 	},
 	["Career.Badges"] = { en = "Patches · {n}/{total}", ru = "Нашивки · {n}/{total}" },
 	["Career.Badge.Cut"] = { en = "Snow cut", ru = "Снег срезан" },
@@ -367,6 +376,10 @@ return {
 		en = "Tap the mitten to scoop snow. With the Hold upgrade, keep your finger on the button. Tap the equipped tool in the hotbar again to put it away.",
 		ru = "Нажимай на варежку, чтобы сгребать снег. С улучшением «Удержание» можно просто держать палец на кнопке. Чтобы убрать инструмент, снова коснись его значка внизу.",
 	},
+	["Tip.HandPad"] = {
+		en = "Press {key} with empty hands to scoop snow in front of you. With the Hold upgrade, keep the trigger down.",
+		ru = "Нажимай {key} с пустыми руками, чтобы собирать снег перед собой. С улучшением «Удержание» можно зажать курок.",
+	},
 	["Tip.Hand"] = {
 		en = "Click with empty hands to scoop up snow. The “Hold” upgrade lets you just hold the button. To put a tool away, press its key again.",
 		ru = "Кликай пустой рукой, чтобы сгребать снег. Апгрейд «Удержание» позволяет просто зажать кнопку. Чтобы убрать инструмент, нажми его клавишу ещё раз.",
@@ -376,8 +389,8 @@ return {
 		ru = "Другие инструменты продаются в сарае у снегоплавилки. Их апгрейды — во вкладке «Апгрейды».",
 	},
 	["Tip.Backpack"] = {
-		en = "Snow goes into your backpack. When it's full, go to the Snow Melter and sell it: 1 Cash per snow.",
-		ru = "Снег копится в рюкзаке. Когда он полный, иди к снегоплавилке и продай снег: 1 Cash за единицу снега.",
+		en = "Walk up to the melter to sell any amount of snow. Each unit earns 1 Cash before bonuses. The Auto Sell pass sells a full bag anywhere.",
+		ru = "Подойди к печке, чтобы сдать любое количество снега. За единицу дают 1 Cash без учёта бонусов. С пропуском «Автопродажа» полный рюкзак можно сдать где угодно.",
 	},
 	["Tip.BackpackUpgrades"] = {
 		en = "Buy backpack upgrades here in the “Upgrades” tab, or at the shop in the yard.",
@@ -412,18 +425,32 @@ return {
 	["MatchEnd.Title"] = { en = "YARD CLEARED!", ru = "ДВОР ОЧИЩЕН!" },
 	["MatchEnd.Results"] = { en = "YOUR RESULTS", ru = "ТВОИ РЕЗУЛЬТАТЫ" },
 	["MatchEnd.SnowLabel"] = { en = "Snow cut", ru = "Срезано снега" },
-	["MatchEnd.Delivered"] = { en = "Snow delivered  {n}", ru = "Доставлено снега  {n}" },
+	["MatchEnd.Delivered"] = { en = "{n} delivered", ru = "Сдано {n}" },
 	["MatchEnd.CashLabel"] = { en = "Cash earned", ru = "Заработано Cash" },
-	["MatchEnd.CrystalsLabel"] = { en = "Crystals earned", ru = "Получено кристаллов" },
+	["MatchEnd.Reset"] = { en = "Cash & tools reset", ru = "Cash и инвентарь на матч" },
+	["MatchEnd.CashBreakdown"] = {
+		en = "Cash · Snow {snow} / Finds {finds} / Tasks {tasks}",
+		ru = "Cash · снег {snow} / находки {finds} / задачи {tasks}",
+	},
+	["MatchEnd.CrystalsLabel"] = { en = "Crystals", ru = "Кристаллы" },
+	["MatchEnd.Keep"] = { en = "Carry over", ru = "Сохраняются" },
 	["MatchEnd.TeamHeading"] = { en = "YOUR TEAM", ru = "ТВОЯ КОМАНДА" },
-	["MatchEnd.TeamSnow"] = { en = "Team cleared  {n} snow", ru = "Команда убрала  {n} снега" },
+	["MatchEnd.TeamSnow"] = { en = "Team cut  {n} snow", ru = "Команда срезала  {n} снега" },
 	["MatchEnd.Team"] = { en = "TEAM · {n}/{m} PLAYING AGAIN", ru = "КОМАНДА · ЕЩЁ РАЗ: {n}/{m}" },
 	["MatchEnd.You"] = { en = "You", ru = "Ты" },
 	["MatchEnd.ChoicePending"] = { en = "Choosing…", ru = "Выбирает…" },
 	["MatchEnd.ChoiceAgain"] = { en = "Playing again", ru = "Играет ещё" },
 	["MatchEnd.ChoiceLobby"] = { en = "To lobby", ru = "В лобби" },
-	["MatchEnd.Cut"] = { en = "{vote} · {n} cut", ru = "{vote} · срез {n}" },
-	["MatchEnd.Help"] = { en = "{vote} · {n} assisted", ru = "{vote} · помощь {n}" },
+	["MatchEnd.Cut"] = { en = "{n} cut", ru = "Срезано {n}" },
+	["MatchEnd.Mixed"] = { en = "{n} cut · {help} assisted", ru = "Срез {n} · помощь {help}" },
+	["MatchEnd.BuyGoal"] = {
+		en = "Lobby · Upgrade {name} for {n} crystals.",
+		ru = "В лобби доступно улучшение «{name}» за {n} кристаллов.",
+	},
+	["MatchEnd.SaveGoal"] = {
+		en = "Collect {n} more crystals to upgrade {name} in the lobby.",
+		ru = "До улучшения «{name}» в лобби ещё {n} крист.",
+	},
 	["MatchEnd.ShortcutHint"] = {
 		en = "Next run · Clear the porch path to open the driveway early.",
 		ru = "В следующий раз расчисти путь к крыльцу, чтобы раньше открыть выезд.",
@@ -454,6 +481,14 @@ return {
 		en = "Couldn't confirm the save. Retry to continue.",
 		ru = "Сохранение не подтверждено. Повтори попытку.",
 	},
+	["MatchEnd.RetryLobbyHint"] = {
+		en = "Save failed. Retry to return to the lobby.",
+		ru = "Не удалось сохранить прогресс. Повтори сохранение для выхода в лобби.",
+	},
+	["MatchEnd.RetryAgainHint"] = {
+		en = "Save failed. Retry to join the next match.",
+		ru = "Не удалось сохранить прогресс. Повтори сохранение для нового матча.",
+	},
 	["MatchEnd.RetrySave"] = { en = "Retry save", ru = "Повторить сохранение" },
 	["MatchEnd.Cancel"] = { en = "Cancel", ru = "Отмена" },
 	["MatchEnd.ToLobby"] = { en = "Lobby", ru = "В лобби" },
@@ -483,6 +518,7 @@ return {
 	["Shop.Permanent"] = { en = "Permanent", ru = "Навсегда" },
 	["Shop.ThisMatch"] = { en = "This match", ru = "На матч" },
 	["Shop.Minutes"] = { en = "{n} min", ru = "{n} мин" },
+	["Shop.UpToMinutes"] = { en = "Up to {n}m", ru = "до {n} мин" },
 	["Shop.PassesShort"] = { en = "Permanent benefits", ru = "Постоянные бонусы" },
 	["Shop.ProductsShort"] = { en = "Cash and timed boosts", ru = "Cash и временные бусты" },
 	["Shop.BoostShort"] = { en = "A timed boost", ru = "Временный буст" },
@@ -596,8 +632,8 @@ return {
 	["Shop.Product.Boost.Desc"] = { en = "Double Cash from snow", ru = "Вдвое больше Cash за снег" },
 	["Shop.Product.Blizzard.Name"] = { en = "Blizzard for Everyone", ru = "Метель для всех" },
 	["Shop.Product.Blizzard.Desc"] = {
-		en = "Double Cash for everyone in the match",
-		ru = "Вдвое больше Cash всем в матче",
+		en = "2× Cash for everyone until this match ends.",
+		ru = "×2 Cash для всех. Действует только до конца этого матча.",
 	},
 
 	-- Надписи в мире House Map (тег Localized, атрибут LocaleKey — их ставит LocaleClient)
@@ -658,6 +694,40 @@ return {
 	["Lobby.Menu.StartMatch"] = { en = "Start match", ru = "Начать матч" },
 	["Lobby.Menu.BackToParty"] = { en = "Back to crew", ru = "К команде" },
 	["Lobby.Menu.InviteGameHint"] = { en = "Roblox game invite", ru = "Приглашение в игру" },
+	["Lobby.Menu.WaitForFriend"] = { en = "Wait for a friend", ru = "Подождать друга" },
+	["Lobby.Menu.ReserveHint"] = {
+		en = "Hold one seat for 45s · once",
+		ru = "Одно место на 45 с · один раз",
+	},
+	["Lobby.Menu.WaitHint"] = { en = "Seat held in this lobby", ru = "Место в этом лобби" },
+	["Lobby.Menu.Reserved"] = { en = "Reserved", ru = "Бронь" },
+	["Lobby.Menu.StopWaiting"] = { en = "Stop waiting", ru = "Не ждать" },
+	["Lobby.Menu.Waiting"] = { en = "Waiting · {n}s", ru = "Ждём друга · {n} с" },
+	["Lobby.Menu.PickFriend"] = { en = "Invite · {n}s", ru = "Кого ждём? {n} с" },
+	["Lobby.Menu.StandardInvite"] = {
+		en = "Invite without holding a seat",
+		ru = "Пригласить без брони",
+	},
+	["Lobby.Menu.MoreFriends"] = { en = "More friends", ru = "Показать ещё" },
+	["Lobby.Menu.ListUnavailable"] = {
+		en = "Couldn't load friends",
+		ru = "Список друзей недоступен",
+	},
+	["Lobby.Menu.NoFriends"] = {
+		en = "No friends outside this lobby",
+		ru = "Нет друзей вне этого лобби",
+	},
+	["Lobby.Menu.FriendUnavailable"] = {
+		en = "Can't invite this friend",
+		ru = "Не удалось пригласить друга",
+	},
+	["Lobby.Menu.FriendAboard"] = { en = "Your friend is aboard!", ru = "Друг в команде!" },
+	["Lobby.Menu.WaitExpired"] = { en = "Seat reservation expired", ru = "Время брони истекло" },
+	["Lobby.Menu.TripGone"] = {
+		en = "This trip is no longer available here",
+		ru = "В этом лобби нет такого рейса",
+	},
+	["Lobby.Menu.TripFull"] = { en = "This truck is full", ru = "В грузовике нет мест" },
 	["Lobby.Menu.Party"] = { en = "Your crew · {count}/{max}", ru = "Команда · {count}/{max}" },
 	["Lobby.Menu.Host"] = { en = "Host: {name}", ru = "Хозяин: {name}" },
 	["Lobby.Menu.HostFallback"] = { en = "Party host", ru = "Хозяин группы" },
@@ -714,6 +784,29 @@ return {
 
 	-- HUD лобби (LobbyHudClient)
 	["Lobby.Hud.Play"] = { en = "PLAY", ru = "ИГРАТЬ" },
+	["Lobby.Hud.Searching"] = { en = "Finding a seat…", ru = "Ищем место…" },
+	["Lobby.Hud.SearchTimeout"] = {
+		en = "No reply. Try Play again.",
+		ru = "Нет ответа. Нажми «Играть» ещё раз.",
+	},
+	["Lobby.Hud.Busy"] = {
+		en = "Can't board yet. Try again in a moment.",
+		ru = "Посадка пока недоступна. Попробуй ещё раз.",
+	},
+	["Lobby.Hud.Reconnecting"] = {
+		en = "Trip interrupted. Retrying with your crew…",
+		ru = "Связь прервалась. Возвращаем в твой рейс…",
+	},
+	["Lobby.Hud.CancelRetry"] = { en = "Cancel · {n}s", ru = "Отмена · {n} с" },
+	["Lobby.Hud.Departing"] = { en = "Departing…", ru = "Отправка…" },
+	["Lobby.Hud.TripFull"] = {
+		en = "The server is full. Press Play for a new trip.",
+		ru = "Сервер заполнен. Нажми «Играть» для нового рейса.",
+	},
+	["Lobby.Hud.TripFailed"] = {
+		en = "Trip failed. Press Play for a new trip.",
+		ru = "Не удалось уехать. Нажми «Играть» для нового рейса.",
+	},
 	["Lobby.Hud.NoFreePads"] = {
 		en = "All pads are busy, try again in a moment",
 		ru = "Все площадки заняты, попробуй через пару секунд",

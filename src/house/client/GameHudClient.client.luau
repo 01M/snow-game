@@ -270,7 +270,8 @@ local taskCount = Ui.label({
 local taskHint = Ui.label({
 	Name = "Hint",
 	Position = UDim2.fromOffset(14, 61),
-	Size = UDim2.new(1, -90, 0, 24),
+	-- The right-aligned counter occupies 66 px plus its 14 px inset. Leave 10 px between columns.
+	Size = UDim2.new(1, -104, 0, 24),
 	TextScaled = true,
 	FontFace = Ui.Font.medium,
 	TextColor3 = C.inkSoft,
@@ -550,7 +551,11 @@ local buttonRow = new("Frame", {
 	}),
 })
 
-local function actionButton(name, icon, key, order)
+local function padKey(xbox: string, playStation: string): string
+	return if UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonY) == "ButtonTriangle" then playStation else xbox
+end
+
+local function actionButton(name, icon, key, xbox, playStation, order)
 	local button = Ui.button({
 		Name = name,
 		Color = "night",
@@ -572,18 +577,18 @@ local function actionButton(name, icon, key, order)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = button,
 	})
-	local function update()
-		tag.Visible = UserInputService.KeyboardEnabled
+	Guidance.watchInput(function()
+		local mode = Guidance.inputMode()
+		tag.Visible = mode == Enum.PreferredInput.KeyboardAndMouse or mode == Enum.PreferredInput.Gamepad
+		tag.Text = if mode == Enum.PreferredInput.Gamepad then padKey(xbox, playStation) else key
 		symbol.Size = if tag.Visible then UDim2.fromOffset(46, 46) else UDim2.fromOffset(56, 56)
 		symbol.Position = UDim2.new(0.5, 0, 0.5, if tag.Visible then -9 else 0)
-	end
-	update()
-	UserInputService:GetPropertyChangedSignal("KeyboardEnabled"):Connect(update)
+	end)
 	return button
 end
 
-local journalButton = actionButton("JournalButton", "JournalArt", L("Hud.JournalKey"), 1)
-local shopButton = actionButton("ShopButton", "ShopArt", L("Hud.ShopKey"), 2)
+local journalButton = actionButton("JournalButton", "JournalArt", L("Hud.JournalKey"), "Y", "△", 1)
+local shopButton = actionButton("ShopButton", "ShopArt", L("Hud.ShopKey"), "LT", "L2", 2)
 shopButton.Activated:Connect(ShopGui.toggle)
 
 -- Маленький огонёк у журнала, когда стало доступно улучшение.
@@ -2089,11 +2094,14 @@ for i, tip in ipairs(TIPS) do
 		Parent = row,
 	})
 	if tip[1] == "Tip.Hand" then
-		local function refreshHandTip()
-			tipText.Text = L(if UserInputService.TouchEnabled then "Tip.HandTouch" else "Tip.Hand")
-		end
-		refreshHandTip()
-		UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refreshHandTip)
+		Guidance.watchInput(function()
+			local mode = Guidance.inputMode()
+			tipText.Text = if mode == Enum.PreferredInput.Touch
+				then L("Tip.HandTouch")
+				elseif mode == Enum.PreferredInput.Gamepad then L("Tip.HandPad", { key = padKey("RT", "R2") })
+				elseif mode == Enum.PreferredInput.MicroGamepad then L("Hud.ConnectPad")
+				else L("Tip.Hand")
+		end)
 	end
 end
 
@@ -2224,7 +2232,22 @@ local function pileHint(zoneName, full, autoSell)
 	return L(if id == "Hand" then "Hud.Pile.Hand" else "Hud.Pile.Switch")
 end
 
-local function nextGoal(cash: number)
+local function nextTool()
+	local best = nil
+	for _, tool in ipairs(config.Tools) do
+		if
+			tool.Price > 0
+			and tool.Id ~= "Shovel"
+			and not ownsTool(tool.Id)
+			and (not best or Guidance.price(player, tool) < Guidance.price(player, best))
+		then
+			best = tool
+		end
+	end
+	return best
+end
+
+local function nextGoal(cash: number, best)
 	local zone = barZone
 	local progress = ZoneProgress.read(zone.Name)
 	if progress.state ~= "active" then
@@ -2242,6 +2265,7 @@ local function nextGoal(cash: number)
 		local route = folder and folder:GetAttribute("RoutePercent")
 		if route and route < 100 and not progress.waitingForPiles then
 			return {
+				isZone = true,
 				text = L(
 					if zone.Name == "Yard" and workspace:GetAttribute("PorchShortcut")
 						then "Route.Shortcut"
@@ -2256,28 +2280,19 @@ local function nextGoal(cash: number)
 		end
 		local share = ZoneProgress.share(progress.score, progress.total, false)
 		return {
+			isZone = true,
 			text = L("Hud.Goal.Zone", { zone = L("Zone." .. zone.Name) }),
 			share = share,
 			count = ZoneProgress.percent(share),
 			pileZone = if progress.waitingForPiles then zone.Name else nil,
 		}
 	end
-	local best = nil
-	for _, tool in ipairs(config.Tools) do
-		if
-			tool.Price > 0
-			and tool.Id ~= "Shovel"
-			and not ownsTool(tool.Id)
-			and (not best or Guidance.price(player, tool) < Guidance.price(player, best))
-		then
-			best = tool
-		end
-	end
 	if best then
+		local price = Guidance.price(player, best)
 		return {
-			text = L("Hud.Goal.Tool", { tool = L("Tool." .. best.Id) }),
-			share = math.clamp(cash / Guidance.price(player, best), 0, 1),
-			count = Ui.number(Guidance.price(player, best)),
+			text = L(if cash >= price then "Hud.ToolReady" else "Hud.Goal.Tool", { tool = L("Tool." .. best.Id) }),
+			share = math.clamp(cash / price, 0, 1),
+			count = Ui.number(price),
 		}
 	end
 	local price = getBackpackUpgrade()
@@ -2289,6 +2304,19 @@ local function nextGoal(cash: number)
 		share = math.clamp(cash / price, 0, 1),
 		count = Ui.number(price),
 	}
+end
+
+local function firstGesture(): string
+	local mode = Guidance.inputMode()
+	local equipped = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	local hold = equipped or player:GetAttribute("HasHold") == true
+	if mode == Enum.PreferredInput.Touch then
+		return L(if hold then "Hud.HoldTouch" else "Hud.TapMitten")
+	elseif mode == Enum.PreferredInput.MicroGamepad then
+		return L("Hud.ConnectPad")
+	end
+	local key = if mode == Enum.PreferredInput.Gamepad then padKey("RT", "R2") else L("Hud.LeftMouse")
+	return L(if hold then "Hud.HoldKey" else "Hud.PressKey", { key = key })
 end
 
 local lastCash: number? = nil
@@ -2310,7 +2338,9 @@ local function refreshHud()
 	end
 	local multiplier = Shop.cashMultiplier(player)
 	cashPill.setTag(if multiplier > 1.001 then string.format("x%g", math.floor(multiplier * 100 + 0.5) / 100) else nil)
-	upgradeBadge.Visible = (price ~= nil and cash >= price) or canAffordToolUpgrade(cash)
+	local best = nextTool()
+	local toolReady = best and cash >= Guidance.price(player, best)
+	upgradeBadge.Visible = toolReady or (price ~= nil and cash >= price) or canAffordToolUpgrade(cash)
 
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local standing = hrp and zoneConfig.zoneAt(hrp.Position.X, hrp.Position.Z)
@@ -2321,7 +2351,7 @@ local function refreshHud()
 
 	local autoSell = Shop.hasPass(player, "AutoSell")
 	local full = capacity > 0 and snow >= capacity
-	local drop = not autoSell and hrp and Guidance.sellZone(hrp.Position)
+	local drop = hrp and Guidance.sellZone(hrp.Position)
 	local atSide = drop and drop.Name == "LateSnowDrop"
 	local title = "Hud.Backpack"
 	if full then
@@ -2342,7 +2372,7 @@ local function refreshHud()
 		local row = taskRows[i]
 		local stepText = t.text
 		if t.id == "Sell" then
-			stepText = if autoSell then L("Task.AutoSell") elseif atSide then t.sideText else t.text
+			stepText = if atSide then t.sideText else t.text
 			row.text.Text = stepText
 		end
 		row.check.Visible = done
@@ -2369,6 +2399,7 @@ local function refreshHud()
 	end
 	if os.clock() >= taskToastUntil then
 		local routeZone: string? = nil
+		local zoneGoal = false
 		paidSeal.Visible = false
 		taskHint.Visible = false
 		local matchState = workspace:GetAttribute("MatchState")
@@ -2419,6 +2450,7 @@ local function refreshHud()
 			taskText.Text = currentText
 			setTaskReward(current.reward)
 			if currentZoneShare then
+				zoneGoal = true
 				taskBar.Visible = not currentZoneWaiting
 				if currentZoneWaiting then
 					taskHint.Text = pileHint(current.zone, full, autoSell)
@@ -2427,17 +2459,32 @@ local function refreshHud()
 				setTaskBar(currentZoneShare, Ui.Color.green)
 				taskCount.Text = ZoneProgress.percent(currentZoneShare)
 			else
-				taskBar.Visible = currentGoal > 1
+				if current.id == "Collect" and currentValue == 0 then
+					taskHint.Text = firstGesture()
+					taskHint.Visible = true
+				elseif current.id == "Sell" and currentValue < currentGoal then
+					local missing = currentGoal - currentValue - snow
+					taskHint.Text = if missing > 0
+						then L("Hud.SellGather", { n = missing })
+						elseif autoSell then L("Task.AutoSell")
+						else L("Hud.SellReady")
+					taskHint.Visible = true
+				end
+				taskBar.Visible = currentGoal > 1 and not taskHint.Visible
 				setTaskBar(currentValue / currentGoal, Ui.Color.green)
-				taskCount.Text = currentGoal > 1 and string.format("%d/%d", currentValue, currentGoal) or ""
+				taskCount.Text = if current.id == "Sell"
+					then L("Hud.Sold", { n = currentValue, goal = currentGoal })
+					elseif currentGoal > 1 then string.format("%d/%d", currentValue, currentGoal)
+					else ""
 			end
 		elseif onboardingDone and matchState ~= "finished" then
 			-- Цепочка пройдена: карточка показывает следующую цель (без награды)
-			local goal = nextGoal(cash)
+			local goal = nextGoal(cash, best)
 			taskCard.Visible = goal ~= nil
 			if goal then
 				taskTag.Text = L(if goal.optional then "Route.Optional" else "Hud.NextGoal")
 				routeZone = goal.routeZone
+				zoneGoal = goal.isZone == true
 				taskText.Text = goal.text
 				setTaskReward(nil)
 				taskBar.Visible = not goal.pileZone
@@ -2450,6 +2497,12 @@ local function refreshHud()
 			end
 		else
 			taskCard.Visible = false
+		end
+		-- Полка остаётся добровольной целью из журнала. Процент участка и маршрут не исчезают.
+		if zoneGoal and toolReady and not taskHint.Visible and not barProgress.waitingForPiles and not full then
+			taskHint.Text = L("Hud.ShedOffer", { tool = L("Tool." .. best.Id), price = Guidance.price(player, best) })
+			taskHint.Visible = true
+			taskBar.Visible = false
 		end
 		if hud:GetAttribute("RouteZone") ~= routeZone then
 			hud:SetAttribute("RouteZone", routeZone)

@@ -157,15 +157,17 @@ local function destination(position: Vector3): (BasePart?, typeof(SELL))
 		return lid, MANHOLE
 	end
 	local snow = stat("Backpack")
-	if snow > 0 and not Shop.hasPass(player, "AutoSell") then
+	if snow > 0 then
 		local capacity = (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity) :: number
 		local stepsDone = player:GetAttribute("OnboardingStep")
 		local step = if typeof(stepsDone) == "number" then config.Onboarding[stepsDone + 1] else nil
 		local remaining = if step and step.Id == "Sell"
 			then (step.Goal or 0) - ((player:GetAttribute("OnboardingProgress") or 0) :: number)
 			else 0
-		-- С полным рюкзаком в первую очередь освободить место, даже если лопата уже по карману.
-		if (remaining > 0 and snow >= remaining) or (capacity > 0 and snow >= capacity * FULL_RATIO) then
+		-- Даже с автопродажей задание можно закрыть у печки, не заполняя весь рюкзак.
+		local autoSell = Shop.hasPass(player, "AutoSell")
+		local ready = remaining > 0 and snow >= remaining and not (autoSell and snow >= capacity)
+		if ready or (not autoSell and capacity > 0 and snow >= capacity * FULL_RATIO) then
 			return Guidance.sellZone(position), SELL
 		end
 	end

@@ -17,7 +17,6 @@ local Analytics = require(Shared:WaitForChild("Analytics"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
-local yardScore = workspace:WaitForChild("SnowYard"):WaitForChild("Score")
 
 local LOBBY_PLACE_ID = 91608833946402
 local REVEAL_TIME = 2 -- секунды на огни двора до автоматического показа итогов
@@ -255,6 +254,9 @@ local function saveAndTransfer(players, target)
 			and (not transfer or (transfer.Target == target and not transfer.Saving))
 		then
 			transfers[player] = { Target = target, Saving = true }
+			-- Выбор уже зафиксирован, в том числе при смене «Ещё раз» на «В лобби».
+			-- При ошибке сохранения повтор пойдёт ровно по этому маршруту.
+			player:SetAttribute("EndChoice", if target == lobbyTarget then "lobby" else "again")
 			player:SetAttribute("MatchSaveStatus", "Saving")
 			table.insert(list, player)
 		end
@@ -296,8 +298,6 @@ local function onMatchFinished()
 	matchEnding = true
 	local finishedAt = workspace:GetServerTimeNow()
 	workspace:SetAttribute("MatchEndTime", finishedAt)
-	-- Общая карта высот не считает повторно снег из куч и хранит вклад вышедших игроков.
-	workspace:SetAttribute("TeamSnow", yardScore.Value)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		sellBackpack(player)

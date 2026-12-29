@@ -1,10 +1,36 @@
 --!strict
 -- Единый выбор цели для карточки, заголовка рюкзака и указателя. Решения о продаже принимает MelterServer.
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local config = require(script.Parent:WaitForChild("Config"))
 local zoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 local ZoneProgress = require(script.Parent:WaitForChild("ZoneProgress"))
 
 local Guidance = {}
+
+-- На гибридном устройстве кнопка уборки и подписи в HUD должны переключаться вместе.
+function Guidance.inputMode(): Enum.PreferredInput
+	if RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true then
+		return Enum.PreferredInput.Touch
+	end
+	if UserInputService.PreferredInput == Enum.PreferredInput.MicroGamepad and UserInputService.TouchEnabled then
+		return Enum.PreferredInput.Touch
+	end
+	return UserInputService.PreferredInput
+end
+
+function Guidance.watchInput(refresh: () -> ())
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+	local function gamepadChanged(_: Enum.UserInputType)
+		refresh()
+	end
+	UserInputService.GamepadConnected:Connect(gamepadChanged)
+	UserInputService.GamepadDisconnected:Connect(gamepadChanged)
+	if RunService:IsStudio() then
+		workspace:GetAttributeChangedSignal("DebugTouchButton"):Connect(refresh)
+	end
+	refresh()
+end
 
 function Guidance.price(player: Player, tool): number
 	return config.toolPrice(tool, player:GetAttribute("HasHold") == true)
@@ -58,6 +84,13 @@ end
 
 function Guidance.shedGoal(player: Player): string?
 	local wanted = Guidance.target(player)
+	if wanted then
+		local done = player:GetAttribute("OnboardingStep")
+		local step = if typeof(done) == "number" then config.Onboarding[done + 1] else nil
+		if step and (step.Id == "Collect" or step.Id == "Sell") then
+			return nil
+		end
+	end
 	if not wanted and Guidance.wantsShovel(player) then
 		wanted = "Shovel"
 	end

@@ -14,6 +14,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local C = Ui.Color
 local Career = require(ReplicatedStorage.Shared:WaitForChild("Career"))
+local Crystals = require(ReplicatedStorage.Shared:WaitForChild("Crystals"))
 
 local applyLayout, onOpen, onClose
 local window = Ui.window({
@@ -136,8 +137,8 @@ for i = 1, 2 do
 		Parent = postcard,
 	})
 end
-local delivered = Ui.label({
-	Name = "Delivered",
+local earnings = Ui.label({
+	Name = "CashBreakdown",
 	FontFace = Ui.Font.medium,
 	AnchorPoint = Vector2.new(1, 0),
 	Text = "",
@@ -145,7 +146,7 @@ local delivered = Ui.label({
 	TextColor3 = C.blueDark,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Parent = body,
-}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 14 }) })
+}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 11 }) })
 
 -- Одна строка из трёх итогов. Перегородки и заголовки видны и во время подсчёта.
 local totals = Ui.new("Frame", { Name = "Totals", BackgroundTransparency = 1, Parent = body })
@@ -206,7 +207,16 @@ for i, spec in ipairs({
 		TextColor3 = if i == 3 then C.goldDark else C.ink,
 		Parent = card,
 	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 42, MinTextSize = 20 }) })
+	local detail = Ui.label({
+		Name = "Detail",
+		Text = "",
+		TextScaled = true,
+		FontFace = Ui.Font.medium,
+		TextColor3 = if i == 3 then C.greenDark else C.inkSoft,
+		Parent = card,
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }) })
 	local row = {
+		detail = detail,
 		attribute = spec.attribute,
 		art = art,
 		caption = caption,
@@ -357,7 +367,7 @@ local function finishPatch(parent)
 			return 8
 		end
 		local size = if large then 64 elseif compact then 30 else 38
-		ring.Position = UDim2.new(1, if large then -28 else -10, 0.5, if large then -6 else -3)
+		ring.Position = UDim2.new(1, if large then -28 else -10, 0.5, if large then -6 else -12)
 		ring.Size = UDim2.fromOffset(size, size)
 		ring.BackgroundColor3 = finishesColors[tier]
 		for i, star in stars do
@@ -411,9 +421,10 @@ local function layoutPlayers()
 				end)
 			end
 			entry.avatar.Visible = portraits and entry.avatar.Image ~= ""
-			local size = if large then 110 elseif compact then 52 else 60
+			local size = if large then 110 elseif compact then 34 else 42
 			local pad = if large then 14 else 5
-			entry.avatar.Position = UDim2.new(0, pad, 0.5, 0)
+			local offset = if large then 0 else -9
+			entry.avatar.Position = UDim2.new(0, pad, 0.5, offset)
 			entry.avatar.Size = UDim2.fromOffset(size, size)
 			entry.tape.Visible = large
 			entry.icon.BackgroundTransparency = if entry.avatar.Visible then 0 else 1
@@ -421,15 +432,19 @@ local function layoutPlayers()
 			local iconSize = if large then 36 elseif entry.avatar.Visible then 22 else 28
 			entry.icon.Size = UDim2.fromOffset(iconSize, iconSize)
 			entry.icon.Position = if entry.avatar.Visible
-				then UDim2.new(0, pad + size - iconSize + 2, 0.5, (size - iconSize) / 2)
-				else UDim2.new(0, 8, 0.5, 0)
+				then UDim2.new(0, pad + size - iconSize + 2, 0.5, offset + (size - iconSize) / 2)
+				else UDim2.new(0, 8, 0.5, offset)
 			local left = if entry.avatar.Visible then pad + size + (if large then 20 else 9) else iconSize + 15
-			entry.name.TextSize = if large then 28 else 19
-			entry.name.Position = UDim2.new(0, left, 0.5, if large then -36 else -25)
-			entry.status.Position = UDim2.new(0, left, 0.5, if large then 3 else 1)
-			entry.name.Size = UDim2.new(1, -left - right, 0, if large then 36 else 25)
-			entry.status.Size = UDim2.new(1, -left - right, 0, if large then 30 else 22)
-			entry.statusLimit.MaxTextSize = if large then 23 else 18
+			entry.name.TextSize = if large then 28 else 18
+			entry.name.Position = UDim2.new(0, left, 0.5, if large then -46 else -29)
+			entry.status.Position = UDim2.new(0, left, 0.5, if large then -11 else -9)
+			entry.name.Size = UDim2.new(1, -left - right, 0, if large then 34 else 20)
+			entry.status.Size = UDim2.new(1, -left - right, 0, if large then 26 else 18)
+			entry.statusLimit.MaxTextSize = if large then 23 else 17
+			-- У четверых на телефоне отдаём нижнюю строку целиком под вклад.
+			entry.work.TextXAlignment = if large then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+			entry.work.Position = if large then UDim2.new(0, left, 0.5, 17) else UDim2.new(0, 5, 1, -20)
+			entry.work.Size = if large then UDim2.new(1, -left - right, 0, 26) else UDim2.new(1, -10, 0, 18)
 		end
 	end
 end
@@ -454,10 +469,12 @@ local function layoutPortrait()
 		row.art.Position = UDim2.new(0.5, 0, 0, 28)
 		row.amount.Position = UDim2.fromOffset(4, 56)
 		row.amount.Size = UDim2.new(1, -8, 0, 36)
-		row.caption.Position = UDim2.fromOffset(6, 92)
-		row.caption.Size = UDim2.new(1, -12, 0, 36)
+		row.caption.Position = UDim2.fromOffset(4, 91)
+		row.caption.Size = UDim2.new(1, -8, 0, 19)
+		row.detail.Position = UDim2.fromOffset(4, 110)
+		row.detail.Size = UDim2.new(1, -8, 0, 18)
 	end
-	for i, stat in { delivered, teamSnow } do
+	for i, stat in { earnings, teamSnow } do
 		stat.Parent = body
 		stat.Position = UDim2.new(1, -16, 0, 178 + (i - 1) * 28)
 		stat.Size = UDim2.new(1, -32, 0, 28)
@@ -489,6 +506,7 @@ applyLayout = function(layout)
 	for _, row in results do
 		row.amount.TextXAlignment = alignment
 		row.caption.TextXAlignment = alignment
+		row.detail.TextXAlignment = alignment
 	end
 	postcard.Visible = not compact
 	resultsHeading.Parent = if compact then body else header
@@ -510,7 +528,7 @@ applyLayout = function(layout)
 	header.Title.Size = if compact then UDim2.new(1, -450, 1, -2) else UDim2.fromOffset(302, 42)
 	resultsHeading.Position = if compact then UDim2.fromOffset(margin, 5) else UDim2.fromOffset(134, 76)
 	resultsHeading.Size = if compact then UDim2.new(0.45, -margin - 8, 0, 28) else UDim2.fromOffset(300, 28)
-	for i, stat in { delivered, teamSnow } do
+	for i, stat in { earnings, teamSnow } do
 		stat.Parent = if compact then body else postcard
 		stat.Position = if compact
 			then UDim2.new(1, -margin, 0, if i == 1 then 5 else 124)
@@ -526,10 +544,14 @@ applyLayout = function(layout)
 		local left = if compact then 78 else 103
 		row.art.Size = if compact then UDim2.fromOffset(60, 60) else UDim2.fromOffset(88, 88)
 		row.art.Position = UDim2.new(0, if compact then 40 else 50, 0.5, 0)
-		row.caption.Position = UDim2.new(0, left, 0.5, -35)
-		row.caption.Size = UDim2.new(1, -left - 8, 0, 26)
-		row.amount.Position = UDim2.new(0, left, 0.5, -9)
-		row.amount.Size = UDim2.new(1, -left - 8, 0, 48)
+		local half = if compact then 18 else 22
+		local line = if compact then 20 else 24
+		row.caption.Position = UDim2.new(0, left, 0.5, -half - line)
+		row.caption.Size = UDim2.new(1, -left - 8, 0, line)
+		row.amount.Position = UDim2.new(0, left, 0.5, -half)
+		row.amount.Size = UDim2.new(1, -left - 8, 0, half * 2)
+		row.detail.Position = UDim2.new(0, left, 0.5, half)
+		row.detail.Size = row.caption.Size
 	end
 	teamHeading.Position = UDim2.fromOffset(margin, if compact then 124 else 142)
 	teamHeading.Size = if compact then UDim2.new(0.56, -margin - 8, 0, 28) else UDim2.fromOffset(456, 28)
@@ -551,15 +573,30 @@ applyLayout = function(layout)
 end
 
 local function valueFor(row)
-	return math.max(0, math.floor(tonumber(player:GetAttribute(row.attribute)) or 0))
+	local amount = tonumber(player:GetAttribute(row.attribute)) or 0
+	-- Продажи (включая люки и рюкзак на финише) и находки уже в MatchCashEarned.
+	-- Задачи начисляются отдельно. Покупки Cash за Robux в заработок не входят.
+	if row.attribute == "MatchCashEarned" then
+		amount += player:GetAttribute("TaskCash") or 0
+	end
+	return math.max(0, math.floor(amount))
 end
--- MatchState, последняя сдача снега и продажа остатка могут прийти клиенту в разном порядке.
-local function refreshDelivered()
+
+-- Последняя сдача, продажа остатка и награды могут прийти в разном порядке.
+local function refreshBreakdown()
+	if workspace:GetAttribute("MatchState") ~= "finished" then
+		return
+	end
 	local total = (player:GetAttribute("SnowSold") or 0) + (player:GetAttribute("MatchEndSold") or 0)
-	local helped = player:GetAttribute("MatchAssisted") or 0
-	delivered.Text = L(if helped > 0 then "MatchEnd.DeliveredWithHelp" else "MatchEnd.Delivered", {
-		n = Ui.number(total),
-		help = Ui.number(helped),
+	local finds = player:GetAttribute("FindCash") or 0
+	local snow = math.max(0, (player:GetAttribute("MatchCashEarned") or 0) - finds)
+	results[1].detail.Text = L("MatchEnd.Delivered", { n = Ui.number(total) })
+	results[2].detail.Text = L("MatchEnd.Reset")
+	results[3].detail.Text = L("MatchEnd.Keep")
+	earnings.Text = L("MatchEnd.CashBreakdown", {
+		snow = Ui.number(snow),
+		finds = Ui.number(finds),
+		tasks = Ui.number(player:GetAttribute("TaskCash") or 0),
 	})
 end
 local animationToken = 0
@@ -620,6 +657,28 @@ local function canChoose()
 		and player:GetAttribute("EndChoice") ~= "lobby"
 		and player:GetAttribute("MatchSaveStatus") == nil
 end
+
+-- Ближайшее постоянное улучшение по ценам лобби, с учётом уже накопленных кристаллов.
+local function nextGoal()
+	local balance = player:GetAttribute("Crystals")
+	local best, cost
+	for _, stat in Crystals.Stats do
+		local level = Crystals.cleanLevel(stat, player:GetAttribute("Stat_" .. stat.Id))
+		local price = Crystals.priceOf(stat, level)
+		if price and (not cost or price < cost) then
+			best, cost = stat.Id, price
+		end
+	end
+	if best and type(balance) == "number" then
+		return L(if balance >= cost then "MatchEnd.BuyGoal" else "MatchEnd.SaveGoal", {
+			name = L("Stat." .. best .. ".Name"),
+			n = Ui.number(if balance >= cost then cost else cost - balance),
+		})
+	end
+	local profile = Career.read(player)
+	return L(if profile and profile.Finishes > 0 then "MatchEnd.ShortcutHint" else "MatchEnd.DecisionHint")
+end
+
 local function refreshDecisions()
 	local t = workspace:GetAttribute("ReturnCountdown")
 	local choosing = canChoose()
@@ -644,12 +703,13 @@ local function refreshDecisions()
 				elseif choice == "lobby" then "MatchEnd.ChoiceLobby"
 				else "MatchEnd.ChoicePending"
 		)
-		-- Показываем, чем игрок помог больше всего. Толкавший кучу мог ничего не продать сам.
+		-- Помощь с кучами может относиться к тому же снегу. Она не прибавляется к срезу.
 		local cut = p:GetAttribute("SnowCut") or 0
 		local helped = p:GetAttribute("MatchAssisted") or 0
-		entry.status.Text = L(if helped > cut then "MatchEnd.Help" else "MatchEnd.Cut", {
-			vote = vote,
-			n = Ui.number(math.max(cut, helped)),
+		entry.status.Text = vote
+		entry.work.Text = L(if helped > 0 then "MatchEnd.Mixed" else "MatchEnd.Cut", {
+			n = Ui.number(cut),
+			help = Ui.number(helped),
 		})
 		entry.status.TextColor3 = if choice == "again" then C.greenDark else C.inkSoft
 		entry.icon.ImageColor3 = entry.status.TextColor3
@@ -663,12 +723,11 @@ local function refreshDecisions()
 		if failed then "MatchEnd.RetrySave" elseif again and choosing then "MatchEnd.Cancel" else "MatchEnd.PlayAgain"
 	)
 	Ui.setIcon(againButton.Icon, if failed then "Clock" elseif again and choosing then "Check" else "Play")
-	local profile = Career.read(player)
 	hint.Text = if failed
-		then L("MatchEnd.SaveFailed")
+		then L(if again then "MatchEnd.RetryAgainHint" else "MatchEnd.RetryLobbyHint")
 		elseif saving == "Saving" then L("MatchEnd.Saving")
-		elseif choosing and not again and profile and profile.Finishes > 0 then L("MatchEnd.ShortcutHint")
-		elseif choosing then L(if again then "MatchEnd.JoinedHint" else "MatchEnd.DecisionHint")
+		elseif choosing and not again then nextGoal()
+		elseif choosing then L("MatchEnd.JoinedHint")
 		elseif again then L("MatchEnd.Teleporting")
 		else L("MatchEnd.Returning")
 	hint.TextColor3 = if again and not saving then C.greenDark else C.inkSoft
@@ -733,7 +792,16 @@ local function addPlayer(p)
 		TextColor3 = C.inkSoft,
 		Parent = card,
 	}, { statusLimit })
+	local work = Ui.label({
+		Name = "Contribution",
+		Text = "",
+		TextScaled = true,
+		FontFace = Ui.Font.medium,
+		TextColor3 = C.inkSoft,
+		Parent = card,
+	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }) })
 	roster[p] = {
+		work = work,
 		statusLimit = statusLimit,
 		tape = tape,
 		card = card,
@@ -794,7 +862,7 @@ onOpen = function()
 	refreshCareer()
 	layoutPlayers()
 	reopenGui.Enabled = false
-	refreshDelivered()
+	refreshBreakdown()
 	setResultsOpen(true)
 	if presented then
 		settleResults()
@@ -884,7 +952,9 @@ end
 for _, row in ipairs(results) do
 	player:GetAttributeChangedSignal(row.attribute):Connect(refreshResults)
 end
-player:GetAttributeChangedSignal("SnowSold"):Connect(refreshDelivered)
-player:GetAttributeChangedSignal("MatchEndSold"):Connect(refreshDelivered)
-player:GetAttributeChangedSignal("MatchAssisted"):Connect(refreshDelivered)
+for _, key in { "SnowSold", "MatchEndSold", "MatchCashEarned", "FindCash", "TaskCash" } do
+	player:GetAttributeChangedSignal(key):Connect(refreshBreakdown)
+end
+player:GetAttributeChangedSignal("TaskCash"):Connect(refreshResults)
+player:GetAttributeChangedSignal("Crystals"):Connect(contributionChanged)
 onMatchState()

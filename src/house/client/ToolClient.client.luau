@@ -14,6 +14,7 @@ local GuiService = game:GetService("GuiService")
 
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
+local Guidance = require(snowGame:WaitForChild("Guidance"))
 local remotes = snowGame:WaitForChild("Remotes")
 local blowState = remotes:WaitForChild("BlowState")
 local toolClick = remotes:WaitForChild("ToolClick")
@@ -418,9 +419,7 @@ local useLabel = Ui.label({
 }, { Ui.corner(Ui.Radius.tag), Ui.border(2, Ui.Color.woodLight) })
 local function refreshTouchButton()
 	local usable, tool = currentUse()
-	local touch = UserInputService.TouchEnabled
-		or (RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true)
-	touchGui.Enabled = touch and usable and not blocked()
+	touchGui.Enabled = Guidance.inputMode() == Enum.PreferredInput.Touch and usable and not blocked()
 	illustration.Image = if tool and tool.TextureId ~= "" then tool.TextureId else config.BareTool.Icon
 	useLabel.Text = L(isClickMode(tool) and "Hud.Use.Tap" or "Hud.Use.Hold")
 end
@@ -525,8 +524,12 @@ player.CharacterAdded:Connect(watchCharacterTools)
 if player.Character then
 	watchCharacterTools(player.Character)
 end
-UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refreshTouchButton)
-workspace:GetAttributeChangedSignal("DebugTouchButton"):Connect(refreshTouchButton)
+Guidance.watchInput(function()
+	refreshTouchButton()
+	if heldInput and heldInput.UserInputType == Enum.UserInputType.Touch and not touchGui.Enabled then
+		releaseHeld()
+	end
+end)
 player:GetAttributeChangedSignal("ToolUpgrades"):Connect(refreshTouchButton) -- апгрейд «Удержание» меняет подпись
 
 -- Deactivated не приходит, если кнопку отпустили в меню Roblox или в другом окне

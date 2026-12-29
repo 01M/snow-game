@@ -69,6 +69,41 @@ local function purchaseSku(before, after): string
 	return "Unknown"
 end
 
+-- Keep first-trip overlap separate from the replay vote. No IDs in analytics.
+local CrewReplay = require(script.Parent:WaitForChild("CrewReplay"))
+local arrivals = CrewReplay.new()
+
+local function firstTrip(player: Player)
+	local info = CrewReplay.fromLobby(player:GetJoinData(), os.time())
+	if not info then
+		return
+	end
+	local result = arrivals.arrive(player.UserId, info)
+	if not result then
+		return
+	end
+	local sizes = { tostring(info.crewSize) }
+	if result.all then
+		Analytics.custom(player, "CrewTogether", 1, sizes)
+	end
+	if not result.first then
+		return
+	end
+	Analytics.custom(player, "TripLoaded", 1, sizes)
+	-- Time to the first credited portion, including work with the pusher.
+	local loaded = os.clock()
+	local connection: RBXScriptConnection?
+	local function checkCut()
+		if connection and (player:GetAttribute("SnowCut") or 0) > 0 then
+			connection:Disconnect()
+			connection = nil
+			Analytics.custom(player, "TripFirstCut", math.floor(os.clock() - loaded), sizes)
+		end
+	end
+	connection = player:GetAttributeChangedSignal("SnowCut"):Connect(checkCut)
+	checkCut()
+end
+
 local function onPlayerAdded(player: Player)
 	-- leaderstats появляются после загрузки сохранения (PlayerData может ждать блокировку)
 	local leaderstats = player:WaitForChild("leaderstats", 120)
@@ -78,6 +113,14 @@ local function onPlayerAdded(player: Player)
 	end
 	-- атрибуты инструментов ставит ToolServer в том же цикле, что и leaderstats — снимок берём чуть позже
 	task.wait()
+	if player.Parent ~= Players then
+		return
+	end
+	task.defer(function()
+		if player.Parent == Players then
+			firstTrip(player)
+		end
+	end)
 	Analytics.onboarding(player, "Arrived in match")
 
 	local function checkSnow()
@@ -132,6 +175,7 @@ end
 
 -- Не считаем выход из итогов, повторный выезд и незавершённую загрузку.
 Players.PlayerRemoving:Connect(function(player)
+	arrivals.leave(player.UserId)
 	local yard = workspace:FindFirstChild("SnowYard")
 	if not yard or workspace:GetAttribute("MatchState") ~= "playing" then
 		return

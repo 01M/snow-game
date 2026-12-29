@@ -31,6 +31,28 @@ invalid.TeleportData.replayId = "not a replay"
 assert(not CrewReplay.read(invalid) and not CrewReplay.read({}), "Missing session")
 assert(not CrewReplay.read(join(2, 3)) and not CrewReplay.read(join(2, 1.5)), "Bad counts")
 
+local lobby = {
+	SourcePlaceId = 91608833946402,
+	SourceGameId = game.GameId,
+	TeleportData = {
+		map = "House",
+		departure = { id = game:GetService("HttpService"):GenerateGUID(false), size = 2, sent = 100 },
+		tripId = "original",
+	},
+}
+local firstTrip = CrewReplay.new()
+local info = assert(CrewReplay.fromLobby(lobby, 100))
+assert(not CrewReplay.read(lobby) and not CrewReplay.fromLobby(join(2, 2), 100))
+assert(not assert(firstTrip.arrive(1, info)).all)
+lobby.TeleportData.tripId = "retry"
+assert(assert(firstTrip.arrive(2, assert(CrewReplay.fromLobby(lobby, 190)))).all)
+assert(not CrewReplay.fromLobby(lobby, 191) and not CrewReplay.fromLobby(lobby, 99), "Arrival window")
+lobby.TeleportData.departure.size = 5
+assert(not CrewReplay.fromLobby(lobby, 100), "Invalid departure size")
+lobby.TeleportData.departure.size = 2
+lobby.SourceGameId += 1
+assert(not CrewReplay.fromLobby(lobby, 100), "Different experience")
+
 local destination = CrewReplay.new()
 local otherServer = CrewReplay.new()
 local complete = assert(CrewReplay.read(join(source.size(), 4)))
@@ -64,4 +86,4 @@ local apart = assert(destination.arrive(10, unrelated))
 assert(apart.first and not apart.pair and not apart.all, "Disjoint visits")
 local backTogether = assert(destination.arrive(9, unrelated))
 assert(not backTogether.first and backTogether.pair and backTogether.all, "Two-person reunion")
-return "OK: solo, split servers, separate sessions, partial and full crew, delayed joins, rejoin, invalid data"
+return "OK: Lobby arrival and retry window, solo, split servers, separate sessions, partial and full crew, delayed joins, rejoin, invalid data"

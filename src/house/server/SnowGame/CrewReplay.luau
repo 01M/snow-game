@@ -18,6 +18,30 @@ local function validCount(n: any): boolean
 	return typeof(n) == "number" and n >= 1 and n <= 100 and n == math.floor(n)
 end
 
+local function validId(id: any): boolean
+	return typeof(id) == "string" and #id == 36 and string.match(id, "^%x+%-%x+%-%x+%-%x+%-%x+$") ~= nil
+end
+
+-- A Lobby departure is distinct from a results vote. Every passenger is expected,
+-- including those sent in a later attempt. Only count arrivals in the first 90s.
+function CrewReplay.fromLobby(join: any, now: number): Info?
+	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= 91608833946402 then
+		return nil
+	end
+	local data = join.TeleportData
+	if typeof(data) ~= "table" or data.map ~= "House" or typeof(data.departure) ~= "table" then
+		return nil
+	end
+	local trip = data.departure
+	if not validId(trip.id) or not validCount(trip.size) or trip.size > 4 then
+		return nil
+	end
+	if typeof(trip.sent) ~= "number" or trip.sent % 1 ~= 0 or trip.sent > now or now - trip.sent > 90 then
+		return nil
+	end
+	return { replayId = trip.id, crewSize = trip.size, confirmed = trip.size }
+end
+
 function CrewReplay.read(join: any): Info?
 	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then
 		return nil
@@ -28,9 +52,7 @@ function CrewReplay.read(join: any): Info?
 	end
 	local id = data.replayId
 	if
-		typeof(id) ~= "string"
-		or #id ~= 36
-		or not id:match("^%x+%-%x+%-%x+%-%x+%-%x+$")
+		not validId(id)
 		or not validCount(data.crewSize)
 		or not validCount(data.confirmed)
 		or data.confirmed > data.crewSize

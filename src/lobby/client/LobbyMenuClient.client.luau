@@ -10,11 +10,13 @@ local Lobby = ReplicatedStorage:WaitForChild("Lobby")
 local Maps = require(Lobby:WaitForChild("Maps"))
 local QueueAction = Lobby:WaitForChild("Remotes"):WaitForChild("QueueAction")
 local QueueFeed = require(Lobby:WaitForChild("QueueFeed"))
+local FriendPicker = require(Lobby:WaitForChild("FriendPicker"))
 local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale")).t
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local C = Ui.Color
 local myState, myPad = nil, nil
 local inviteState, inviteBusy = "checking", false
+local wantPicker, selectedGuest = false, nil
 local joinToken = 0
 local notice, noticeUntil = nil, 0
 local window, applyLayout, refresh
@@ -445,6 +447,38 @@ local list = Ui.new("ScrollingFrame", {
 	}),
 	Ui.new("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
 })
+local friendList = list:Clone()
+friendList.Name = "Friends"
+friendList.Visible = false
+friendList.Parent = mapPicker
+local promptInvite
+local showFriends
+local function closeFriends()
+	showFriends(false)
+	mapPicker.Visible = false
+	list.Visible = true
+end
+local function waiting()
+	return myState and myState.waiting and myState.ownerUserId == player.UserId
+end
+local function cancelWait()
+	selectedGuest = nil
+	QueueAction:FireServer("stopWaiting")
+end
+showFriends = FriendPicker(friendList, function(id)
+	if not waiting() or not friendList.Visible then
+		return
+	end
+	closeFriends()
+	if id then
+		selectedGuest = id
+		QueueAction:FireServer("selectFriend", id)
+		refresh()
+	else
+		cancelWait()
+		promptInvite()
+	end
+end)
 local mapCards = {}
 local function canEdit()
 	return myState and myState.ownerUserId == player.UserId and myState.phase == "setup"
@@ -539,7 +573,7 @@ refresh = function()
 	end
 	local edit = canEdit()
 	local teleporting = s.phase == "teleporting"
-	if not edit then
+	if not edit and not friendList.Visible then
 		mapPicker.Visible = false
 	end
 	main.Visible = not mapPicker.Visible
@@ -547,8 +581,8 @@ refresh = function()
 	settingsHeading.Text = L("Lobby.Menu.MatchSettings")
 	header.Title.Text = L("Lobby.Menu.Party", { count = #s.players, max = s.maxPlayers })
 	-- После подтверждения отсчёт остаётся только на кнопке. На корешке — номер грузовика.
-	Ui.setIcon(timerIcon, if s.phase == "setup" then "Clock" else "Map")
-	timerText.Text = if s.phase == "setup"
+	Ui.setIcon(timerIcon, if s.phase == "setup" and not s.waiting then "Clock" else "Map")
+	timerText.Text = if s.phase == "setup" and not s.waiting
 		then L("Lobby.Menu.AutoStart", { n = s.timeLeft })
 		else L("Lobby.Menu.Truck", { n = string.format("%02d", myPad) })
 	for i, slot in slots do
@@ -570,10 +604,12 @@ refresh = function()
 		slot.seat.BackgroundColor3 = if host then C.redDark elseif available then C.nightRaised else C.inkSoft
 		slot.frame.Border.Color = if host then C.goldDark else C.surfaceLine
 		slot.role.TextColor3 = if host then C.goldDark else C.inkSoft
-		Ui.setIcon(slot.fallback, if available then "Invite" else "Lock")
+		local reserved = s.waiting and i == #s.players + 1
+		Ui.setIcon(slot.fallback, if reserved then "Clock" elseif available then "Invite" else "Lock")
 		local member = id and Players:GetPlayerByUserId(id)
 		slot.name.Text = if id
 			then (member and member.DisplayName or L("Lobby.Menu.Player"))
+			elseif reserved then L("Lobby.Menu.Reserved")
 			else L(if available then "Lobby.Menu.OpenSlot" else "Lobby.Menu.ClosedSlot")
 		slot.name.TextColor3 = if id then C.ink else C.inkSoft
 		slot.name.FontFace = if id then Ui.Font.bold else Ui.Font.medium
@@ -588,21 +624,31 @@ refresh = function()
 		slot.fallback.ImageTransparency = if id then 0 elseif available then 0.14 else 0.35
 	end
 	membersLayout(window.layout())
+	local canWait = s.canWait and s.ownerUserId == player.UserId and inviteState == "ready"
 	Ui.setKind(
 		invite,
-		if inviteState == "ready" and not inviteBusy and not teleporting then "secondary" else "disabled"
+		if waiting() or (inviteState == "ready" and not inviteBusy and not teleporting) then "secondary" else "disabled"
 	)
 	setText(
 		invite,
 		L(
-			if inviteBusy or inviteState == "checking"
-				then "Lobby.Menu.Checking"
+			if waiting()
+				then "Lobby.Menu.StopWaiting"
+				elseif inviteBusy or inviteState == "checking" then "Lobby.Menu.Checking"
 				elseif inviteState == "unavailable" then "Lobby.Menu.InviteUnavailable"
+				elseif canWait then "Lobby.Menu.WaitForFriend"
 				else "Lobby.Menu.Invite"
 		)
 	)
-	inviteHint.Text = L(if notice and noticeUntil > os.clock() then notice else "Lobby.Menu.InviteGameHint")
-	inviteHint.TextColor3 = if notice and noticeUntil > os.clock() then C.redDark else C.inkSoft
+	local hint = if waiting()
+		then "Lobby.Menu.WaitHint"
+		elseif canWait then "Lobby.Menu.ReserveHint"
+		else "Lobby.Menu.InviteGameHint"
+	inviteHint.Text = L(if notice and noticeUntil > os.clock() then notice else hint)
+	inviteHint.TextColor3 = if notice == "Lobby.Menu.FriendAboard"
+		then C.green
+		elseif notice and noticeUntil > os.clock() then C.redDark
+		else C.inkSoft
 	local map = Maps.ById[s.mapId]
 	mapName.Text = map and L("Map." .. map.Id) or ""
 	mapLabel.Text = L("Lobby.Menu.SelectedMap")
@@ -611,7 +657,10 @@ refresh = function()
 	mapControl.Selectable = edit and #Maps.List > 1
 	capacityLabel.Text = L("Lobby.Menu.MaxPlayers")
 	countText.Text = tostring(s.maxPlayers)
-	Ui.setKind(minus, if edit and s.maxPlayers > math.max(1, #s.players) then "neutral" else "disabled")
+	Ui.setKind(
+		minus,
+		if edit and s.maxPlayers > #s.players + (if s.waiting then 1 else 0) then "neutral" else "disabled"
+	)
 	Ui.setKind(plus, if edit and s.maxPlayers < Maps.MaxPlayers then "neutral" else "disabled")
 	Ui.setKind(friends, if not edit then "disabled" elseif s.friendsOnly then "secondary" else "neutral")
 	Ui.setIcon(friends:FindFirstChild("Icon"), if s.friendsOnly then "Lock" else "Invite")
@@ -629,12 +678,13 @@ refresh = function()
 		leave:FindFirstChild("Text").TextColor3 = C.redDark
 		leave:FindFirstChild("Icon").ImageColor3 = C.redDark
 	end
-	Ui.setKind(start, if edit then "primary" else "disabled")
+	Ui.setKind(start, if edit and not s.waiting then "primary" else "disabled")
 	setText(
 		start,
 		L(
-			if s.phase == "starting"
-				then "Lobby.Menu.DepartsIn"
+			if s.waiting
+				then "Lobby.Menu.Waiting"
+				elseif s.phase == "starting" then "Lobby.Menu.DepartsIn"
 				elseif teleporting then "Lobby.Teleporting"
 				elseif not edit then "Lobby.Menu.WaitingHost"
 				else "Lobby.Menu.StartMatch",
@@ -642,8 +692,11 @@ refresh = function()
 		)
 	)
 	footnote.Text = L("Lobby.Menu.CloseHint")
-	setText(back, L("Lobby.Menu.BackToParty"))
-	pickerTitle.Text = L("Lobby.Menu.MapSelect")
+	setText(back, L(if friendList.Visible then "Lobby.Menu.StopWaiting" else "Lobby.Menu.BackToParty"))
+	pickerTitle.TextSize = if friendList.Visible then 19 else 24
+	pickerTitle.Text = if friendList.Visible
+		then L("Lobby.Menu.PickFriend", { n = s.timeLeft })
+		else L("Lobby.Menu.MapSelect")
 	for id, c in mapCards do
 		c.name.Text = L("Map." .. id)
 		c.check.Visible = id == s.mapId
@@ -655,7 +708,12 @@ refresh = function()
 		L("Lobby.Menu.Reopen", { map = map and L("Map." .. map.Id) or "", count = #s.players, max = s.maxPlayers })
 	)
 	window.setDefaultSelection(
-		if mapPicker.Visible then back elseif edit then start elseif not teleporting then leave else window.closeButton
+		if mapPicker.Visible
+			then back
+			elseif waiting() then invite
+			elseif edit then start
+			elseif not teleporting then leave
+			else window.closeButton
 	)
 	local chosen = GuiService.SelectedObject
 	if
@@ -785,11 +843,16 @@ mapControl.Activated:Connect(function()
 	end
 end)
 back.Activated:Connect(function()
+	local picking = friendList.Visible
+	if picking then
+		closeFriends()
+		cancelWait()
+	end
 	mapPicker.Visible = false
 	main.Visible = true
 	refresh()
 	if UserInputService.GamepadEnabled then
-		GuiService.SelectedObject = mapControl
+		GuiService.SelectedObject = if picking then invite else mapControl
 	end
 end)
 dock.Activated:Connect(function()
@@ -798,7 +861,7 @@ dock.Activated:Connect(function()
 	end
 end)
 minus.Activated:Connect(function()
-	if canEdit() and myState.maxPlayers > math.max(1, #myState.players) then
+	if canEdit() and myState.maxPlayers > #myState.players + (if myState.waiting then 1 else 0) then
 		QueueAction:FireServer("setMaxPlayers", myState.maxPlayers - 1)
 	end
 end)
@@ -812,34 +875,64 @@ friends.Activated:Connect(function()
 		QueueAction:FireServer("setFriendsOnly", not myState.friendsOnly)
 	end
 end)
-invite.Activated:Connect(function()
-	if not myState or myState.phase == "teleporting" or inviteBusy then
-		return
-	end
-	if inviteState ~= "ready" then
-		showNotice("Lobby.Hud.InviteUnavailable")
-		return
-	end
+promptInvite = function(userId, tag)
 	inviteBusy = true
 	local token = joinToken
 	refresh()
-	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player, userId)
 	if token ~= joinToken then
 		return
 	end
+	if userId and (not waiting() or selectedGuest ~= userId) then
+		inviteBusy = false
+		refresh()
+		return
+	end
 	local prompted = false
-	if ok and can and myState and myState.phase ~= "teleporting" then
-		prompted = pcall(SocialService.PromptGameInvite, SocialService, player)
+	if ok and can and myState and myState.phase ~= "teleporting" and window.isOpen() then
+		local options = Instance.new("ExperienceInviteOptions")
+		if userId then
+			options.InviteUser = userId
+			options.LaunchData = tag
+		end
+		prompted = pcall(SocialService.PromptGameInvite, SocialService, player, options)
 	end
 	inviteBusy = false
 	if not prompted then
-		inviteState = "unavailable"
-		showNotice("Lobby.Hud.InviteUnavailable")
+		if userId then
+			cancelWait()
+			showNotice("Lobby.Menu.FriendUnavailable")
+		else
+			showNotice("Lobby.Menu.InviteUnavailable")
+		end
 	end
 	refresh()
+end
+QueueAction.OnClientEvent:Connect(function(action, value, tag)
+	if action == "inviteReady" and waiting() and selectedGuest == value and not inviteBusy then
+		promptInvite(value, tag)
+	elseif action == "holdNotice" and myState then
+		wantPicker = false
+		showNotice(value)
+	end
+end)
+invite.Activated:Connect(function()
+	if not myState or myState.phase == "teleporting" then
+		return
+	end
+	if waiting() then
+		cancelWait()
+	elseif inviteBusy or inviteState ~= "ready" then
+		return
+	elseif myState.canWait and myState.ownerUserId == player.UserId then
+		wantPicker = true
+		QueueAction:FireServer("waitForFriend")
+	else
+		promptInvite()
+	end
 end)
 start.Activated:Connect(function()
-	if canEdit() then
+	if canEdit() and not myState.waiting then
 		QueueAction:FireServer("confirm")
 	end
 end)
@@ -859,6 +952,20 @@ QueueFeed.observe(function(padIndex, state)
 		joinToken += 1
 	else
 		return
+	end
+	if entered or not waiting() then
+		selectedGuest = nil
+		if friendList.Visible then
+			closeFriends()
+		end
+		if entered or not myState then
+			wantPicker = false
+		end
+	elseif wantPicker then
+		wantPicker = false
+		list.Visible = false
+		mapPicker.Visible = true
+		showFriends(true)
 	end
 	if entered then
 		notice, noticeUntil = nil, 0

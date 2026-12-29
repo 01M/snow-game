@@ -7,6 +7,7 @@ local HttpService = game:GetService("HttpService")
 
 local SaveStore = require(script.Parent:WaitForChild("Shared"):WaitForChild("SaveStore"))
 local Analytics = require(script.Parent:WaitForChild("Shared"):WaitForChild("Analytics"))
+local Seat = require(script.Parent:WaitForChild("TripSeat"))
 
 local LobbyFolder = ReplicatedStorage:WaitForChild("Lobby")
 local Maps = require(LobbyFolder:WaitForChild("Maps"))
@@ -23,6 +24,7 @@ local PAD_HEIGHT = 8 -- насколько выше площадки игрок 
 local pads = {}
 local trips = {} -- [player] = текущая попытка отправки, включая ожидание повтора
 local pendingQuick = {} -- запрос отменяется при любой успешной посадке
+local checkingInvite = {} -- любое самостоятельное попадание на площадку отменяет автопосадку
 
 local function resetPad(q)
 	q.phase = "empty"
@@ -32,6 +34,8 @@ local function resetPad(q)
 	q.mapId = Maps.List[1].Id
 	q.deadline = 0
 	q.friendsOnly = false
+	q.hold = nil
+	q.waitSpent = false
 end
 
 -- Друзья хозяина: IsFriendsWithAsync ждёт ответа, поэтому считаем в фоне и кэшируем.
@@ -94,6 +98,8 @@ local function snapshot(q)
 		mapId = q.mapId,
 		timeLeft = timeLeft,
 		friendsOnly = q.friendsOnly,
+		waiting = q.hold ~= nil,
+		canWait = Seat.canWait(q, os.clock()),
 	}
 end
 
@@ -119,21 +125,23 @@ local function removePlayer(q, player)
 	if #q.players == 0 then
 		resetPad(q)
 	elseif q.owner == player then
+		Seat.release(q, os.clock())
 		q.owner = q.players[1]
 	end
 	broadcast(q)
 end
 
 local function addPlayer(q, player)
-	local trip = trips[player]
-	if findPadOf(player) or (trip and not trip.waiting) then
+	if findPadOf(player) or trips[player] then
 		return
 	end
-	if q.phase == "teleporting" or #q.players >= q.maxPlayers then
+	local now = os.clock()
+	if not Seat.canBoard(q, player.UserId, now) then
 		pushOff(player, q)
 		return
 	end
-	if q.friendsOnly and q.owner then
+	local expected = Seat.expected(q, player.UserId, now)
+	if q.friendsOnly and q.owner and not expected then
 		local friend = isFriendOf(q.owner, player)
 		if friend == nil then
 			return -- ждём ответа, попробуем на следующей проверке
@@ -142,8 +150,12 @@ local function addPlayer(q, player)
 			return
 		end
 	end
-	trips[player] = nil -- игрок сел на другой рейс, даже если успеет выйти до повтора
+	if expected then
+		Seat.release(q, now)
+		QueueAction:FireClient(q.owner, "holdNotice", "Lobby.Menu.FriendAboard")
+	end
 	pendingQuick[player] = nil
+	checkingInvite[player] = nil
 	table.insert(q.players, player)
 	Analytics.onboarding(player, "Joined a pad")
 	if q.phase == "empty" then
@@ -178,16 +190,27 @@ end
 local function failed(player, trip, reason)
 	trips[player] = nil
 	releaseSeat(player)
+	QueueAction:FireClient(player, "tripFailed", reason)
 	Analytics.custom(player, "TripFailed", 1, { "ToMatch", reason, tostring(trip.size) })
 end
 
 -- Весь рейс и все его повторы идут в один reserved-сервер. Метка попытки нужна отдельно:
 -- TeleportInitFailed может принести копию TeleportOptions уже после новой посадки.
-local function sendGroup(map, group, reservation, size, retries)
+local function sendGroup(map, group, reservation, departure, retries)
 	local id = HttpService:GenerateGUID(false)
 	for _, player in group do
 		pendingQuick[player] = nil
-		trips[player] = { id = id, reservation = reservation, map = map, size = size, retries = retries }
+		trips[player] = {
+			id = id,
+			reservation = reservation,
+			map = map,
+			size = departure.size,
+			departure = departure,
+			retries = retries,
+		}
+		if retries > 0 then
+			QueueAction:FireClient(player, "retrySending")
+		end
 	end
 	-- В новом месте Studio не наследует TestSave исходного Workspace.
 	if SaveStore.TEST_SAVE then
@@ -200,7 +223,8 @@ local function sendGroup(map, group, reservation, size, retries)
 	local ok, err = pcall(function()
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerId = reservation
-		options:SetTeleportData({ map = map.Id, tripId = id })
+		-- The attempt changes on retry. The departure stays the same for every passenger.
+		options:SetTeleportData({ map = map.Id, tripId = id, departure = departure })
 		TeleportService:TeleportAsync(map.PlaceId, group, options)
 	end)
 	if not ok then
@@ -224,7 +248,9 @@ local function teleport(q)
 	for _, p in group do
 		Analytics.onboarding(p, "Teleport to match")
 	end
-	sendGroup(Maps.ById[q.mapId], group, HttpService:GenerateGUID(false), #group, 0)
+	local departure = { id = HttpService:GenerateGUID(false), size = #group, sent = os.time() }
+	Analytics.custom(group[1], "CrewDeparture", 1, { tostring(#group) })
+	sendGroup(Maps.ById[q.mapId], group, HttpService:GenerateGUID(false), departure, 0)
 end
 
 local INIT_FAILED_RETRIES = 2
@@ -245,9 +271,11 @@ TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage
 	end
 	trip.waiting = true
 	releaseSeat(player)
-	task.wait(if result == Enum.TeleportResult.Flooded then 15 else 2)
+	local delaySeconds = if result == Enum.TeleportResult.Flooded then 15 else 2
+	QueueAction:FireClient(player, "retryWaiting", trip.id, workspace:GetServerTimeNow() + delaySeconds)
+	task.wait(delaySeconds)
 	if trips[player] == trip and player.Parent == Players and not findPadOf(player) then
-		sendGroup(trip.map, { player }, trip.reservation, trip.size, trip.retries + 1)
+		sendGroup(trip.map, { player }, trip.reservation, trip.departure, trip.retries + 1)
 	end
 end)
 
@@ -271,9 +299,17 @@ end
 
 local function bestQueue(player)
 	local best, pending = nil, false
+	local now = os.clock()
 	for _, q in pairs(pads) do
 		local rank = PHASE_RANK[q.phase]
-		if not rank or #q.players >= q.maxPlayers then
+		if not rank or not Seat.canBoard(q, player.UserId, now) then
+			continue
+		end
+		if Seat.expected(q, player.UserId, now) then
+			return q, false
+		end
+		-- Быстрый старт не присоединяет постороннего к рейсу с долгим ожиданием друга.
+		if q.hold then
 			continue
 		end
 		if q.friendsOnly then
@@ -302,14 +338,17 @@ end
 
 local function quickPlay(player, request)
 	local now = os.clock()
-	if lastQuick[player] and now - lastQuick[player] < QUICK_COOLDOWN then
+	if typeof(request) ~= "number" or not (request >= 1 and request % 1 == 0) then
+		return
+	end
+	if findPadOf(player) or trips[player] then
+		return
+	end
+	if pendingQuick[player] or (lastQuick[player] and now - lastQuick[player] < QUICK_COOLDOWN) then
+		QueueAction:FireClient(player, "quickBusy", request)
 		return
 	end
 	lastQuick[player] = now
-	local trip = trips[player]
-	if findPadOf(player) or (trip and not trip.waiting) then
-		return
-	end
 	Analytics.custom(player, "QuickPlay")
 
 	-- Первый запрос дружбы ещё не даёт ответа. Проверяем заново и хозяина, и места,
@@ -328,6 +367,9 @@ local function quickPlay(player, request)
 		if moveOnPad(player, best) then
 			addPlayer(best, player)
 		end
+		if not findPadOf(player) then
+			QueueAction:FireClient(player, "quickBusy", request)
+		end
 		return
 	end
 
@@ -338,13 +380,87 @@ local function quickPlay(player, request)
 				if q.owner == player and (q.phase :: string) == "setup" then
 					startCountdown(q)
 				end
+			else
+				QueueAction:FireClient(player, "quickBusy", request)
 			end
 			return
 		end
 	end
-	if typeof(request) == "number" then
-		QueueAction:FireClient(player, "noFreePads", request)
+	QueueAction:FireClient(player, "noFreePads", request)
+end
+
+local function stopWaiting(q, message)
+	Seat.release(q, os.clock())
+	broadcast(q)
+	if message then
+		QueueAction:FireClient(q.owner, "holdNotice", message)
 	end
+end
+
+local function selectFriend(q, player, userId)
+	local hold = q.hold
+	if not hold or hold.checking or hold.guest or q.deadline <= os.clock() then
+		return
+	end
+	if
+		typeof(userId) ~= "number"
+		or not (userId > 0 and userId % 1 == 0 and userId <= 2 ^ 53 - 1)
+		or userId == player.UserId
+	then
+		return
+	end
+	hold.checking = true
+	local ok, friend = pcall(player.IsFriendsWithAsync, player, userId)
+	if q.hold ~= hold or q.owner ~= player or q.deadline <= os.clock() then
+		return
+	end
+	if not ok or not friend or Players:GetPlayerByUserId(userId) then
+		stopWaiting(q, "Lobby.Menu.FriendUnavailable")
+		return
+	end
+	for _, other in pads do
+		if Seat.expected(other, userId, os.clock()) then
+			stopWaiting(q, "Lobby.Menu.FriendUnavailable")
+			return
+		end
+	end
+	hold.guest = userId
+	QueueAction:FireClient(player, "inviteReady", userId, hold.tag)
+end
+
+-- LaunchData может прийти уже после появления персонажа. На другом сервере лобби
+-- не подбираем похожий рейс. Резерв существует только у конкретного хозяина.
+local function checkArrival(player)
+	local tag
+	local deadline = os.clock() + 10
+	while checkingInvite[player] and player.Parent == Players and not trips[player] and not pendingQuick[player] do
+		if not tag then
+			local data = player:GetJoinData().LaunchData
+			if not data or data == "" then
+				if os.clock() >= deadline then
+					break
+				end
+				task.wait(1)
+				continue
+			end
+			tag = data
+			if not Seat.isInvite(tag) then
+				break
+			end
+		end
+		-- Если данные пришли раньше персонажа, ждём его до конца этой брони.
+		local q, message = Seat.resolve(pads, player.UserId, tag, os.clock())
+		if not q then
+			QueueAction:FireClient(player, "inviteNotice", message)
+			break
+		end
+		if moveOnPad(player, q) then
+			addPlayer(q, player)
+			break
+		end
+		task.wait(CHECK_INTERVAL)
+	end
+	checkingInvite[player] = nil
 end
 
 -- Ограничение частоты QueueAction: каждое действие хозяина рассылается всем игрокам лобби
@@ -365,6 +481,14 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 	if w.count > ACTION_MAX_RATE then
 		return
 	end
+	if action == "cancelRetry" then
+		local trip = trips[player]
+		if trip and trip.waiting and value == trip.id then
+			trips[player] = nil
+			QueueAction:FireClient(player, "retryCancelled", value)
+		end
+		return
+	end
 	if action == "quickPlay" then
 		quickPlay(player, value)
 		return
@@ -382,15 +506,36 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 		return
 	end
 
-	-- остальное может только хозяин во время настройки; рассылка только если значение изменилось
-	if q.owner ~= player or q.phase ~= "setup" then
+	-- Одну паузу может взять и хозяин, начавший с быстрой посадки.
+	if q.owner ~= player then
+		return
+	end
+	if action == "waitForFriend" then
+		if Seat.begin(q, now, HttpService:GenerateGUID(false)) then
+			broadcast(q)
+		elseif not q.hold then
+			QueueAction:FireClient(
+				player,
+				"holdNotice",
+				if #q.players >= q.maxPlayers then "Lobby.Menu.TripFull" else "Lobby.Menu.TripGone"
+			)
+		end
+		return
+	elseif action == "stopWaiting" and q.hold then
+		stopWaiting(q)
+		return
+	elseif action == "selectFriend" then
+		selectFriend(q, player, value)
+		return
+	end
+	if q.phase ~= "setup" then
 		return
 	end
 	if action == "setMaxPlayers" then
 		if
 			typeof(value) == "number"
 			and value == math.floor(value)
-			and value >= math.max(1, #q.players)
+			and value >= Seat.minimum(q)
 			and value <= Maps.MaxPlayers
 			and value ~= q.maxPlayers
 		then
@@ -407,7 +552,7 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 			q.friendsOnly = value
 			broadcast(q)
 		end
-	elseif action == "confirm" then
+	elseif action == "confirm" and not q.hold then
 		startCountdown(q)
 	end
 end)
@@ -418,6 +563,7 @@ Players.PlayerRemoving:Connect(function(player)
 		removePlayer(q, player)
 	end
 	lastQuick[player] = nil
+	checkingInvite[player] = nil
 	pendingQuick[player] = nil
 	rateWindow[player] = nil
 	trips[player] = nil
@@ -433,6 +579,8 @@ local function joined(player)
 	for _, q in pairs(pads) do
 		QueueState:FireClient(player, q.index, snapshot(q))
 	end
+	checkingInvite[player] = true
+	task.spawn(checkArrival, player)
 end
 Players.PlayerAdded:Connect(joined)
 for _, player in Players:GetPlayers() do
@@ -475,7 +623,9 @@ RunService.Heartbeat:Connect(function(dt)
 		if q.phase == "setup" or q.phase == "starting" then
 			local left = math.ceil(q.deadline - os.clock())
 			if left <= 0 then
-				if q.phase == "setup" then
+				if q.hold then
+					stopWaiting(q, "Lobby.Menu.WaitExpired")
+				elseif q.phase == "setup" then
 					startCountdown(q)
 				else
 					task.spawn(teleport, q)

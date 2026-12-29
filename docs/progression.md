@@ -43,7 +43,7 @@ Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A full
 
 Each pile has at most one pusher. Two actively pushed piles stay separate. Releasing a pile clears its payee but preserves the snow's origins for the next player who takes or merges it.
 
-`MatchCashEarned` totals sales and find payouts. Task rewards and purchased Cash packs increase the spendable balance and their own counters. Spending leaves the earnings total intact.
+`MatchCashEarned` totals sales and find payouts. Task rewards and purchased Cash packs increase the spendable balance and their own counters. Spending leaves the earnings total intact. Results add `TaskCash` to `MatchCashEarned` and itemize the sources. Purchased packs do not count as earnings. Cash and equipment expire with the match.
 
 ## Crystals and career
 
@@ -104,7 +104,7 @@ The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An I
 | CashS, CashM | Match only | 300 or 1,100 Cash at face value. |
 | CashL | Hidden in both shops | Existing receipts for product `3723261166` still grant 3,600 Cash in a match. |
 | Boost | Both places | Adds 15 minutes to the later of the current Unix time and saved `BoostUntil`. |
-| Blizzard | Match only | Adds 10 minutes to the later of server time and `workspace.BlizzardUntil`. It affects the group in that server. |
+| Blizzard | Match only | Adds 10 minutes to the later of server time and `workspace.BlizzardUntil`. Applies only in that match. The offer closes at 90% field clearance. Closing the card does not cancel an active timer or change handling of pending receipts. |
 
 [ShopDelivery](../src/shared/server/ShopDelivery.luau) retries failed pass ownership checks up to three attempts. For developer products, only the server acknowledges receipts. A successful prompt starts a check against the player's `Delivered_<Key>` counter captured before purchase. The server advances it after confirming a new receipt in storage. Another Cash pack or a teammate's Blizzard cannot confirm the purchase. If delivery takes longer than 15 seconds, the shop keeps this item pending and unlocks other items. Late confirmations wait in order for the shop to be visible and the status line available.
 

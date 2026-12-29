@@ -50,7 +50,7 @@ if lobby then
 	assert(harbor:GetAttribute("AlpineRevision") == 1, "Install the alpine village and forest")
 	assert(harbor:GetAttribute("SkyRevision") == 1, "Install the summit sky")
 	assert(harbor:GetAttribute("ValleyRevision") == 1, "Install the high valley")
-	assert(harbor:GetAttribute("LakesideRevision") == 1, "Install the lakeside")
+	assert(harbor:GetAttribute("LakesideRevision") == 2, "Install Lakeside and update the train")
 	local starter = game:GetService("StarterPlayer")
 	assert(starter.CameraMaxZoomDistance == 22 and starter.CameraMinZoomDistance == 0.5, "Lobby zoom limits")
 	assert(path(starter, "StarterPlayerScripts.ArrivalView"):IsA("LocalScript"), "Sync the arrival camera")
@@ -185,7 +185,7 @@ if lobby then
 	local lakeside = path(harbor, "Lakeside")
 	local saved = path(storage, "_LakesideRollback")
 	assert(
-		#path(saved, "Poses"):GetChildren() == 23 and #path(saved, "Slopes"):GetChildren() == 46,
+		#path(saved, "Poses"):GetChildren() == 26 and #path(saved, "Slopes"):GetChildren() == 46,
 		"Check shore backup"
 	)
 	assert(
@@ -258,23 +258,34 @@ if lobby then
 		assert(moving:IsA("MeshPart") and moving.Anchored and not moving.CanCollide, name)
 		assert(typeof(moving:GetAttribute("Mount")) == "CFrame", name)
 	end
-	local vent = path(line, "Train.Exhaust")
-	local plume = path(vent, "Plume")
+	local train = path(line, "Train")
 	local rail = line:GetAttribute("Rail")
-	assert(
-		vent:IsA("Attachment")
-			and typeof(rail) == "CFrame"
-			and (rail:PointToObjectSpace(vent.WorldPosition) - Vector3.new(39, 9.54, 0)).Magnitude < 0.01,
-		"Check locomotive roof vent"
-	)
-	assert(
-		plume:IsA("ParticleEmitter")
-			and plume.Enabled
-			and not plume.LockedToPart
-			and plume.Rate > 0
-			and plume.Texture ~= "",
-		"Check train exhaust"
-	)
+	assert(typeof(rail) == "CFrame" and not train:FindFirstChild("Exhaust"), "Check train rig")
+	local function socket(name: string, pos: Vector3)
+		local anchor = path(train, name)
+		assert(
+			anchor:IsA("Attachment") and (rail:PointToObjectSpace(anchor.WorldPosition) - pos).Magnitude < 0.01,
+			name
+		)
+		return anchor
+	end
+	local glow = path(socket("HeadlightSpill", Vector3.new(55.5, 3.8, 0)), "Reflection")
+	assert(glow:IsA("PointLight") and not glow.Enabled and glow.Brightness > 0 and glow.Range > 7, "Headlight spill")
+	for name, side in { BogieLeft = -1, BogieRight = 1 } do
+		local anchor = socket(name, Vector3.new(46.67, 0.78, side * 3.72))
+		local dust = path(anchor, "Powder")
+		assert(
+			dust:IsA("ParticleEmitter")
+				and not dust.Enabled
+				and not dust.LockedToPart
+				and dust.Rate > 0
+				and dust.Lifetime.Max < 1
+				and dust.Texture ~= ""
+				and dust.EmissionDirection == Enum.NormalId.Front
+				and rail:VectorToObjectSpace(anchor.WorldCFrame.LookVector).Z * side > 0.5,
+			"Check wheel snow " .. name
+		)
+	end
 	for i = 1, 6 do
 		assert(typeof(line:GetAttribute("Guide" .. i)) == "Vector3", "Missing lift guide " .. i)
 		if i < 6 then
@@ -357,7 +368,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train exhaust, transit, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train lights and snow, transit, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 for _, prompt in active("PricePrompt", 4) do

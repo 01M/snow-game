@@ -18,7 +18,7 @@ local archive = storage:FindFirstChild(archiveName)
 local lake = scene:FindFirstChild("Lakeside")
 local train = scene.MountainLine.Train
 local revision = scene:GetAttribute("LakesideRevision")
-local installed = revision == 1
+local installed = revision == 1 or revision == 2
 assert(if installed then lake and archive else revision == nil and not lake and not archive, "Check Lakeside state")
 
 local function visual(part: Instance)
@@ -99,19 +99,133 @@ local rocks = {
 	outcrop(20, 97, 9.3, 4.7, 132, "Gneiss"),
 	outcrop(16, 96, 4.2, 2, 153, "Slate"),
 }
+-- All positions use the track frame from blender/harbor/rail.py. The imported
+-- mesh has a reversed local X axis. Stage the rig off-tree before swapping it.
+local function trainEffects(engine: MeshPart)
+	local mount = engine:GetAttribute("Mount")
+	assert(typeof(mount) == "CFrame", "Check train mount")
+	local function socket(name: string, pose: CFrame)
+		assert(not engine:FindFirstChild(name), name)
+		local anchor = Instance.new("Attachment")
+		anchor.Name = name
+		anchor:SetAttribute("LakesideSource", "Rail")
+		anchor.CFrame = mount:Inverse() * pose
+		return anchor
+	end
+
+	-- One soft pool just ahead of the two lamps catches the arch and rails.
+	local lamps = socket("HeadlightSpill", C(55.5, 3.8, 0))
+	local light = Instance.new("PointLight")
+	light.Name = "Reflection"
+	light.Enabled = false
+	light.Shadows = false
+	light.Color = Color3.fromRGB(255, 205, 143)
+	light.Range = 11.7
+	light.Brightness = 2.1
+	light.Parent = lamps
+
+	local function bogie(name: string, side: number)
+		local pos = V(46.67, 0.78, side * 3.72)
+		local anchor = socket(name, CFrame.lookAlong(pos, V(-0.32, 0.77, side)))
+		local snow = Instance.new("ParticleEmitter")
+		snow.Name = "Powder"
+		snow.Enabled = false
+		snow.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		snow.EmissionDirection = Enum.NormalId.Front
+		snow.Color = ColorSequence.new(Color3.fromRGB(216, 234, 250), Color3.fromRGB(250, 253, 255))
+		snow.LightInfluence = 0.42
+		snow.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.11, 0.32),
+			NumberSequenceKeypoint.new(0.48, 0.54),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		snow.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.84),
+			NumberSequenceKeypoint.new(0.32, 2.35, 0.4),
+			NumberSequenceKeypoint.new(1, 3.8),
+		})
+		snow.Speed = NumberRange.new(6, 8.4)
+		snow.Lifetime = NumberRange.new(0.48, 0.76)
+		snow.SpreadAngle = Vector2.new(16, 12)
+		snow.Rotation = NumberRange.new(0, 360)
+		snow.RotSpeed = NumberRange.new(-65, 65)
+		snow.Acceleration = V(0, -8, 0)
+		snow.Drag = 1.2
+		snow.Rate = 21
+		snow.Parent = anchor
+		return anchor
+	end
+	return { lamps, bogie("BogieLeft", -1), bogie("BogieRight", 1) }
+end
+
+local function savePose(p: MeshPart, parent: Instance)
+	local ref = Instance.new("ObjectValue")
+	ref.Name = p.Name
+	ref.Value = p
+	ref:SetAttribute("Pose", p.CFrame)
+	ref:SetAttribute("Size", p.Size)
+	ref.Parent = parent
+end
+
+local function installDeparture(poses: Instance)
+	-- The old hillside cut across the bore in front of its dark back wall.
+	-- Keep the rock summit fixed and leave the clearance above the arch intact.
+	local function findSlope(name: string, pos: Vector3): MeshPart
+		for _, p in slopes:GetChildren() do
+			if
+				p.Name == name
+				and p:IsA("MeshPart")
+				and (rail:PointToObjectSpace(p.Position) - pos).Magnitude < 0.05
+			then
+				visual(p)
+				return p
+			end
+		end
+		error("West portal: check " .. name)
+	end
+	local bank = findSlope("Terrace", V(-145, -21.5, 0))
+	local rock = findSlope("Rock", V(-146.86, 32.58, -0.42))
+	local cap = findSlope("Drift", V(-125.02, 17.44, -2.02))
+	local effects = trainEffects(train)
+	for _, p in { bank, rock, cap } do
+		savePose(p, poses)
+	end
+	bank.CFrame += rail:VectorToWorldSpace(V(-4.6, 0, 0))
+	rock.Size -= V(0, 6.6, 0)
+	rock.CFrame += V(0, 3.3, 0)
+	cap.CFrame += rail:VectorToWorldSpace(V(-2.8, 4.4, 0))
+	for _, anchor in effects do
+		anchor.Parent = train
+	end
+end
 local parents: { [string]: Instance } = { Square = square, Waterfront = water, Slopes = slopes }
 if archive and lake then
-	local vent = train:FindFirstChild("Exhaust")
-	assert(
-		vent
-			and vent:IsA("Attachment")
-			and vent:GetAttribute("LakesideSource") == "Plume"
-			and #vent:GetDescendants() == 1
-			and vent:FindFirstChildOfClass("ParticleEmitter"),
-		"Check locomotive exhaust"
-	)
+	local rig = {}
+	local function check(name: string, source: string, child: string, class: string)
+		local anchor = train:FindFirstChild(name)
+		assert(
+			anchor
+				and anchor:IsA("Attachment")
+				and anchor:GetAttribute("LakesideSource") == source
+				and #anchor:GetDescendants() == 1
+				and anchor:FindFirstChild(child)
+				and anchor[child]:IsA(class),
+			"Check locomotive " .. name
+		)
+		table.insert(rig, anchor)
+	end
+	if revision == 1 then
+		check("Exhaust", "Plume", "Plume", "ParticleEmitter")
+	else
+		assert(not train:FindFirstChild("Exhaust"), "Unexpected locomotive exhaust")
+		check("HeadlightSpill", "Rail", "Reflection", "PointLight")
+		check("BogieLeft", "Rail", "Powder", "ParticleEmitter")
+		check("BogieRight", "Rail", "Powder", "ParticleEmitter")
+	end
 	local restore = archive:FindFirstChild("Poses")
-	assert(restore and #archive:GetChildren() == 4 and #restore:GetChildren() == 23, "Check saved positions")
+	local expectedPoses = if revision == 1 then 23 else 26
+	assert(restore and #archive:GetChildren() == 4 and #restore:GetChildren() == expectedPoses, "Check saved positions")
 	local replacements =
 		{ square.Piazza, water.Inlet, assert(lake:FindFirstChild("Narrows")), assert(lake:FindFirstChild("Icefoot")) }
 	for _, p in replacements do
@@ -148,13 +262,23 @@ if archive and lake then
 		saved[p] = ref
 	end
 	if not REMOVE then
+		if revision == 1 then
+			installDeparture(restore)
+			rig[1]:Destroy()
+			scene:SetAttribute("LakesideRevision", 2)
+			game:GetService("ChangeHistoryService")
+				:SetWaypoint("Replace locomotive exhaust with snow and headlight spill")
+			return "Updated train and west portal"
+		end
 		return "Already installed"
 	end
 	for p, ref in saved do
 		p.Size = ref:GetAttribute("Size")
 		p.CFrame = ref:GetAttribute("Pose")
 	end
-	vent:Destroy()
+	for _, anchor in rig do
+		anchor:Destroy()
+	end
 	lake:Destroy()
 	square.Piazza:Destroy()
 	water.Inlet:Destroy()
@@ -252,12 +376,7 @@ copy("SCS Lakeshore", "Icefoot", C(-87.5, -1.010132, -8.122199) * flip, V(133, 1
 local moves: { [MeshPart]: { pose: CFrame, size: Vector3 } } = {}
 local function move(p: MeshPart, pose: CFrame, size: Vector3)
 	visual(p)
-	local ref = Instance.new("ObjectValue")
-	ref.Name = p.Name
-	ref.Value = p
-	ref:SetAttribute("Pose", p.CFrame)
-	ref:SetAttribute("Size", p.Size)
-	ref.Parent = poses
+	savePose(p, poses)
 	moves[p] = { pose = pose, size = size }
 end
 -- Spread the old solid tree curtain across the two slopes. Give the
@@ -313,53 +432,9 @@ for _, entry in rocks do
 	p.Parent = group
 end
 
--- The powered end is +39 along the track; the imported mesh faces the opposite way.
-local function exhaust(engine: MeshPart)
-	local mount = engine:GetAttribute("Mount")
-	assert(typeof(mount) == "CFrame" and not engine:FindFirstChild("Exhaust"), "Check locomotive")
-	local vent = Instance.new("Attachment")
-	vent.Name = "Exhaust"
-	vent.CFrame = mount:Inverse() * CFrame.new(39, 9.54, 0) * CFrame.Angles(0, 0, math.rad(38))
-	local steam = Instance.new("ParticleEmitter")
-	steam.Name = "Plume"
-	steam.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	steam.LockedToPart = false
-	steam.VelocityInheritance = 0
-	steam.LightInfluence = 0.24
-	steam.LightEmission = 0.03
-	steam.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(82, 82, 87)),
-		ColorSequenceKeypoint.new(0.31, Color3.fromRGB(115, 116, 121)),
-		ColorSequenceKeypoint.new(0.68, Color3.fromRGB(245, 242, 238)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(224, 233, 241)),
-	})
-	steam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.24),
-		NumberSequenceKeypoint.new(0.11, 0.12),
-		NumberSequenceKeypoint.new(0.46, 0.36),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	steam.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.9),
-		NumberSequenceKeypoint.new(0.22, 5.5, 0.65),
-		NumberSequenceKeypoint.new(0.62, 10, 1.45),
-		NumberSequenceKeypoint.new(1, 14),
-	})
-	steam.Speed = NumberRange.new(6.7, 8.3)
-	steam.Lifetime = NumberRange.new(2.65, 3.45)
-	steam.SpreadAngle = Vector2.new(9, 8)
-	steam.Rotation = NumberRange.new(0, 360)
-	steam.RotSpeed = NumberRange.new(-31, 32)
-	steam.Acceleration = rail:VectorToWorldSpace(V(-1.6, 0.24, 0.28))
-	steam.Rate = 13
-	steam.Parent = vent
-	return vent
-end
-
-local vent = exhaust(train)
-vent:SetAttribute("LakesideSource", "Plume")
+assert(not train:FindFirstChild("Exhaust"), "Unexpected locomotive exhaust")
+installDeparture(poses)
 backup.Parent = storage
-vent.Parent = train
 for p, target in stash do
 	p.Parent = target
 end
@@ -370,6 +445,6 @@ end
 group.Parent = scene
 tiles.Parent = square
 sheet.Parent = water
-scene:SetAttribute("LakesideRevision", 1)
+scene:SetAttribute("LakesideRevision", 2)
 game:GetService("ChangeHistoryService"):SetWaypoint("Winter harbor lakeside")
 return "Installed"

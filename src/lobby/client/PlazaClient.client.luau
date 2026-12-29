@@ -5,7 +5,44 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
 local TAG = "HarborLine"
+local WEST_PORTAL = -112
 local bindings: { [Instance]: RBXScriptConnection } = {}
+
+-- The lamps themselves are emissive. Only their bounce on the stone and the
+-- loose snow on the first stretch of track need a moving effect.
+local function departureEffects(train: MeshPart, mount: CFrame): ((number) -> ())?
+	local lamps = train:FindFirstChild("HeadlightSpill")
+	local left = train:FindFirstChild("BogieLeft")
+	local right = train:FindFirstChild("BogieRight")
+	if not (lamps and left and left:IsA("Attachment") and right) then
+		return nil -- The base railway also runs without the Lakeside detailing.
+	end
+	local glow = lamps:FindFirstChildOfClass("PointLight")
+	local leftSnow = left:FindFirstChildOfClass("ParticleEmitter")
+	local rightSnow = right:FindFirstChildOfClass("ParticleEmitter")
+	if not (glow and leftSnow and rightSnow) then
+		return nil
+	end
+	local axle = (mount * left.CFrame).X
+	local peak = glow.Brightness
+	return function(x: number)
+		local travel = x + axle - WEST_PORTAL
+		-- The nose clears the lip about five studs before the leading bogie.
+		local weight = math.clamp(math.min((travel + 20) / 9, (3 - travel) / 11), 0, 1)
+		if weight > 0 then
+			glow.Brightness = peak * weight * weight * (3 - 2 * weight)
+			glow.Enabled = true
+		elseif glow.Enabled then
+			glow.Enabled = false
+			glow.Brightness = peak
+		end
+		local spray = travel >= 0 and travel < 16
+		if leftSnow.Enabled ~= spray then
+			leftSnow.Enabled = spray
+			rightSnow.Enabled = spray
+		end
+	end
+end
 
 local function attach(line: Instance)
 	if bindings[line] or not line:IsDescendantOf(workspace) then
@@ -17,10 +54,7 @@ local function attach(line: Instance)
 	local up = line:FindFirstChild("Uphill") :: MeshPart
 	local down = line:FindFirstChild("Downhill") :: MeshPart
 	local trainMount = train:GetAttribute("Mount") :: CFrame
-	-- The vent is on the leading car. Older scenes can still run the line without it.
-	local vent = train:FindFirstChild("Exhaust")
-	local plume = vent and vent:FindFirstChildOfClass("ParticleEmitter")
-	local outletX = if vent and vent:IsA("Attachment") then (trainMount * vent.CFrame).X else 0
+	local departure = departureEffects(train, trainMount)
 	local upMount = up:GetAttribute("Mount") :: CFrame
 	local downMount = down:GetAttribute("Mount") :: CFrame
 
@@ -49,14 +83,11 @@ local function attach(line: Instance)
 	local function update()
 		local now = workspace:GetServerTimeNow()
 		-- Both ends of the bridge have a full train length of rock cover.
-		local x = math.min((now % 38) * 12.5 - 171, 171)
+		-- Start eight studs deeper so the light builds before the cab is visible.
+		local x = math.min((now % 38) * 12.5 - 179, 171)
 		train.CFrame = rail * CFrame.new(x, 0, 0) * trainMount
-		if plume then
-			-- Leave the last puffs outside the portals as the train enters the rock.
-			local outside = math.abs(x + outletX) < 106
-			if plume.Enabled ~= outside then
-				plume.Enabled = outside
-			end
+		if departure then
+			departure(x)
 		end
 		-- A reversible aerial tram. Decelerate into the terminal and pause inside.
 		local half = 36

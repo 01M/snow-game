@@ -312,6 +312,65 @@ if lobby then
 		assert(floor:IsA("BasePart") and floor.CanCollide, name)
 	end
 	active("SlideStart", 1)
+	local layer = path(harbor, "Walkable.HarborCollisions")
+	local collisionBackup = path(storage, "_HarborCollisionsRollback")
+	assert(
+		layer:GetAttribute("Revision") == 1 and collisionBackup:GetAttribute("Added") == #layer:GetChildren(),
+		"Harbor collisions"
+	)
+	assert(collisionBackup:GetAttribute("Count") == #collisionBackup:GetChildren(), "Collision backup")
+	for _, p in layer:GetChildren() do
+		assert(
+			p:IsA("BasePart") and p.Anchored and p.CanCollide and p.CanQuery and not p.CanTouch and p.Transparency == 1,
+			p.Name
+		)
+	end
+	local ray = RaycastParams.new()
+	ray.RespectCanCollide = true
+	local function contact(origin: Vector3, delta: Vector3, expected: string)
+		local hit = workspace:Raycast(origin, delta, ray)
+		assert(
+			hit and hit.Instance.Name == expected,
+			("Expected %s at %s, hit %s"):format(
+				expected,
+				tostring(origin),
+				if hit then hit.Instance.Name else "nothing"
+			)
+		)
+		return hit.Position
+	end
+	local v = Vector3.new
+	for _, xz in { { -51, 28 }, { -52, 51 }, { -34, 56.2 }, { 34, 61 }, { 48, 44 }, { 49, 27 } } do
+		contact(v(xz[1] - 2, 10, xz[2]), v(4, 0, 0), "FirTrunk")
+	end
+	local drifts = 0
+	for _, p in path(harbor, "Slopes"):GetChildren() do
+		if p:IsA("BasePart") and p.Name == "Drift" and p.CanCollide then
+			assert(p.Anchored and p.CanQuery and not p.CanTouch, "Snowbank flags")
+			drifts += 1
+		end
+	end
+	assert(drifts == 44, "Playable snowbanks")
+	-- Check the actual physical surface: a coarse bank hull can bridge the channel.
+	for x = -44, -9 do
+		for _, z in { 65, 68, 71 } do
+			contact(v(x, 24, z), v(0, -22, 0), "Chute")
+		end
+	end
+	contact(v(-41, 24, 60), v(0, -20, 0), "SlideBank")
+	contact(v(-34, 24, 77), v(0, -20, 0), "Stairs")
+	contact(v(-47, 28, 68), v(0, -10, 0), "Platform")
+	contact(v(-14, 12, -79), v(0, -14, 0), "VillageSteps")
+	contact(v(-14, 15, -92), v(0, -10, 0), "UpperLanding")
+	local bay = CFrame.new(51, 0, -73) * CFrame.Angles(0, math.rad(-19), 0)
+	for _, x in { -13, 13 } do
+		contact(bay * v(x, 4, 22), bay.LookVector * 10, "GarageDoor")
+	end
+	assert(not workspace:Blockcast(bay * CFrame.new(0, 4, 22), v(4, 4, 1), bay.LookVector * 15, ray), "Garage entrance")
+	contact(bay * v(0, 5, 7), v(0, -8, 0), "GarageFloor")
+	contact(v(-78, 6, -22), v(0, -8, 0), "Pier")
+	contact(v(-47.5, 6, -76), v(0, -8, 0), "Landing")
+	contact(v(-82, 5, -53), v(0, -10, 0), "Ice")
 	assert(path(harbor, "Square.Lodge.DailySpot.DailyPrompt"):HasTag("DailyPrompt"), "DailyPrompt")
 	active("QueueBoard", 5)
 	local seen = {}
@@ -345,6 +404,13 @@ if lobby then
 		assert(guards == 2, "Truck lining " .. index)
 		assert(not path(queue, "Truck"):FindFirstChild("Depot"), "Overlapping truck parts " .. index)
 		local base = pad.CFrame - Vector3.yAxis * pad.Position.Y
+		for _, x in { -6.3, 6.3 } do
+			local top = contact(base * v(x, 8, 0), v(0, -5, 0), "Rail")
+			assert(math.abs(top.Y - 5.9) < 0.02, "Truck side clearance " .. index)
+		end
+		contact(base * v(0, 7, 0), v(0, -6, 0), "Pad")
+		contact(base * v(0, 7, 9), v(0, -8, 0), "Ramp")
+		contact(base * v(0, 4, 0), base.LookVector * 6, "Headboard")
 		assert(
 			gear:IsA("MeshPart")
 				and (gear.Position - base * Vector3.new(0, 1.81035, -3.87343)).Magnitude < 0.01
@@ -383,7 +449,7 @@ if lobby then
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
 	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
-	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train lights and snow, transit, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
+	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train lights and snow, transit, harbor collisions, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
 local house = path(workspace, "Homestead")

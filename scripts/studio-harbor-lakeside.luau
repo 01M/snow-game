@@ -5,6 +5,9 @@ local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsEdit() and game.PlaceId == 91608833946402, "Lobby Edit only")
 local storage = game:GetService("ServerStorage")
 local scene = workspace.WinterHarbor
+if REMOVE then
+	assert(not scene.Walkable:FindFirstChild("HarborCollisions"), "Remove harbor collisions before Lakeside")
+end
 local slopes, woods = scene.Slopes, scene.Woods
 local square, water = scene.Square, scene.Waterfront
 local rail = scene.MountainLine:GetAttribute("Rail")

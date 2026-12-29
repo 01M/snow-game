@@ -5,7 +5,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 | Задача | Где искать |
 | --- | --- |
 | Перенести точку сдачи, лавку или калитку | [Участок House Map](#house-map) |
-| Установить или откатить оформление House Map | [Homestead](#homestead), [Snowline](#snowline), [SpringThaw](#springthaw), [Lamplight](#lamplight), [Skate](#skate). Откат в обратном порядке. |
+| Установить или откатить оформление House Map | [Homestead](#homestead), [Snowline](#snowline), [SpringThaw](#springthaw), [Lamplight](#lamplight), [Skate](#skate), [Alpine Service](#alpine-service). Откат в обратном порядке. |
 | Сопоставить инструмент, витрину и иконку | [Инструменты](#инструменты) |
 | Найти номер грузовика, площадку очереди и табло | [Депо Lobby](#lobby) |
 | Восстановить освещение или проверить покрытие | [Свет и материалы](#свет-и-материалы) |
@@ -15,7 +15,7 @@ House Map и Lobby входят в один experience `10769386775`. Парам
 
 Rojo управляет деревьями скриптов из [house.project.json](../house.project.json) и [lobby.project.json](../lobby.project.json). Сборка в CI не содержит расстановку из `Workspace`, свет, материалы, экземпляры в `ServerStorage` или свойства камеры игрока. Для их восстановления нужна копия соответствующего места. Олег делает резервные копии и публикует обе карты.
 
-При переносе старой сцены запускай файлы по одному в Edit после подключения Rojo. В House с AlpineEstate 9 сначала подготовь [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). Затем установи [Homestead](#homestead), [Snowline](#snowline), [SpringThaw](#springthaw), [Lamplight](#lamplight) и [Skate](#skate).
+При переносе старой сцены запускай файлы по одному в Edit после подключения Rojo. В House с AlpineEstate 9 сначала подготовь [двор и выезд](../scripts/studio-house-world.luau) и [вывески и шаблоны инструментов](../scripts/studio-house-signs.luau). Затем установи [Homestead](#homestead), [Snowline](#snowline), [SpringThaw](#springthaw), [Lamplight](#lamplight), [Skate](#skate) и [Alpine Service](#alpine-service).
 
 В Lobby сначала подготовь [грузовики и указатели](../scripts/studio-lobby-signs.luau) и [рекорды и маркер награды](../scripts/studio-lobby-extras.luau). Сверь [пакеты Winter Harbor](art.md#winter-harbor) и продолжи с нужного этапа.
 
@@ -28,12 +28,27 @@ Rojo управляет деревьями скриптов из [house.project.
 | `SkyRevision = 1` | [Дальний лес High Valley](art.md#дальний-лес-high-valley) |
 | `ValleyRevision = 1` | [Лёд, берега и площадь Lakeside](art.md#лёд-берега-и-площадь-lakeside) |
 | `LakesideRevision = 3` | [Коллизии лобби](#коллизии-лобби) |
+| `HarborCollisions.Revision = 2` | [Alpine Service](#alpine-service) |
 
 Каждый скрипт проверяет место и структуру объектов. На подготовленных картах повторный запуск оставляет их без изменений. В каждой карте запусти [проверку сцены](../scripts/studio-scene-check.luau) в Edit, затем проверь в Play оба места по отдельности с [TestSave](../CLAUDE.md#saves-and-testsave).
 
 На обеих картах в Edit включён стриминг с радиусами `64 / 1024` studs (`StreamingMinRadius / StreamingTargetRadius`). В House модель `Homestead.SnowBasin` использует `ModelStreamingMode.Persistent`. В Lobby старый город хранится в архиве, а для `WinterHarbor.MountainLine` выбран `Atomic`. На клиенте проверяй наличие отдельных витрин и подписей при подгрузке. Пустой `StarterGui` здесь нормален. Окна создаются клиентскими скриптами.
 
 Далее пути к объектам начинаются от `Workspace`, если служба не указана. Координаты даны в studs в порядке X, Y, Z. В таблицах размеры перечислены в том же порядке.
+
+## Alpine Service
+
+В каждой карте после её основных этапов помести один и тот же [пакет](art.md#alpine-service) `SCS Alpine Service` (модель `115506531961292`) в `ServerStorage`. В House дополнительно помести туда `SCS Canvas Workshop` (`112280896734856`). Оставь исходники и их связи с пакетами нетронутыми. В Edit запусти [studio-service.luau](../scripts/studio-service.luau) с `undo = false`. Установщик сверяет ID мешей и текстуру почты `99197699825543` или мастерской `131691541221732`, затем ставит копии без коллизий. Новая модель и папка `ServerStorage._BeforeService` получают одинаковый `SourceId`. При повторном запуске на готовой карте скрипт проверяет состояние и возвращает `Service already installed`.
+
+| Карта | В мире | В `_BeforeService` |
+| --- | --- | --- |
+| House | `Thaw.Supplies.Saddlery` с подвесным светильником и четыре меша в `AlpineEstate.Garden`. Камни, снег, ветки и стебли у садовой калитки сдвинуты к западу от петли. | Прежняя модель `Supplies` и четыре исходных меша сада |
+| Lobby | `WinterHarbor.Square.CalendarPost` с ящиком `Parcels` и флажком `Pennant`. [Подготовка рекордов](../scripts/studio-lobby-extras.luau) распознаёт стойку и пропускает создание старого маркера. | Прежний `DailyMarker` с дочерним `Gift` без активного тега |
+
+**Откат и повторная установка.** Запусти тот же файл с `undo = true` в нужной карте. Он возвращает исходные экземпляры и в Lobby восстанавливает тег на `Gift`. Для повторной установки или повторного импорта той же модели используй этот же скрипт с `undo = false`. При смене ID сверь исходник, установщик и [проверку сцены](../scripts/studio-scene-check.luau). Проверка рассчитана на обе готовые карты с Alpine Service.
+
+- В House сними Alpine Service до отката AlpineEstate и расстановки лавки. Их архивы ссылаются на прежние экземпляры. При полном откате следуй [порядку снятия оформления](#alpineestate).
+- В Lobby при полном откате сначала сними Alpine Service, затем [коллизии](#коллизии-лобби), Lakeside, High Valley и Summit. Верни старый маркер до замены `Lodge`. Если оставляешь прежний календарь, синхронизируй совместимую версию `LobbyHudClient` через Rojo. Текущий клиент меняет видимость флажка и не перекрашивает `Gift`.
 
 ## House Map
 
@@ -45,7 +60,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 1. Помести [восемь исходных моделей](art.md#homestead) непосредственно в `ServerStorage` House под именами из таблицы. Установщик находит меши по имени и назначает маски свечения копиям. Сохрани исходники без изменений.
 2. Выполни [studio-house-homestead.luau](../scripts/studio-house-homestead.luau) с `REMOVE = false`. Ожидаются 178 деталей, атрибут `Revision = 1` на `Workspace.Homestead` и архив `ServerStorage._HomesteadRollback`. Повторный запуск возвращает `Already installed`. Место публикует только Олег.
-3. В Edit запусти [проверку сцены](../scripts/studio-scene-check.luau) и [проверку участка](../scripts/studio-lot-check.luau). В Play с [TestSave](../CLAUDE.md#saves-and-testsave) проверь подсказки магазинов, расчищенные дорожки, лёд, подсветку зон и вид через дорогу.
+3. После установки всех слоёв до [Alpine Service](#alpine-service) включительно в Edit запусти [проверку сцены](../scripts/studio-scene-check.luau) и [проверку участка](../scripts/studio-lot-check.luau). В Play с [TestSave](../CLAUDE.md#saves-and-testsave) проверь подсказки магазинов, расчищенные дорожки, лёд, подсветку зон и вид через дорогу.
 
 | Внутри `Workspace.Homestead` | Что проверить |
 | --- | --- |
@@ -65,7 +80,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 1. В House Map в **Edit** проверь атрибут `Revision = 1` у `Workspace.Homestead`. Помести [три модели Snowline](art.md#snowline) в `ServerStorage` под именами из таблицы.
 2. Запусти [studio-house-snowline.luau](../scripts/studio-house-snowline.luau) с `REMOVE = false`. Проверь атрибут `SnowlineRevision = 1` у `Workspace.Homestead`, архив `ServerStorage._SnowlineRollback` и [вариант снега](#свет-и-материалы) в `MaterialService`.
-3. Установи [SpringThaw](#springthaw), [Lamplight](#lamplight) и [Skate](#skate) перед общей проверкой сцены. В Edit выполни [проверку участка](../scripts/studio-lot-check.luau), [проверку поверхности](../scripts/studio-snow-surface-check.luau) и [проверку зазоров при выезде](../scripts/studio-clearance-check.luau). Осмотри вход со спавна и из двора. Фонари должны стоять отдельно от ограды и створок.
+3. Установи [SpringThaw](#springthaw), [Lamplight](#lamplight), [Skate](#skate) и [Alpine Service](#alpine-service) перед общей проверкой сцены. В Edit выполни [проверку участка](../scripts/studio-lot-check.luau), [проверку поверхности](../scripts/studio-snow-surface-check.luau) и [проверку зазоров при выезде](../scripts/studio-clearance-check.luau). Осмотри вход со спавна и из двора. Фонари должны стоять отдельно от ограды и створок.
 4. В Play с [TestSave](../CLAUDE.md#saves-and-testsave) запусти на сервере [проверку маршрутов и поворота колёс](../scripts/studio-route-check.luau). На клиенте проверь следы под ногами и кромку свежего среза. Расчисти колеи и проследи за открытием ворот и поворотом машины на улицу. Лыжи есть только у выезжающей машины. Три припаркованные машины остаются на месте.
 
 | Где проверить | Ожидаемый результат в Edit |
@@ -83,7 +98,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 1. После Snowline в Edit добавь в `ServerStorage` [три пакета с материалами](art.md#springthaw) под именами из таблицы. Запусти [studio-house-thaw.luau](../scripts/studio-house-thaw.luau) с `REMOVE = false`. Ответ при первой установке — `SpringThaw installed`. При повторной — `Already installed`.
 2. В `Workspace.SpringThaw` проверь шесть закреплённых декоративных MeshPart. У `YardSoil` и `SideSoil` рабочая плоскость на Y = 1.017. `CourtFlags` и `WestFlags` лежат по контуру оригинальной кладки. `DrainCollars` охватывает три люка. `Rills` добавляет влажные участки. Объекты внутри пакетов остаются без изменений. Установщик приводит копии в сцене к игровому масштабу и поворачивает их на 180° вокруг Y.
-3. Старые плиты дёрна, три меша дорожек и `WetRing` первых трёх люков остаются прозрачными. У четвёртого люка окружение не меняется. Все четыре `Lid` остаются основными частями своих моделей. После установки [Lamplight](#lamplight) и [Skate](#skate) проверь [сцену](../scripts/studio-scene-check.luau), [участок](../scripts/studio-lot-check.luau), [зазоры](../scripts/studio-clearance-check.luau) и [срез](../scripts/studio-snow-surface-check.luau).
+3. Старые плиты дёрна, три меша дорожек и `WetRing` первых трёх люков остаются прозрачными. У четвёртого люка окружение не меняется. Все четыре `Lid` остаются основными частями своих моделей. После установки [Lamplight](#lamplight), [Skate](#skate) и [Alpine Service](#alpine-service) проверь [сцену](../scripts/studio-scene-check.luau), [участок](../scripts/studio-lot-check.luau), [зазоры](../scripts/studio-clearance-check.luau) и [срез](../scripts/studio-snow-surface-check.luau).
 4. В Play с TestSave проверь [ракурсы двора](house-visual-review.md) и `LocalSnow`. В детальном режиме у `Snow_Yard` и `Snow_SideYard` появляется по одной [влажной кромке](systems.md). На проезде и во дворе у катка её нет. При снятом `Workspace.ThawSurfaceY` эффект отключён.
 
 **Откат.** Сними [Skate](#skate) и [Lamplight](#lamplight). В Edit запусти установщик SpringThaw с `REMOVE = true`. Ожидается `Restored Snowline`. Храни `ServerStorage._ThawRollback` до отката. Скрипт сверит количество объектов, ссылки и установленные значения света и прозрачности, затем вернёт исходные значения, снимет `ThawSurfaceY` и уберёт созданную группу. Если свет меняли вручную, сначала сравни текущее значение c `Installed` и `Old` у соответствующего ObjectValue. При обновлении исходных пакетов повтори установку после отката.
@@ -92,7 +107,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 1. В Edit после [SpringThaw](#springthaw) запусти [studio-house-lamplight.luau](../scripts/studio-house-lamplight.luau) с `REMOVE = false`. Первый запуск возвращает `Lamplight installed`, повторный — `Already installed`. Пакет использует уже загруженный атлас Cedar из Homestead. Новых загрузок нет.
 2. В `Workspace.Lamplight` три группы с режимом `Atomic`. В `Porch` четыре окна над входом, подвесной светильник, балки, накладки двери и коврик. В `Workshop` свет над тремя инструментами, накладки вывески и фонарей. В `Sauna` освещённое окно, фурнитура двери и фонарь. Пять рисунков комнат взяты из [Cedar](../blender/homestead/chalet_texture.py) по сетке 6 × 6. Границы ячеек заданы долями атласа, поля в 10 пикселей отрезаны. Существующие переплёты находятся перед рисунком. При изменении развёртки обнови имена и номера ячеек установщика вместе с проверкой ID.
-3. Установи [Skate](#skate) и выполни [проверку сцены](../scripts/studio-scene-check.luau). Проверь с улицы, что подсвеченная штора выделяется среди холодных окон. На крыльце осмотри фонарь снизу. В Play проверь цены и доступ к инструментам, обе стороны ворот и чтение прогресса на двух языках. Верхние фрамуги и свет гаража остаются под управлением игры.
+3. Установи [Skate](#skate) и [Alpine Service](#alpine-service), затем выполни [проверку сцены](../scripts/studio-scene-check.luau). Проверь с улицы, что подсвеченная штора выделяется среди холодных окон. На крыльце осмотри фонарь снизу. В Play проверь цены и доступ к инструментам, замок со стороны подхода и чтение прогресса на двух языках. Верхние фрамуги и свет гаража остаются под управлением игры.
 
 **Откат.** Сначала сними [Skate](#skate). В Edit запусти тот же файл с `REMOVE = true` до снятия SpringThaw. При успехе получишь `Restored SpringThaw`. Сохраняй `ServerStorage._LamplightRollback`. Он хранит ссылки и значения изменённых свойств. Если вручную меняли яркость или цвет, сначала сверь их с `Installed` и `Old`. Клиентские подсказки и следы полозьев приходят с Rojo и работают независимо от оформления.
 
@@ -100,7 +115,7 @@ Rojo управляет деревьями скриптов из [house.project.
 
 1. После Lamplight в House Edit выполни [studio-house-skate.luau](../scripts/studio-house-skate.luau) с `REMOVE = false`. Ответы — `Skate installed` и `Already installed` при повторе. Скрипт создаёт только `Workspace.Skate`. Чертёж настила и рисунок льда воспроизводятся без загрузки ассетов.
 2. Модель загружается целиком. Для покрытия `Wash` скопирован контур `Homestead.Rink.PondGlass`, верх на Y = 1,128. Снизу виден исходный PBR. Девять досок из `SCS Valley Pine` доходят до снежного берега и оставляют место двум шайбам справа. Это декор без коллизий. За высоту находок на досках и льду отвечает [FindVisuals](../src/house/replicated/SnowGame/FindVisuals.luau).
-3. В Edit выполни [проверку сцены](../scripts/studio-scene-check.luau), [размещения находок](../scripts/studio-find-models-check.luau) и [проходов](../scripts/studio-lot-check.luau). В Play расчисти у лавок и перед воротами. Пока Backyard открыт, блики гирлянды выключены. После завершения посмотри от лавок и от ворот. Подсветку включает клиент [RinkGlints](../src/house/client/RinkGlints.client.luau) по тегам `SkateWash` и `RewardLight`.
+3. После [Alpine Service](#alpine-service) в Edit выполни [проверку сцены](../scripts/studio-scene-check.luau), [размещения находок](../scripts/studio-find-models-check.luau) и [проходов](../scripts/studio-lot-check.luau). В Play расчисти у лавок и перед воротами. Пока Backyard открыт, блики гирлянды выключены. После завершения посмотри от лавок и от ворот. Подсветку включает клиент [RinkGlints](../src/house/client/RinkGlints.client.luau) по тегам `SkateWash` и `RewardLight`.
 
 **Откат.** В Edit запусти тот же файл с `REMOVE = true`. Скрипт проверяет версию и количество потомков, снимает слой и возвращает `Restored Lamplight`. Ручные правки внутри модели сохрани отдельно до отката. Исходный лёд, лавки, шайбы, гирлянда и коллизии остаются на месте. Если слоя нет, клиент не строит блики.
 
@@ -116,7 +131,7 @@ Rojo управляет деревьями скриптов из [house.project.
 | `Blockout.Zones.Zone4_Backyard` | `0, 0.5, -113` | `120 × 1 × 54` |
 
 - Веранда и сарай относятся к первому этапу. Для настила веранды смотри `Blockout.PorchHub.PorchGround`, для мастерской — `ToolShop.Structure`. Условия раннего открытия проезда и остановки на 99% описаны в [механиках матча](systems.md#house-map-and-stage-gates).
-- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel`. [GateSignClient](../src/house/client/GateSignClient.client.luau) крепит замок к обеим сторонам коллизии через `PlayerGui`. Высоту задаёт верх `GateModel.Snow`. Сам меш слишком низкий для текста. Подсказка с процентом открывается в пределах 13 студов от центра меша и закрывается за 16 студов. Измеряется расстояние до персонажа. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
+- Под `Blockout.Fences` находятся `Gate_Driveway`, `Gate_SideYard` и `Gate_Backyard`. У каждого есть `GateModel`. [GateSignClient](../src/house/client/GateSignClient.client.luau) создаёт на закрытых воротах локальную модель `GateLock` без коллизии. Замок обращён к подходу, его высоту задаёт верх `GateModel.Snow`. Подсказка `BillboardGui` в `PlayerGui` появляется над створками, когда персонаж подходит к центру меша на 13 студов, и гаснет за 16 студов или при открытом окне. [Условие и процент](systems.md#full-cleanup) зависят от заказа. Сервер открывает вместе с воротами калитку `Shortcut_<зона>` в той же папке и скрывает `Blockout.SnowCaps.Gate_<зона>_Snow`. У калитки есть своя секция `Picket`. При переносе проверь проход через обе коллизии.
 - [DrivewayExit](../src/house/server/SnowGame/DrivewayExit.luau) сдвигает единственную секцию `Blockout.FenceModel.Picket` с тегом `DrivewayGate` при расчистке колей. `Blockout.Props.Car` загружается целиком (`Atomic`). Через две секунды после сигнала отключается `Car.Collision`. Соседние секции и декор уже стоят за пределами проезда в Edit.
 - Атрибут `YardSnowContacts` на `Workspace` хранит JSON со списком областей `[X, Z, радиус, сила затемнения]`. [SnowMeshClient](../src/house/client/SnowMeshClient.client.luau) применяет их ко всем полям с `GroundTopY = 1`. После переноса столбов, лавок или плавилки проверь примыкание снега. Игровую маску задают `Cuts` и детали с атрибутом `SnowBlock`.
 - Тег `RewardLight` связывает детали с [подсветкой зон](../src/house/client/RewardLightsClient.client.luau). У четырёх фонарей Driveway по порядку `Order` проставлены маски `RequiredRouteMask` со значениями 2, 1, 7 и 7. Распределение по `Zone` — Yard 6, Veranda 15, Shed 18, Driveway 4, SideYard 4, Backyard 22. В Backyard к четырём фонарям добавлены три пролёта по шесть ламп `AlpineEstate.Festoon.Filament`. У них `Order` от 5 до 22 и `OnColor = RGB(255, 218, 164)`. Шесть ламп несут `PointLight`, изначально выключенные. Свет окна бани и фонаря дровяника включён независимо от наград.
@@ -135,11 +150,11 @@ Rojo управляет деревьями скриптов из [house.project.
 | Дорожки и посадки | `Paving` — камни из трёх мешей `PathShale`, `PathSandstone` и `PathGranite`. `Footpaths` — плиты у коротких проходов и скамья за льдом. В `Garden` входят валуны `Erratics`, снег `RockCaps`, ветки `Willow` и стебли `Rush`. |
 | По периметру | До установки [Homestead](#homestead) в `Needles` находятся копии мешей ели из `Blockout.Trees` без коллизий. |
 
-В моделях `Pond`, `Paving` и `Garden` с режимом стриминга `Atomic` находятся девять копий MeshPart из [исходного пакета](#пакеты-и-старые-копии). Все закреплены, с выключенными `CanCollide`, `CanQuery` и `CanTouch`. При замене проверь совмещение камней с [рисунком снега](#свет-и-материалы) и высоту посадок у дровяника.
+В моделях `Pond`, `Paving` и `Garden` с режимом стриминга `Atomic` находятся девять MeshPart. Два меша льда и три меша дорожек взяты из `SCS Chalet Grounds`, четыре меша посадок заменяет [Alpine Service](#alpine-service). Все закреплены, с выключенными `CanCollide`, `CanQuery` и `CanTouch`. При замене проверь совмещение камней с [рисунком снега](#свет-и-материалы) и высоту посадок у дровяника.
 
 У бани и дровяника невидимые основания `Footprint` с `SnowBlock` удерживают игрока и кучи снаружи. Тег `SnowPileBarrier` для расчёта [движения куч](systems.md#piles-deposits-and-credit) назначает сервер при запуске. Для проверки проходов от спавна используй [проверку участка](../scripts/studio-lot-check.luau) в Edit или в начале TestSave. Она применяет сетку с шагом один stud без прыжков.
 
-Перед откатом участка сними [Skate](#skate), [Lamplight](#lamplight), [SpringThaw](#springthaw), [Snowline](#snowline) и [Homestead](#homestead). Сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. У изменённых плит имя прежнего материала записано в атрибуте `SurfaceMaterial` на ссылке `Original`.
+Перед откатом участка сними [Alpine Service](#alpine-service), [Skate](#skate), [Lamplight](#lamplight), [SpringThaw](#springthaw), [Snowline](#snowline) и [Homestead](#homestead). Сохрани `ServerStorage.AlpineEstateUndo`. В нём лежат ссылки `Original` с прежними свойствами и родителями, ссылки `Added` на добавленные объекты и прежний JSON `OldContacts`. У изменённых плит имя прежнего материала записано в атрибуте `SurfaceMaterial` на ссылке `Original`.
 
 Повторная установка поверх существующей возвращает `Already installed` даже при смене версии. Сначала сверь правки, сделанные после установки. Запусти сгенерированный установщик в Edit с `REMOVE = true` и проверь результат `Restored` перед [новой установкой](art.md#alpineestate). Простое удаление `AlpineEstate` оставит изменения оград, люков, фонарей и покрытия. При возврате старой карты отдельно согласуй версии `ZoneConfig`, `Routes` и `SnowMeshClient` в Rojo.
 
@@ -148,13 +163,13 @@ Rojo управляет деревьями скриптов из [house.project.
 | Узел | Привязка |
 | --- | --- |
 | Основная плавилка | `SnowYard.Snowmelter.SellZone`, центр `17, 4.5, -38`, размер `14 × 8 × 14`. У невидимой зоны выключены `CanCollide`, `CanTouch` и `CanQuery`. Сервер проверяет положение игрока относительно зоны. Под `SellZone` находится `IndustrialNameplate.Melter_Enamel.MelterNameplatePrint`. `Snowmelter` загружается вместе с надписью в режиме `Atomic`. |
-| Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). Шесть мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
+| Вторая плавилка | При `SideYard.State = active` или `finished` [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) создаёт `SnowYard.LateSnowDrop`. Центр зоны `-39, 4.5, -76`, размер `8 × 8 × 8`. Смещения печи и проталины заданы отдельно в [LateDrop](../src/house/replicated/SnowGame/LateDrop.luau). [LateDropClient](../src/house/client/LateDropClient.client.luau) привязывает пар к трубе и свет к топке. Коллизию задаёт `ReceiverBody`. Все 11 мешей берутся из [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx). |
 | Люки | В `SnowYard.Manholes` находятся четыре модели. В Yard — `Manhole1` (−14, 1.09, 8) и `Manhole2` (11, 1.09, −12), в SideYard — `Manhole3` (−46, 1.09, −24), в Backyard — `Manhole4` (30, 1.09, −114). У каждой сохрани `Lid` как `PrimaryPart`, а также `Rim` и `WetRing`. Указатель выбирает люк в открытой зоне кучи. Расчёт за кучу описан в [экономике](progression.md#cash-payouts). |
-| Рюкзак | Корпус — `Blockout.BackpackShop`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque` и `UpgradePrompt` с дистанцией 12. |
+| Рюкзак | Витрина — `Thaw.Supplies.Saddlery`, коллизия — `Blockout.BackpackShop.CollisionSlab`. Якорь — `SnowYard.UpgradeShop` в `-23.60, 4.40, -25.50`. Там находятся `CounterPlaque` и `UpgradePrompt` с дистанцией 12. |
 
 Все четыре пропуска доступны в окне магазина. Во дворе нет активных `ShopPass`. Резервные витрины с промптами и оформлением лежат в `ServerStorage._BeforeCrewYard.PassShowcase`. Восстановление архивной расстановки потребует соответствующей версии кода.
 
-[Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Если возвращаешь обе расстановки, сначала откати `AlpineEstate`, затем выполни скрипт лавки с `undo = true`. Оба меняют `YardSnowContacts`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
+[Скрипт расстановки](../scripts/studio-crew-yard.luau) запускается только в Edit на House. Он переносит лавку `Thaw.Supplies`, коллизии и прилавок к западной ограде, подводит дорожку к ступеням и обновляет примыкания снега. Повторный запуск оставляет готовую сцену на месте. Если возвращаешь обе расстановки, сначала сними [Alpine Service](#alpine-service) и откати [AlpineEstate](#alpineestate), затем выполни скрипт лавки с `undo = true`. Оба меняют `YardSnowContacts`. Для проверки подойди к прилавку лицом на запад. Проверь цену на эмали, покупку за Cash и свободный проход к инструментам.
 
 ### Инструменты
 
@@ -192,7 +207,7 @@ Rojo управляет деревьями скриптов из [house.project.
 - В мастерской `Revision = 2` освобождает стену с лопатами и вход. Край склона укорочен со стороны здания, скала смещена вместе с коллизией, фонарь стоит у левой створки, сугроб у правой. Если на `HarborCollisions` стоит `Revision = 1`, запусти тот же установщик без отката. Он обновит только мастерскую.
 - Верх бортов кузова в коллизии находится на Y = 5,9. При высоте видимого борта 2,5 studs персонаж мог перешагнуть его и случайно покинуть очередь. Площадки и трапы сохраняют прежнюю форму.
 
-В Edit выполни [проверку сцены](../scripts/studio-scene-check.luau). В Play пройди за лавками и павильоном, зайди в мастерскую, поднимись по обеим лестницам, скатись по жёлобу, вернись со льда и пройди по каждому трапу в обе стороны.
+Установи [Alpine Service](#alpine-service) и в Edit выполни [проверку сцены](../scripts/studio-scene-check.luau). В Play пройди за лавками и павильоном, зайди в мастерскую, поднимись по обеим лестницам, скатись по жёлобу, вернись со льда и пройди по каждому трапу в обе стороны.
 
 ### Грузовики
 
@@ -201,9 +216,13 @@ Rojo управляет деревьями скриптов из [house.project.
 | Часть | Назначение и контрольные значения в Edit |
 | --- | --- |
 | `Pad` | Игровая площадка размером `12 × 0.3 × 12`. Пять машин стоят на дуге радиусом 72 с центром `(0, 2.47, 49)`. Поворот по Y от №01 до №05 равен 30°, 15°, 0°, −15°, −30°. Середина №03 в `(0, 2.47, −23)`. `Pad` остаётся невидимым с `CanCollide = true`, индекс хранится в `QueueIndex`. |
-| `Sign` | Верхнее табло размером `6.8 × 3.4 × 0.16`, Y = 8,7. На `BoardGui.Board` находятся тег `QueueBoard` и тот же `QueueIndex`, что на площадке. [LobbySignsClient](../src/lobby/client/LobbySignsClient.client.luau) обновляет `Main`, `QueueStatus`, `QueueCount` и `ServiceLine` по данным [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau). |
+| `Sign` | Верхнее табло размером `6.8 × 3.4 × 0.16`, Y = 8,7. На `BoardGui.Board` находятся тег `QueueBoard` и тот же `QueueIndex`, что на площадке. [LobbySignsClient](../src/lobby/client/LobbySignsClient.client.luau) обновляет `Main`, `QueueStatus`, `QueueCount`, `ServiceLine` и добавляет `SeatCaption` при загрузке табло. Число свободных мест рассчитывается по данным [QueueFeed](../src/lobby/replicated/Lobby/QueueFeed.luau). |
 | `Truck` | В `Metal` собраны шасси, настил и трап. В `ThawFleet.Presswork` находятся `Body` (кабина), `Rack` (кузов) и `Yellow` (отвал). `FleetPlate.Fleet.Number` в этой же папке хранит видимый в Edit номер 01–05. Рабочий свет собран в `ThawFleet.WorkLamp`. |
 | `TruckCollision` | Отдельные детали кузова, кабины, бортиков, колёс и трапа `Ramp`. При визуальной тряске машины игрок стоит на этой геометрии. |
+
+В Play [подробную подпись](systems.md#lobby-and-departure) показывает только ближайший трап. Порог — 27 studs от `Camera.Focus.Position` до `Sign`. У выбранной машины преимущество в 3 studs при сравнении расстояний. На пустой машине появляются «Выбери карту» и «Зайди в кузов», на занятой к заказу добавляется название карты. Проверь переход между соседними трапами и приближение камеры на месте. Само изменение масштаба не должно переключать табло.
+
+На телефоне в альбомной ориентации проверь номера 01 и 03 со спавна и с трапа. На невысоком экране четыре марки занимают один ряд между верхней панелью Roblox и кошельком. При зазоре меньше 228 пикселей ряд опускается под панель. Минимальный размер кнопки — 54 × 54 пикселя. В портретной ориентации марки расположены над билетом. Проверь доступ к джойстику и броску снежка.
 
 У `Truck.Beacon.PointLight` и `Truck.Metal.Exhaust.ParticleEmitter` начальное состояние выключено. В ожидании освещён кузов №03. Вход на площадку включает рабочий свет своей машины. При отсчёте запускается `Truck.Metal.Motor.Ignition` (`AudioPlayer`, `9125350177`). При выходе игрок оказывается на 15 studs по локальной оси +Z от центра площадки. Эффектами отправления управляет [LobbyTruckClient](../src/lobby/client/LobbyTruckClient.client.luau). Старые кассеты и врезной экран третьего грузовика хранятся в `ServerStorage._LobbySignsRollback.RetiredTruckDisplays`.
 
@@ -221,12 +240,14 @@ Rojo управляет деревьями скриптов из [house.project.
 | --- | --- |
 | Магазин | `LeftStalls.ShopStall.ShopPromptAttachment.ShopPrompt` в `39, 9.4, 35` |
 | Улучшения | `LeftStalls.UpgradeStall.StatsPromptAttachment.StatsPrompt` в `39, 9.4, 49` |
-| Календарь | `Workspace.WinterHarbor.Square.Lodge.DailySpot` в `-31.65, 10.2, 45.85`, внутри `DailyPrompt` и `DailyMarker.Gift` с тегом `DailyMarker` на `Gift` |
+| Календарь | `Workspace.WinterHarbor.Square.Lodge.DailySpot` в `-31.65, 10.2, 45.85` сохраняет `DailyPrompt`. Тег `DailyMarker` стоит на `WinterHarbor.Square.CalendarPost.Pennant`. |
 | Рекорды | Тег `RecordsBoard` на `Records.Board.LobbySignArt.Record_Print.RecordsGui`. [LobbyRecordsClient](../src/lobby/client/LobbyRecordsClient.client.luau) заполняет восемь подготовленных строк. |
 | Три вывески | У лавок и `RightArea.Stage` постоянная печать `LobbyPrint.Title` с тегом `Localized` расположена на поверхности `LobbySignArt`. Тег `LobbySignFace` стоит на двух `Kiosk_Print` и одном `Gazebo_Print`. |
 | Горка | `World.Hill.Slide` содержит восемь `Chute`. Точка старта `RagdollStart` в `-40, 21.4, 68` помечена тегом `SlideStart`. Склон, ограда, ворота и санки лежат в `WinterHarbor.Square`. |
 
-В `SoundService.LobbyMusic` поле `SoundId` пустое. [LobbyHudClient](../src/lobby/client/LobbyHudClient.client.luau) добавляет кнопку музыки только с заполненным ID. Шум ветра и отклик меню идут через [Soundscape](../src/shared/replicated/Ui/Soundscape.luau).
+[LobbyHudClient](../src/lobby/client/LobbyHudClient.client.luau) показывает флажок каждому игроку отдельно. При `DailyReady = true` у `Pennant.LocalTransparencyModifier` значение 0, иначе 1. После подгрузки стойки клиент применяет настройку заново. Ящик и посылка видны постоянно. В Edit флажок не отражает состояние профиля.
+
+В `SoundService.LobbyMusic` поле `SoundId` пустое. Клиент добавляет кнопку музыки только с заполненным ID. Шум ветра и отклик меню идут через [Soundscape](../src/shared/replicated/Ui/Soundscape.luau).
 
 ## Свет и материалы
 
@@ -303,12 +324,14 @@ Rojo управляет деревьями скриптов из [house.project.
 
 | PackageId из Edit | Расположение связанной копии |
 | --- | --- |
+| `115506531961292` | Обе карты, `ServerStorage.SCS Alpine Service`. [Почтовый ящик и посадки](#alpine-service). Первая лавка в пакете не используется. |
+| `112280896734856` | House, `ServerStorage.SCS Canvas Workshop`, меш `114074386988012` в `Thaw.Supplies.Saddlery`. |
 | `123181717725896` | House, `Blockout.Town`, 22 MeshPart. После установки [Homestead](#homestead) ищи модель в `ServerStorage._HomesteadRollback`. В Lobby — `ServerStorage._HarborRollback.Retired.Town` |
 | `107895758551723` / `88091793935120` | Обе карты, `ServerStorage.ValleyKits.Nature` / `Fences` |
 | `102254115640440` | Обе карты, `ServerStorage.FestivalKits.SCS Snow Day Helper` |
 | `125498268351522` / `79641625364170` | House, движок и снегоуборщик, на полках и в `ServerStorage.SnowTools` |
 | `140344362253654` | House, `ServerStorage.SCS Valley Tool Workshop` |
-| `104979332057950` | House, `ServerStorage.SCS Chalet Grounds`. Исходник `Grounds.glb` с девятью мешами хранится без правок. В [AlpineEstate](#alpineestate) стоят копии его деталей. Их общие габариты после установки равны 90,68 × 3,56 × 161,45 studs (XYZ), всего 22 548 треугольников. |
+| `104979332057950` | House, `ServerStorage.SCS Chalet Grounds`. Исходник `Grounds.glb` с девятью мешами хранится без правок. У девяти исходных копий до установки [Alpine Service](#alpine-service) общие габариты равны 90,68 × 3,56 × 161,45 studs (XYZ), всего 22 548 треугольников. |
 | `80920324194926` | House, `ServerStorage.FestivalKits.SCS Alpine Tool Workshop` |
 | `110345426374737` | House, `ServerStorage._BeforeThaw.ChaletDetails` |
 | `125128501349716` / `120478316514040` | Lobby, `ServerStorage.SCS Valley Service Fleet` / `SCS Motor Pool Apron` |

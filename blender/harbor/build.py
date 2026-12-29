@@ -25,11 +25,17 @@ out = Path(sys.argv[sys.argv.index('--')+1])
 out.mkdir(parents=True,exist_ok=True)
 detail = 'detail' in sys.argv
 awards = 'awards' in sys.argv
+service = 'service' in sys.argv
+canvas = 'canvas' in sys.argv
 bundle = 'Promenade' if detail else 'Lakeside'
 texture = 'Ironwood' if detail else 'Morning'
 if awards:
     bundle,texture = 'Clubhouse','Podium'
 palette = {}
+if service:
+    bundle,texture = 'Service','WaxedCanvas'
+if canvas:
+    bundle,texture = 'Saddlery','Oilcloth'
 unit = .28
 tile = 64
 columns = 16
@@ -85,7 +91,7 @@ def atlas():
     bs = mat.node_tree.nodes.get('Principled BSDF')
     bs.inputs['Roughness'].default_value = .73
     mat.node_tree.links.new(tex.outputs['Color'],bs.inputs['Base Color'])
-    if detail or awards:
+    if detail or awards or service or canvas:
         return
     # One low resolution mask isolates lanterns and panes without brightening timber or snow.
     lamps = {'FFE1A6':.77,'F2AD68':.73,'FFE2A6':1.,'FFCF78':.85,'E2A261':.74,'FFF2CB':1.,'FFE2A3':.26}
@@ -182,7 +188,22 @@ if detail:
 if awards:
     import honors, trophies, chute, banks
     parts = [honors.lodge,trophies.trophies,trophies.medals,chute.startgate,chute.sled,banks.bank,banks.piste]
+if service:
+    import workbench
+    parts = [workbench.parcels, workbench.pennant]
+if canvas:
+    import workbench
+    parts = [workbench.saddlery]
 items = dict(finish(fn,i) for i,fn in enumerate(parts))
+if service:
+    sys.path.insert(0,str(here.parent/'estate'))
+    import surface
+    # Replay the 126 blade arcs before the original seeded rock scatter.
+    for _ in range(126*8):
+        surface.rand(0,1)
+    surface.beds(clear_gate=True)
+    for name, spec in surface.specs.items():
+        items[bpy.data.objects[name]] = spec
 lib.check_normals(list(items))
 print(len(palette),'swatches')
 atlas()

@@ -548,7 +548,7 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 		color = color:Lerp(COLOR_FRESH, math.min(rim * 5, 0.3))
 	end
 	if event and z.highlight and z.highlight[i] and shown > 0 then
-		color = color:Lerp(Weather.colors[event.kind], 0.48)
+		color = color:Lerp(Weather.colors[event.kind], if event.kind == "Aurora" then 0.16 else 0.48)
 	end
 	y = SnowRelief.settle(y, z.limits[i])
 	return z.offset + Vector3.new(x, y, zz), color
@@ -645,7 +645,9 @@ local function drawRow(z, iz: number)
 			count += 1
 			local part = row[count] or coverPart()
 			local tint = if previous == MIN_VISIBLE_HEIGHT + Y_LIFT then COLOR_HOLLOW else COLOR_FRESH
-			part.Color = if marked then tint:Lerp(Weather.colors[event.kind], 0.48) else tint
+			part.Color = if marked
+				then tint:Lerp(Weather.colors[event.kind], if event.kind == "Aurora" then 0.16 else 0.48)
+				else tint
 			part.Size = Vector3.new(x1 - x0, previous, z1 - z0)
 			part.Position = Vector3.new(wx + (x0 + x1) / 2, z.zc.GroundTopY + previous / 2, wz + (z0 + z1) / 2)
 			if not row[count] then

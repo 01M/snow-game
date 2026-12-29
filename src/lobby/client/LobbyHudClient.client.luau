@@ -229,10 +229,9 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 end)
 
 local function updateMarker(marker: Instance)
-	if marker:IsA("Frame") then
-		local ready = player:GetAttribute("DailyReady") == true
-		marker.BackgroundColor3 = if ready then C.red else C.nightRaised
-		marker.BackgroundTransparency = if ready then 0.04 else 0.28
+	if marker:IsA("MeshPart") then
+		-- Only the player's own unclaimed delivery has a pennant out.
+		marker.LocalTransparencyModifier = if player:GetAttribute("DailyReady") == true then 0 else 1
 	end
 end
 
@@ -374,21 +373,23 @@ local function fitNavigation()
 	local bottom = if touch then 166 else 36
 	local verticalSpace = viewport.Y - top - bottom
 	local horizontal = portrait or verticalSpace < (LENGTH + 52) * scale or viewport.X < 520
-	local half = LENGTH * scale * 0.5
-	local limit = viewport.X - right.AbsoluteSize.X - 30 - half
-	local fits = limit >= left + half
-	local gridTop = top + 10
-	local gridPitch = STAMP + 12
-	local gridSide = gridPitch + STAMP
-	-- Leave the bottom 104 px to the thumbstick and a few extra pixels
-	-- around the tilted paper. Keep enough room to read the four captions.
-	local gridScale = math.min(math.max(scale, 0.8), (viewport.Y - gridTop - 104) / (gridSide + 8))
-	local grid = horizontal
-		and viewport.X > viewport.Y
-		and not fits
-		and gridScale >= 0.6
-		and (walletTop == 12 or viewport.X - right.AbsoluteSize.X > gridSide * gridScale + 42)
-	navScale.Scale = if grid then gridScale else scale
+	-- A second row of stamps at the left edge used to cover truck 01.
+	-- Prefer a single row in the top bar gap. On shorter phones use the
+	-- sky below it, clear of the fleet, thumbstick and throw control.
+	local available = viewport.X - right.AbsoluteSize.X - 30 - left
+	-- A 54 px stamp still has a full touch target. Moving the row below
+	-- the wallet would cover 02–04 as the character walks up the ramp.
+	local fits = available >= LENGTH * math.min(scale, 0.5)
+	local rowTop = if fits then 12 else math.max(top, walletTop + right.AbsoluteSize.Y) + 10
+	if horizontal and not portrait then
+		if fits then
+			scale = math.min(scale, available / LENGTH)
+		else
+			local aboveTrucks = (viewport.Y * 0.34 - rowTop) / (STAMP + 12)
+			scale = math.min(scale, math.max(0.5, aboveTrucks))
+		end
+	end
+	navScale.Scale = scale
 	ribbon.Visible = not horizontal
 	if portrait then
 		-- The depot numbers sit directly beneath the wallet in portrait.
@@ -399,18 +400,12 @@ local function fitNavigation()
 		nav.AnchorPoint = Vector2.new(0.5, 1)
 		nav.Position = UDim2.new(0.5, 0, 1, -reserve - ticketHeight - 16)
 		toasts.holder.Position = UDim2.new(0.5, 0, 0, top + right.AbsoluteSize.Y + 18)
-	elseif grid then
-		nav.Size = UDim2.fromOffset(gridSide, gridSide)
-		nav.AnchorPoint = Vector2.zero
-		nav.Position = UDim2.fromOffset(12, gridTop)
-		toasts.holder.Position = UDim2.new(0.5, 0, 0, gridTop + STAMP * scale + 12)
 	elseif horizontal then
-		local x = if fits then math.clamp(viewport.X / 2, left + half, limit) else viewport.X / 2
-		local y = if fits then 12 else math.max(top, walletTop + right.AbsoluteSize.Y) + 8
+		local x = if fits then left + available / 2 else viewport.X / 2
 		nav.Size = UDim2.fromOffset(LENGTH, STAMP)
 		nav.AnchorPoint = Vector2.new(0.5, 0)
-		nav.Position = UDim2.fromOffset(math.round(x), y)
-		toasts.holder.Position = UDim2.new(0.5, 0, 0, y + STAMP * scale + 12)
+		nav.Position = UDim2.fromOffset(math.round(x), rowTop)
+		toasts.holder.Position = UDim2.new(0.5, 0, 0, rowTop + STAMP * scale + 12)
 	else
 		local verticalHalf = (LENGTH + 52) * scale * 0.5
 		local center = math.clamp(viewport.Y / 2, top + verticalHalf, viewport.Y - bottom - verticalHalf)
@@ -422,10 +417,7 @@ local function fitNavigation()
 	for index, button in stamps do
 		local shift = if index % 2 == 0 then 3 else -3
 		local center = (index - 1) * PITCH + STAMP / 2
-		button.Position = if grid
-			then UDim2.fromOffset((index - 1) % 2 * gridPitch + STAMP / 2, (index - 1) // 2 * gridPitch + STAMP / 2)
-			elseif horizontal then UDim2.new(0, center, 0.5, shift)
-			else UDim2.new(0.5, shift, 0, center)
+		button.Position = if horizontal then UDim2.new(0, center, 0.5, shift) else UDim2.new(0.5, shift, 0, center)
 	end
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitNavigation)

@@ -13,6 +13,7 @@
 | Изменить предмет или декорации | [blender](../blender/) | Меши и точки привязки в соответствующей карте |
 | Изменить участок House | [Генератор AlpineEstate](#alpineestate) | [Модели, коллизии и калитки](studio-world.md#alpineestate) в House Map |
 | Изменить оформление House Map | [Сборка Homestead](#homestead) | [Установка и откат в House Map](studio-world.md#homestead) |
+| Изменить витрину рюкзаков, посадки у калитки или почтовую стойку | [Сборка Alpine Service](#alpine-service) | [Один установщик для обеих карт](studio-world.md#alpine-service) |
 | Изменить покрытие двора House Map | [Разбор](house-visual-review.md), [сборка SpringThaw](#springthaw) | [Установка SpringThaw](studio-world.md#springthaw) |
 | Изменить рисунки за окнами и свет у входа | [Атлас Cedar](../blender/homestead/chalet_texture.py), [разбор фасада](house-visual-review.md#2-вход-и-фасад) | [Установка Lamplight](studio-world.md#lamplight) |
 | Настроить каток за домом | [Сравнение ракурсов](house-visual-review.md#3-переход-на-каток), [исходная текстура](../blender/homestead/rink_bake.py) | [Установка Skate](studio-world.md#skate) |
@@ -177,6 +178,8 @@ blender -b --factory-startup --python-exit-code 1 -P blender/thaw/rills.py -- "$
 5. [Дальний лес High Valley](#дальний-лес-high-valley) из одного GLB → `ValleyRevision = 1`.
 6. [Лёд, берега и площадь Lakeside](#лёд-берега-и-площадь-lakeside) из трёх GLB → `LakesideRevision = 3`.
 
+После шестого этапа установите [коллизии](studio-world.md#коллизии-лобби) и [Alpine Service](#alpine-service). Они не повышают `LakesideRevision`.
+
 Для пересборки используйте `$out` из раздела «Модели». [surfaces.py](../blender/harbor/surfaces.py) создаёт исходную площадь и лёд. [build.py](../blender/harbor/build.py) запускайте отдельно для каждого набора объектов. Режимы `detail` и `awards` выбирают разные модели.
 
 ```powershell
@@ -254,16 +257,31 @@ blender -b --factory-startup --python-exit-code 1 -P blender/harbor/foothills.py
 
 **Проверка сцены**
 
-- После всех шести этапов выполните [studio-scene-check.luau](../scripts/studio-scene-check.luau) в Edit. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
+- После установки [Alpine Service](studio-world.md#alpine-service) выполните [studio-scene-check.luau](../scripts/studio-scene-check.luau) в Edit. Коллизии проходов и льда проверяйте отдельно в `WinterHarbor.Walkable`.
 - Для движения поезда и двух кабин [PlazaClient](../src/lobby/client/PlazaClient.client.luau) ищет тег `HarborLine` на `MountainLine`. Сохраните на этой модели атрибуты `Rail`, `Lift`, `Guide1…6` и `Sag1…5`, а у `Train`, `Uphill` и `Downhill` — `Mount`. В Play проверьте вход поезда в тоннели и совпадение подвесов с тросами.
 
 **При расширении набережной** собирайте новые участки из повторяемых секций с одинаковым шагом, как пролёты виадука по 32 studs. [Модульная архитектура Roblox](https://create.roblox.com/docs/resources/beyond-the-dark/building-architecture). Клонируйте одинаковые меши с общими ID и материалами, чтобы движок мог объединять их отрисовку. [Оптимизация отрисовки](https://create.roblox.com/docs/performance-optimization/improve). Маску свечения задавайте при сборке в Edit, поскольку запись свойства требует прав плагина. [SurfaceAppearance.EmissiveMaskContent](https://create.roblox.com/docs/reference/engine/classes/SurfaceAppearance#EmissiveMaskContent).
 
+### Alpine Service
+
+[Генератор](../blender/harbor/build.py) собирает `Service.glb` для почтового ящика и посадок и `Saddlery.glb` для мастерской House. Используйте переменную `$out` из раздела «Модели».
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- "$out/service" service
+blender -b --factory-startup --python-exit-code 1 -P blender/harbor/build.py -- "$out/service" canvas
+```
+
+- [workbench.py](../blender/harbor/workbench.py) строит мастерскую рюкзаков `Saddlery`, почтовый ящик с посылкой `Parcels` и отдельный флажок `Pennant`. Почта использует `WaxedCanvas.png` (`99197699825543`), новая мастерская с открытой сумкой и подвешенным рюкзаком использует `Oilcloth.png` (`131691541221732`) с матовым `Fabric`. Атласы встроены в модели. Из первого импорта в `ServerStorage` остался пробный меш лавки. Генератор его больше не собирает.
+- [surface.py](../blender/estate/surface.py) в режиме `beds(clear_gate=True)` сдвигает и сжимает посадку возле петли садовой калитки. В каждом из четырёх мешей объединены все посадки. Для остальных сохраняется прежний разброс. Обычная сборка `Grounds.glb` по-прежнему даёт исходную геометрию. Установщик переносит материал, цвет, тени и высоту с прежних экземпляров.
+
+Сохраните `Service.json` и `Saddlery.json` рядом с GLB. Для уже загруженных моделей `115506531961292` и `112280896734856` используйте [studio-service.luau](../scripts/studio-service.luau) в каждой карте. [Установка и порядок отката](studio-world.md#alpine-service).
+
 ### Техника и снег
-- [Лопата](../blender/shovel.py) имеет две [сборки](../blender/exports/shovel/). В игре используется A. Начало координат — середина D-рукоятки. При замене сверяйте положение ковша в первом лице.
+- [Лопата](../blender/shovel.py) имеет две [сборки](../blender/exports/shovel/). В игре используется A. Начало координат — середина D-рукоятки. После изменения формы любого инструмента сверьте ширину лезвия или раструба с таблицей `widths` в [ToolClearance](../src/house/replicated/SnowGame/ToolClearance.luau) и положение `Nozzle` относительно `Handle`.
 - [Движок](../blender/snow_pusher.py) и [снегоуборщик](../blender/snowblower.py) создают `snow_pusher.glb` и `snowblower.glb` с метаданными. Сохраните `Handle`, `Grip` и `Nozzle`. После правок трубы сверьте её край с `outlet` и `tangent` в [SnowParticles](../src/house/client/SnowParticles.client.luau).
 - [snow_pile.py](../blender/snow_pile.py) создаёт [кучу с картами цвета, нормалей и шероховатости](../blender/exports/snow_pile/). Пять [форм комьев](../blender/exports/snow_chunks/) используются отдельно для броска лопатой. [Снимки вариантов](../blender/renders/shovel-fx/) помогают сравнить силуэты.
-- [backpack_shop.py](../blender/backpack_shop.py) строит [основу лавки](../blender/backpack_shop.blend), [snowmelter.py](../blender/snowmelter.py) — [переднюю плавилку](../blender/snowmelter.blend). Для боковой точки сдачи сохранён отдельный [late_drop.blend](../blender/late_drop.blend).
+- [backpack_shop.py](../blender/backpack_shop.py) строит [исходную лавку](../blender/backpack_shop.blend). Текущая витрина входит в [Alpine Service](#alpine-service).
+- [snowmelter.py](../blender/snowmelter.py) строит [переднюю плавилку](../blender/snowmelter.blend). Её 11 мешей использует и [LateDropModel.rbxmx](../src/house/server/SnowGame/LateDropModel.rbxmx) в Rojo. Для боковой точки масштаб равен 0,39. Начало координат под воронкой, топка обращена вдоль −X, слив вдоль −Z. При изменении модели перенесите в [LateDropClient](../src/house/client/LateDropClient.client.luau) смещения пара и света. [late_drop.blend](../blender/late_drop.blend) хранит прежний вариант.
 
 ## Небо и материалы
 

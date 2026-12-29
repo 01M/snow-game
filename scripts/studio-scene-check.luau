@@ -473,7 +473,17 @@ if lobby then
 		local row = path(records, "Print.Row" .. i)
 		assert(text(row, "PlayerName") == "" and text(row, "Snow") == "", row.Name)
 	end
-	assert(active("DailyMarker", 1)[1]:IsA("Frame"), "Missing gift")
+	local flag = active("DailyMarker", 1)[1]
+	assert(
+		flag == path(harbor, "Square.CalendarPost.Pennant")
+			and flag:IsA("MeshPart")
+			and flag.Anchored
+			and not flag.CanCollide
+			and not daily:FindFirstChild("DailyMarker"),
+		"Check the calendar flag and retire the floating gift"
+	)
+	local box = path(harbor, "Square.CalendarPost.Parcels")
+	assert(box:IsA("MeshPart") and box.TextureID == "rbxassetid://99197699825543", "Mail post")
 	return "PASS Lobby: summit sky, high valley, arrival camera, 233 firs, 26 groves, 23 lit buildings, train lights and snow, transit, harbor collisions, promenade, ice, 29 shore rocks, 94 crags, five trucks and signs, three directories, eight record rows and gift"
 end
 
@@ -849,6 +859,28 @@ end
 hinge(rail, -7.68, 26.68)
 hinge(rail, 7.68, 26.68)
 hinge(garden, -51.68, -88.32)
+local counter = path(workspace, "Thaw.Supplies.Saddlery")
+assert(
+	counter:IsA("MeshPart")
+		and counter.Anchored
+		and counter.Material == Enum.Material.Fabric
+		and not counter.CanCollide
+		and counter.MeshId == "rbxassetid://114074386988012"
+		and counter.TextureID == "rbxassetid://131691541221732",
+	"Saddlery"
+)
+path(workspace, "SnowYard.UpgradeShop.CounterPlaque")
+for name, id in
+	{
+		Erratics = "81575529030534",
+		RockCaps = "122210487481863",
+		Willow = "111908400642083",
+		Rush = "134234655999995",
+	}
+do
+	local plant = path(workspace, "AlpineEstate.Garden." .. name)
+	assert(plant:IsA("MeshPart") and plant.MeshId == "rbxassetid://" .. id and plant.CFrame.LookVector.Z > 0.999, name)
+end
 for _, target in { Vector3.new(-9.3, 5.785, 28.52), Vector3.new(-4.3, 5.785, 3), Vector3.new(4.65, 5.785, -22) } do
 	local matches = 0
 	for _, model in props:GetChildren() do

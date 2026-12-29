@@ -33,7 +33,7 @@ end
 
 local function outline(e: Weather.Event, center: Vector3, axis: Vector3): { Attachment }
 	local normal = Vector3.new(-axis.Z, 0, axis.X)
-	local arc = math.ceil(math.pi * e.radius / SPACING)
+	local arc = math.max(20, math.ceil(math.pi * e.radius / SPACING))
 	local side = math.ceil(2 * e.span / SPACING)
 	local points: { Attachment } = {}
 	for _, sign in { 1, -1 } do
@@ -93,14 +93,63 @@ local function draw(e: Weather.Event, surface: Surface): () -> ()
 	local axis = if e.alongX then Vector3.xAxis else Vector3.zAxis
 	local points = outline(e, center, axis)
 	local edges: { Beam } = {}
+	local borders: { Beam } = {}
+	local ice: { [number]: Beam } = {}
 	local visible: { boolean } = {}
 	for i, point in points do
-		edges[i] = line(point, points[i % #points + 1], color)
+		local nextPoint = points[i % #points + 1]
+		local edge = line(point, nextPoint, color)
+		edges[i] = edge
+		if e.kind == "Aurora" then
+			-- Узкий светлый кант на тёмной подложке читается и в тени, и на белом снегу.
+			local border = line(point, nextPoint, Color3.fromRGB(21, 86, 91))
+			border.Width0, border.Width1 = 0.17, 0.17
+			border.Transparency = NumberSequence.new(0.48)
+			borders[i] = border
+			edge.Width0, edge.Width1 = 0.105, 0.105
+			edge.Color = ColorSequence.new(Color3.fromRGB(113, 255, 216))
+			edge.ZOffset = 0.015
+			-- A few tapered tips on the boundary. Children follow the sampled
+			-- surface and disappear with the point on cleanup or step change.
+			if i % 5 == 1 then
+				local tip = Instance.new("Attachment")
+				tip.Name = "IceTip"
+				tip.Position = Vector3.yAxis * (if i % 10 == 1 then 0.52 else 0.34)
+				tip.Parent = point
+				local fleck = line(point, tip, color)
+				fleck.Color = ColorSequence.new(Color3.fromRGB(57, 178, 181), Color3.fromRGB(245, 255, 254))
+				fleck.Width0, fleck.Width1 = 0.29, 0
+				ice[i] = fleck
+			end
+		end
 	end
 
-	-- Издалека виден значок события. Вблизи оставляем только границу под ногами.
+	-- Свет привязан к этой цели, поэтому уходит вместе с ней при смене шага.
 	local top = anchor(center + Vector3.yAxis * 12)
 	local foot = anchor(center + Vector3.yAxis)
+	if e.kind == "Aurora" then
+		local source = Instance.new("Attachment")
+		source.Name = "PolarLight"
+		source.Parent = foot
+		source.Position = Vector3.yAxis * 2.75
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(105, 242, 198)
+		glow.Range = e.radius * 1.26
+		glow.Brightness = 0.94
+		glow.Parent = source
+		if not Ui.Motion.reduced() then
+			local sparks = Instance.new("ParticleEmitter")
+			sparks.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			sparks.LightInfluence, sparks.LightEmission, sparks.Brightness = 0, 0.92, 3
+			sparks.Color = ColorSequence.new(Color3.fromRGB(103, 255, 194), Color3.fromRGB(186, 163, 255))
+			sparks.Speed, sparks.Rate = NumberRange.new(1.2, 3.8), 13
+			sparks.SpreadAngle = Vector2.new(64, 64)
+			sparks.Lifetime = NumberRange.new(1.2, 2.1)
+			sparks.Size = NumberSequence.new(0.28, 0.06)
+			sparks.Transparency = NumberSequence.new(0.04, 1)
+			sparks.Parent = foot
+		end
+	end
 	local guide = line(top, foot, color)
 	guide.Width0, guide.Width1 = 0.1, 0.65
 	guide.Transparency = NumberSequence.new(0.46, 0.88)
@@ -135,6 +184,9 @@ local function draw(e: Weather.Event, surface: Surface): () -> ()
 	end
 	task.spawn(function()
 		while running and workspace:GetServerTimeNow() < e.endsAt do
+			if e.kind == "Aurora" then
+				foot.WorldPosition = center + Vector3.yAxis * ((surface(center) or 1) + 0.14)
+			end
 			for i, point in points do
 				local pos = point.WorldPosition
 				local h = surface(pos)
@@ -144,7 +196,14 @@ local function draw(e: Weather.Event, surface: Surface): () -> ()
 				end
 			end
 			for i, beam in edges do
-				beam.Enabled = visible[i] and visible[i % #points + 1]
+				local enabled = visible[i] and visible[i % #points + 1]
+				beam.Enabled = enabled
+				if borders[i] then
+					borders[i].Enabled = enabled
+				end
+				if ice[i] then
+					ice[i].Enabled = enabled
+				end
 			end
 
 			local show = showPin(e, top)

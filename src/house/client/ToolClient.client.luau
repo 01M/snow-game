@@ -3,7 +3,7 @@
 -- отпустил — BlowState(false). Клик (Mode "click"): каждое нажатие — ToolClick(направление), не чаще Cooldown.
 -- Рука (Config.BareTool) — не предмет: работает, когда в руках ничего нет, нажатия ловит UserInputService.
 -- Лопата при работе проигрывает цикл копания (ShovelSwing), другие Sway-инструменты покачиваются —
--- только локально, через RightGrip.C1.
+-- только локально, через RightGrip.C1. У препятствий отводим даже выключенный инструмент.
 -- Всё остальное (куплен ли инструмент, конус, рюкзак) проверяет сервер.
 -- На сенсорных экранах есть своя кнопка «Убирать» (PlayerGui.ToolTouchGui) с иконкой инструмента в руках или Руки:
 -- тап по экрану там ещё и крутит камеру. В Studio её можно показать атрибутом workspace DebugTouchButton = true.
@@ -68,6 +68,7 @@ end
 -- Позы — в системе Handle (начало в перекладине D-ручки): tz вдоль черенка к ковшу, ty вверх от вогнутости,
 -- pitch > 0 опускает ковш, yaw < 0 уводит ковш вправо, roll > 0 высыпает вправо. ease — как входить в позу.
 local shovelSwing = require(snowGame:WaitForChild("ShovelSwing"))
+local clearance = require(snowGame:WaitForChild("ToolClearance"))
 local SWING_INTERVAL = math.pi / 9 -- ритм комьев ShovelChunksClient
 type Pose = { t: number, tz: number, ty: number, pitch: number, yaw: number, roll: number, ease: string }
 local SWING_PERIOD = SWING_INTERVAL * 1.5
@@ -143,23 +144,17 @@ local function shovelSwingPose(now: number): CFrame?
 	return if Ui.Motion.reduced() then pose:Lerp(CFrame.identity, 0.8) else pose
 end
 
-RunService.RenderStepped:Connect(function()
-	local tool = swayTool
-	if not tool or tool.Parent ~= player.Character then
+local function swingGrip(tool: Tool): CFrame?
+	if tool ~= swayTool then
 		swingStart = nil
-		return
-	end
-	local w = gripWeld()
-	if not w then
-		return
+		return nil
 	end
 	local offset = CFrame.identity
 	local now = os.clock()
 	if tool:GetAttribute("SnowToolId") == "Shovel" then
 		-- Поза задана в системе Handle: Handle = рука·C0·C1⁻¹, поэтому C1 = поза⁻¹·Grip
 		local pose = shovelSwingPose(now)
-		w.C1 = if pose then pose:Inverse() * tool.Grip else tool.Grip
-		return
+		return if pose then pose:Inverse() * tool.Grip else tool.Grip
 	end
 	swingStart = nil
 	if swayHolding then
@@ -173,7 +168,19 @@ RunService.RenderStepped:Connect(function()
 		local k = math.sin(st * math.pi)
 		offset = CFrame.new(0, k * 0.35, k * 0.45) * CFrame.Angles(k * 0.5, 0, 0)
 	end
-	w.C1 = tool.Grip * offset
+	return tool.Grip * offset
+end
+
+RunService:BindToRenderStep("SnowToolPose", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	local weld = tool and gripWeld()
+	if not character or not tool or not weld then
+		swingStart = nil
+		clearance.reset()
+		return
+	end
+	clearance.apply(character, tool, weld, swingGrip(tool), dt)
 end)
 
 local function setSway(tool: Tool?, holding: boolean)
@@ -295,6 +302,7 @@ local function hookTool(tool: Instance)
 	tool.Unequipped:Connect(function()
 		setBlowing(false)
 		setSway(tool, false)
+		clearance.reset()
 		if swayTool == tool then
 			swayTool = nil
 		end
@@ -315,6 +323,10 @@ player.CharacterAdded:Connect(function(character)
 	setBlowing(false)
 	watch(character)
 	watch(player:WaitForChild("Backpack"))
+end)
+player.CharacterRemoving:Connect(function()
+	clearance.reset()
+	swingStart, swayTool, swayHolding = nil, nil, false
 end)
 if player.Character then
 	watch(player.Character)

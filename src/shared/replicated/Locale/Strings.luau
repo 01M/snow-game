@@ -162,13 +162,10 @@ return {
 		en = "Driveway open early! Clear both tracks",
 		ru = "Выезд открыт раньше! Расчисти колеи",
 	},
-	["Gate.Porch"] = {
-		en = "Open early via the porch path",
-		ru = "Открой раньше по дорожке к крыльцу",
-	},
+	["Gate.Porch"] = { en = "Clear the path to the porch", ru = "Расчисти дорожку к крыльцу" },
 	["Gate.Both"] = {
 		en = "Clear the front lot and driveway",
-		ru = "Убери передний двор и выезд",
+		ru = "Расчисти передний двор и выезд",
 	},
 	["Career.Badges"] = { en = "Patches · {n}/{total}", ru = "Нашивки · {n}/{total}" },
 	["Career.Badge.Cut"] = { en = "Snow cut", ru = "Снег срезан" },
@@ -710,11 +707,14 @@ return {
 	["World.Melter.Hint"] = { en = "Walk up to sell snow", ru = "Подойди — продать снег" },
 	["World.Garage"] = { en = "Garage", ru = "Гараж" },
 	["World.House"] = { en = "House", ru = "Дом" },
-	["Gate.Hint"] = {
-		en = "Opens when you clear: {zones}",
-		ru = "Откроется, когда очистите: {zones}",
-	},
-	["Gate.ClearPiles"] = { en = "Clear the piles in: {zones}", ru = "Уберите кучи: {zones}" },
+	["Gate.Hint"] = { en = "Clear {zones}", ru = "Расчисти {zones}" },
+	["Gate.Join"] = { en = "{first} and {last}", ru = "{first} и {last}" },
+	["Gate.ClearPiles"] = { en = "Clear the piles · {zones}", ru = "Убери кучи · {zones}" },
+	["Gate.Area.Yard"] = { en = "the yard", ru = "двор" },
+	["Gate.Area.Veranda"] = { en = "the porch", ru = "веранду" },
+	["Gate.Area.Shed"] = { en = "the shed", ru = "сарай" },
+	["Gate.Area.Driveway"] = { en = "the driveway", ru = "подъездную дорожку" },
+	["Gate.Area.SideYard"] = { en = "the side yard", ru = "боковой двор" },
 
 	-- Сообщения сервера
 	["Kick.SessionBusy"] = {
@@ -763,6 +763,8 @@ return {
 
 	-- Надписи площадок и досок (ставит LobbyServer атрибутами LocaleKey / LocaleArgs)
 	["Lobby.Pad.Create"] = { en = "Step aboard to host", ru = "Зайди в кузов" },
+	["Lobby.Pad.Free"] = { en = "Seats left", ru = "Свободно" },
+	["Lobby.Pad.Closed"] = { en = "Full", ru = "Мест нет" },
 	["Lobby.Pad.Setup"] = { en = "Setup · {n}s", ru = "Настройка · {n} с" },
 	["Lobby.Pad.StartIn"] = { en = "Starting in {n}", ru = "Старт через {n}" },
 	["Lobby.Board.PickMap"] = { en = "Choose a map", ru = "Выбери карту" },

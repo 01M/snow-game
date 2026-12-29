@@ -22,6 +22,11 @@ local board = path(workspace, "Blockout.Records.Board")
 local art = path(board, "LobbySignArt")
 local face = path(art, "Record_Print")
 local harbor = workspace:FindFirstChild("WinterHarbor")
+if harbor and path(harbor, "Square"):FindFirstChild("CalendarPost") then
+	assert(path(harbor, "Square.CalendarPost.Pennant"):HasTag("DailyMarker"))
+	assert(path(face, "RecordsGui"):HasTag("RecordsBoard"))
+	return "Records and calendar post already fitted"
+end
 local marker = if harbor
 	then path(harbor, "Square.Lodge.DailySpot.DailyMarker")
 	else path(workspace, "Blockout.World.Gazebo.Floor.DailySpot.DailyMarker")

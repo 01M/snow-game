@@ -15,6 +15,10 @@ Guidance.onStatReady(player, "Backpack", function(value)
 	backpack = value
 end)
 local SHOW_DISTANCE = 18
+-- LateDropModel is the main melter at 39% scale with its firebox facing -X.
+-- The flue sits at 45 degrees on a radius of 4.75 in blender/snowmelter.py.
+local SCALE = 0.39
+local FLUE_AXIS = 4.75 / math.sqrt(2)
 
 local function addEffects(zone: BasePart)
 	local function attach(name: string, offset: Vector3): Attachment
@@ -26,18 +30,19 @@ local function addEffects(zone: BasePart)
 	end
 	local heat = Instance.new("PointLight")
 	heat.Name = "Heat"
-	heat.Color = Color3.fromRGB(255, 151, 66)
-	heat.Brightness = 0.74
-	heat.Range = 6.15
-	heat.Parent = attach("Grille", Vector3.new(-1.82, 1.47, 0.27))
+	heat.Color = Color3.fromRGB(255, 178, 90)
+	heat.Brightness = 0.45
+	heat.Range = 9 * SCALE
+	-- Match the main fire's spill offset, rotated with the grille.
+	heat.Parent = attach("Grille", Vector3.new(-3.44 - 2.4, 1.86 + 1, -1.5) * SCALE)
 
 	local steam = Instance.new("ParticleEmitter")
 	steam.Name = "Steam"
 	steam.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	steam.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.52),
-		NumberSequenceKeypoint.new(0.38, 1.28),
-		NumberSequenceKeypoint.new(1, 2.8),
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(0.38, 0.96),
+		NumberSequenceKeypoint.new(1, 2.12),
 	})
 	steam.Color = ColorSequence.new(Color3.fromRGB(255, 252, 243), Color3.fromRGB(198, 222, 253))
 	steam.Transparency = NumberSequence.new({
@@ -55,7 +60,7 @@ local function addEffects(zone: BasePart)
 	steam.Acceleration = Vector3.new(-0.24, 0.35, -1.8)
 	steam.LightInfluence = 0.25
 	steam.LightEmission = 0.08
-	steam.Parent = attach("Flue", Vector3.new(2.1985, 6.03, 1.169))
+	steam.Parent = attach("Flue", Vector3.new(FLUE_AXIS, 13.4, FLUE_AXIS) * SCALE)
 end
 
 -- Граница сдачи привязана к земле. Короткие углы в экранной проекции видны даже в высоком снегу.

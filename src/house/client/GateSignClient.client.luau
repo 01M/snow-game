@@ -14,101 +14,100 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local new = Ui.new
 
-local PIXELS_PER_STUD = 60
-local PLATE = UDim2.fromOffset(388, 146)
-local CLOSED = UDim2.fromOffset(PLATE.X.Offset, 0)
 local SHOW_DISTANCE, HIDE_DISTANCE = 13, 16
 local UPDATE_EVERY = 0.2
-local enamel = Color3.fromHex("244844")
-local brass = Color3.fromHex("EFC67E")
+local iron = Color3.fromHex("374754")
+local nickel = Color3.fromHex("BECAD0")
+local brass = Color3.fromHex("E9AB54")
+local deep = Color3.fromHex("292E33")
 
 type Zone = typeof(zoneConfig.Zones[1])
-type Face = {
-	gui: SurfaceGui,
-	badge: Frame,
-	reveal: Frame,
-	hint: TextLabel,
-	percent: TextLabel,
-	setBar: (number, Color3?) -> (),
-}
 type Sign = {
 	zone: Zone,
 	previous: { Zone },
-	faces: { Face },
+	lock: Model?,
+	gui: BillboardGui,
+	hint: TextLabel,
+	percent: TextLabel,
+	bar: Frame,
+	setBar: (number, Color3?) -> (),
 	near: boolean,
 	panel: BasePart?,
 }
 
-local function buildFace(gate: BasePart, face: Enum.NormalId): Face
-	-- Над узким мешем Snow движок отсекает строки текста даже при ClipsDescendants = false.
-	-- Высокая коллизия ворот вмещает и сам замок, и раскрывшуюся табличку.
-	local gui = new("SurfaceGui", {
+-- Накладка охватывает стык створок. Дужка и скважина смотрят в сторону подхода.
+-- У коллизии высота 20, поэтому привязываемся к реальной высоте штакетника.
+local function latch(gate: BasePart, panel: BasePart): Model
+	local model = Instance.new("Model")
+	model.Name = "GateLock"
+	local center = Vector3.new(gate.Position.X, panel.Position.Y + panel.Size.Y / 2 - 1.43, gate.Position.Z)
+	local front = if gate.Size.X > gate.Size.Z then Vector3.zAxis else -math.sign(gate.Position.X) * Vector3.xAxis
+	local mount = CFrame.lookAt(center, center + front)
+	local function metal(name: string, size: Vector3, pose: CFrame, tint: Color3, round: boolean?)
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Anchored = true
+		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		part.Material = Enum.Material.Metal
+		part.Color = tint
+		if round then
+			part.Shape = Enum.PartType.Cylinder
+		end
+		part.Size = size
+		part.CFrame = mount * pose
+		part.Parent = model
+	end
+
+	metal("Hasp", Vector3.new(1.34, 0.24, 0.56), CFrame.new(0, 0.26, 0), iron)
+	local face = CFrame.Angles(0, math.pi / 2, 0)
+	for _, side in { -1, 1 } do
+		metal("Rivet", Vector3.new(0.61, 0.095, 0.095), CFrame.new(side * 0.54, 0.26, 0) * face, nickel, true)
+		metal(
+			"Shackle",
+			Vector3.new(0.21, 0.08, 0.08),
+			CFrame.new(side * 0.2, 0.3, -0.39) * CFrame.Angles(0, 0, math.pi / 2),
+			nickel,
+			true
+		)
+	end
+	metal("Eye", Vector3.new(0.18, 0.18, 0.22), CFrame.new(0, 0.34, -0.36), iron)
+	for i = 1, 6 do
+		local t = (i - 0.5) * math.pi / 6
+		local pose = CFrame.new(0.2 * math.cos(t), 0.39 + 0.2 * math.sin(t), -0.39)
+		metal("Shackle", Vector3.new(0.13, 0.08, 0.08), pose * CFrame.Angles(0, 0, t + math.pi / 2), nickel, true)
+	end
+	metal("Lock", Vector3.new(0.7, 0.48, 0.26), CFrame.new(0, 0, -0.4), brass)
+	metal("Lip", Vector3.new(0.73, 0.055, 0.29), CFrame.new(0, -0.21, -0.4), Color3.fromHex("AA6930"))
+	metal("Keyhole", Vector3.new(0.025, 0.14, 0.14), CFrame.new(0, 0.056, -0.525) * face, deep, true)
+	metal("Slot", Vector3.new(0.07, 0.14, 0.02), CFrame.new(0, -0.055, -0.525), deep)
+	model.Parent = gate
+	return model
+end
+
+-- Размер в пикселях остаётся читаемым рядом с воротами даже при приближении камеры.
+local function build(gate: BasePart, zone: Zone, previous: { Zone }): Sign
+	local gui = new("BillboardGui", {
 		Name = "GateSign_" .. gate.Name,
-		Face = face,
-		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
-		PixelsPerStud = PIXELS_PER_STUD,
-		LightInfluence = 0.42,
+		Size = UDim2.fromOffset(238, 50),
+		SizeOffset = Vector2.new(0, 0.5),
+		LightInfluence = 0,
 		MaxDistance = 55,
-		Adornee = gate,
 		Active = false,
 		ResetOnSpawn = false,
 		Enabled = false,
 		Parent = playerGui,
 	})
-	local badge = new("Frame", {
-		Name = "GateLock",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Size = UDim2.fromOffset(98, 78),
-		BackgroundColor3 = enamel,
-		BorderSizePixel = 0,
-		Parent = gui,
-	}, { Ui.corner(9), Ui.border(3, Ui.Color.nightDeep) })
-	Ui.icon("Lock", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(68, 68),
-		ImageColor3 = brass,
-		Parent = badge,
-	})
-	for _, x in { 10, 88 } do
-		new("Frame", {
-			Name = "Rivet",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0, x, 0.5, 0),
-			Size = UDim2.fromOffset(7, 7),
-			BackgroundColor3 = Ui.Color.paperLine,
-			BorderSizePixel = 0,
-			Parent = badge,
-		}, { Ui.corner("full"), Ui.border(1) })
-	end
-	-- Раскрываем маску, а не шрифт. Текст не меняет переносы во время движения.
-	local reveal = new("Frame", {
-		Name = "Reveal",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Size = CLOSED,
-		ClipsDescendants = true,
-		BackgroundTransparency = 1,
+	local board = Ui.pill({
+		Name = "GateHint",
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(1, -4, 1, -4),
+		BackgroundColor3 = Ui.Color.night,
 		Parent = gui,
 	})
-	local board = new("Frame", {
-		Name = "GatePlate",
-		Position = UDim2.fromOffset(4, 4),
-		Size = UDim2.fromOffset(PLATE.X.Offset - 8, PLATE.Y.Offset - 8),
-		BackgroundColor3 = enamel,
-		BorderSizePixel = 0,
-		Parent = reveal,
-	}, { Ui.corner(7), Ui.border(3, Ui.Color.nightDeep) })
-	new("Frame", {
-		Name = "Pinstripe",
-		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 1, -12),
-		BackgroundTransparency = 1,
-		Parent = board,
-	}, { Ui.corner(4), Ui.border(2, Ui.Color.paperLine) })
 	local hint = Ui.label({
 		Name = "Hint",
-		Position = UDim2.fromOffset(15, 10),
-		Size = UDim2.new(1, -30, 0, 82),
+		Position = UDim2.fromOffset(10, 2),
+		Size = UDim2.new(1, -20, 1, -11),
 		FontFace = Ui.Font.bold,
 		TextColor3 = Ui.Color.text,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -116,27 +115,36 @@ local function buildFace(gate: BasePart, face: Enum.NormalId): Face
 		TextWrapped = true,
 		Text = "",
 		Parent = board,
-	}, { new("UITextSizeConstraint", { MaxTextSize = 34 }) })
-	local _, setBar = Ui.bar({
-		Name = "Progress",
-		Position = UDim2.fromOffset(22, 103),
-		Size = UDim2.new(1, -122, 0, 9),
-		BorderSizePixel = 0,
-		Parent = board,
-	})
+	}, { new("UITextSizeConstraint", { MaxTextSize = 17 }) })
 	local percent = Ui.label({
 		Name = "Percent",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -20, 0, 107),
-		Size = UDim2.fromOffset(72, 32),
+		Position = UDim2.new(1, -56, 0, 2),
+		Size = UDim2.new(0, 46, 1, -11),
 		FontFace = Ui.Font.numbers,
-		TextColor3 = brass,
-		TextScaled = true,
+		TextColor3 = Ui.Color.gold,
+		TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 		Parent = board,
 	})
-	return { gui = gui, badge = badge, reveal = reveal, hint = hint, percent = percent, setBar = setBar }
+	local bar, setBar = Ui.bar({
+		Name = "Progress",
+		Position = UDim2.new(0, 12, 1, -8),
+		Size = UDim2.new(1, -24, 0, 3),
+		BackgroundColor3 = Ui.Color.inkSoft,
+		BorderSizePixel = 0,
+		Parent = board,
+	})
+	return {
+		zone = zone,
+		previous = previous,
+		gui = gui,
+		hint = hint,
+		percent = percent,
+		bar = bar,
+		setBar = setBar,
+		near = false,
+	}
 end
 
 local signs: { [BasePart]: Sign } = {}
@@ -159,16 +167,7 @@ local function mount(gate: Instance)
 			table.insert(previous, z)
 		end
 	end
-	local acrossX = gate.Size.X > gate.Size.Z
-	signs[gate] = {
-		zone = zone,
-		previous = previous,
-		faces = {
-			buildFace(gate, if acrossX then Enum.NormalId.Front else Enum.NormalId.Right),
-			buildFace(gate, if acrossX then Enum.NormalId.Back else Enum.NormalId.Left),
-		},
-		near = false,
-	}
+	signs[gate] = build(gate, zone, previous)
 end
 
 fences.ChildAdded:Connect(mount)
@@ -179,13 +178,95 @@ fences.ChildRemoved:Connect(function(gate)
 	local sign = signs[gate]
 	if sign then
 		signs[gate] = nil
-		for _, face in sign.faces do
-			face.gui:Destroy()
+		sign.gui:Destroy()
+		if sign.lock then
+			sign.lock:Destroy()
 		end
 	end
 end)
 for _, gate in fences:GetChildren() do
 	mount(gate)
+end
+
+-- Доля относится к условию открытия. У недоступных ворот в коротком заказе шкалы нет.
+local function requirement(sign: Sign): (string?, number?)
+	local yard = workspace:FindFirstChild("SnowYard")
+	local short = workspace:GetAttribute("HouseOrder") == "Departure"
+	if
+		workspace:GetAttribute("MatchState") == "finished" or (short and workspace:GetAttribute("OrderStep") == "Sent")
+	then
+		return nil, nil
+	end
+	if short and sign.zone.Name ~= "Driveway" then
+		return Locale.t("Order.Closed"), nil
+	end
+	if sign.zone.Name == "Driveway" and (short or workspace:GetAttribute("PorchShortcut")) then
+		local front = yard and yard:FindFirstChild("Yard")
+		local path = (tonumber(if front then front:GetAttribute("RoutePercent") else nil) or 0) / 100
+		local pathPile = path < 1 and front and front:GetAttribute("RoutePile")
+		if short then
+			local porch = ZoneProgress.read("Veranda")
+			local share = (path + ZoneProgress.share(porch.score, porch.total, porch.state == "finished")) / 2
+			if share >= 1 then
+				return nil, nil
+			elseif pathPile or porch.waitingForPiles then
+				local zone = if pathPile then "Zone.Yard" else "Zone.Veranda"
+				return Locale.t("Gate.ClearPiles", { zones = Locale.t(zone) }), share
+			elseif path >= 1 then
+				return Locale.t("Order.Porch"), share
+			end
+			return Locale.t(if porch.state == "finished" then "Gate.Porch" else "Order.PathGate"), share
+		end
+		if pathPile then
+			return Locale.t("Gate.ClearPiles", { zones = Locale.t("Zone.Yard") }), path
+		elseif path < 1 then
+			return Locale.t("Gate.Porch"), path
+		end
+		-- Если ветеран пришёл уже после расчистки маршрута, сервер не открывает
+		-- ворота задним числом. До открытия показываем оставшиеся зоны этапа.
+	end
+
+	local names, waiting = {}, {}
+	local score, total = 0, 0
+	local function include(z: Zone)
+		local progress = ZoneProgress.read(z.Name)
+		if progress.state ~= "finished" then
+			table.insert(names, Locale.t("Gate.Area." .. z.Name))
+		end
+		if progress.waitingForPiles then
+			table.insert(waiting, Locale.t("Zone." .. z.Name))
+		end
+		score += if progress.state == "finished" then progress.total else progress.score
+		total += progress.total
+	end
+	for _, z in sign.previous do
+		include(z)
+	end
+	-- При раннем открытии выезда нужны оба этапа. Уже готовые зоны входят в долю,
+	-- но не в текст. Так процент не падает в момент завершения переднего двора.
+	local both = false
+	local drive = yard and yard:FindFirstChild("Driveway")
+	if sign.zone.Name == "SideYard" and drive and drive:GetAttribute("OpenedEarly") then
+		local drivePending = #names > 0
+		for _, other in zoneConfig.Zones do
+			if other.Stage == 1 then
+				include(other)
+			end
+		end
+		both = drivePending and #names > 1
+	end
+	local share = ZoneProgress.share(score, total, false)
+	if #waiting > 0 then
+		return Locale.t("Gate.ClearPiles", { zones = table.concat(waiting, ", ") }), share
+	elseif both then
+		return Locale.t("Gate.Both"), share
+	elseif #names == 0 then
+		return nil, nil
+	end
+	local areas = if #names > 1
+		then Locale.t("Gate.Join", { first = table.concat(names, ", ", 1, #names - 1), last = names[#names] })
+		else names[1]
+	return Locale.t("Gate.Hint", { zones = areas }), share
 end
 
 local function update()
@@ -196,87 +277,39 @@ local function update()
 		local model = gate:FindFirstChild("GateModel")
 		local mesh = model and model:FindFirstChild("Snow")
 		local panel = if mesh and mesh:IsA("BasePart") then mesh else nil
-		local locked = panel ~= nil and ZoneProgress.read(sign.zone.Name).state == "locked"
-		local distance = if position and panel then (position - panel.Position).Magnitude else math.huge
-		local near = locked and distance <= (if sign.near then HIDE_DISTANCE else SHOW_DISTANCE)
+		if panel and ZoneProgress.read(sign.zone.Name).state ~= "locked" then
+			panel = nil
+		end
 		if sign.panel ~= panel then
 			sign.panel = panel
+			if sign.lock then
+				sign.lock:Destroy()
+				sign.lock = nil
+			end
 			if panel then
-				local top = math.round((gate.Position.Y - panel.Position.Y - panel.Size.Y / 2) * PIXELS_PER_STUD)
-				for _, face in sign.faces do
-					face.badge.Position = UDim2.new(0.5, 0, 0.5, top + 23)
-					face.reveal.Position = UDim2.new(0.5, 0, 0.5, top + 26)
-				end
+				sign.gui.Adornee = panel
+				sign.lock = latch(gate, panel)
+				sign.gui.StudsOffsetWorldSpace = Vector3.yAxis * (panel.Size.Y / 2 - 0.45)
 			end
 		end
-		for _, face in sign.faces do
-			if face.gui.Enabled ~= locked then
-				face.gui.Enabled = locked
-			end
-			if sign.near ~= near then
-				Ui.Motion.tween(face.reveal, 0.17, { Size = if near then PLATE else CLOSED })
-			end
-		end
+		local distance = if position and panel then (position - panel.Position).Magnitude else math.huge
+		local near = distance <= (if sign.near then HIDE_DISTANCE else SHOW_DISTANCE) and not Ui.hasOpenWindow()
 		sign.near = near
 		if not near then
+			sign.gui.Enabled = false
 			continue
 		end
-		local names, waiting = {}, {}
-		local score, total = 0, 0
-		for _, z in sign.previous do
-			local name = Locale.t("Zone." .. z.Name)
-			local progress = ZoneProgress.read(z.Name)
-			table.insert(names, name)
-			if progress.waitingForPiles then
-				table.insert(waiting, name)
+		local hint, share = requirement(sign)
+		sign.gui.Enabled = hint ~= nil
+		if hint then
+			sign.hint.Text = hint
+			sign.hint.Size = if share then UDim2.new(1, -66, 1, -11) else UDim2.new(1, -20, 1, -4)
+			sign.bar.Visible = share ~= nil
+			sign.percent.Visible = share ~= nil
+			if share then
+				sign.percent.Text = ZoneProgress.percent(share)
+				sign.setBar(share, brass)
 			end
-			score += if progress.state == "finished" then progress.total else progress.score
-			total += progress.total
-		end
-		local share = ZoneProgress.share(score, total, false)
-		local hint = if #waiting > 0
-			then Locale.t("Gate.ClearPiles", { zones = table.concat(waiting, ", ") })
-			else Locale.t("Gate.Hint", { zones = table.concat(names, ", ") })
-		local yard = workspace:FindFirstChild("SnowYard")
-		local short = workspace:GetAttribute("HouseOrder") == "Departure"
-		local closed = short and sign.zone.Name ~= "Driveway"
-		if closed then
-			hint = Locale.t("Order.Closed")
-			share = 0
-		elseif short then
-			local front = yard and yard:FindFirstChild("Yard")
-			local path = (tonumber(if front then front:GetAttribute("RoutePercent") else nil) or 0) / 100
-			local porch = ZoneProgress.read("Veranda")
-			hint = Locale.t("Order.PathGate")
-			share = (path + ZoneProgress.share(porch.score, porch.total, porch.state == "finished")) / 2
-		elseif sign.zone.Name == "Driveway" and workspace:GetAttribute("PorchShortcut") then
-			local front = yard and yard:FindFirstChild("Yard")
-			hint = Locale.t("Gate.Porch")
-			share = (tonumber(if front then front:GetAttribute("RoutePercent") else nil) or 0) / 100
-		elseif sign.zone.Name == "SideYard" then
-			local drive = yard and yard:FindFirstChild("Driveway")
-			if drive and drive:GetAttribute("OpenedEarly") then
-				local frontPending = false
-				for _, other in zoneConfig.Zones do
-					if other.Stage ~= 1 then
-						continue
-					end
-					local first = ZoneProgress.read(other.Name)
-					frontPending = frontPending or first.state ~= "finished"
-					score += if first.state == "finished" then first.total else first.score
-					total += first.total
-				end
-				if frontPending then
-					share = ZoneProgress.share(score, total, false)
-					hint = Locale.t("Gate.Both")
-				end
-			end
-		end
-		local pct = if closed then "" else ZoneProgress.percent(share)
-		for _, face in sign.faces do
-			face.hint.Text = hint
-			face.percent.Text = pct
-			face.setBar(share, brass)
 		end
 	end
 end

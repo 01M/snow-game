@@ -5,12 +5,12 @@
 		</Properties>
 		<Item class="MeshPart" referent="RBX1">
 			<Properties>
-				<string name="Name">Brass</string>
-				<Content name="MeshId"><url>rbxassetid://139120240398781</url></Content>
-				<Vector3 name="InitialSize"><X>2.6254003</X><Y>2.4679894</Y><Z>3.9025261</Z></Vector3>
-				<Vector3 name="size"><X>2.6254003</X><Y>2.4679894</Y><Z>3.9025261</Z></Vector3>
+				<string name="Name">Melter_Brass</string>
+				<Content name="MeshId"><url>rbxassetid://139568745973220</url></Content>
+				<Vector3 name="InitialSize"><X>4.3362093</X><Y>5.0033388</Y><Z>3.1381211</Z></Vector3>
+				<Vector3 name="size"><X>1.6911216</X><Y>1.9513021</Y><Z>1.2238672</Z></Vector3>
 				<CoordinateFrame name="CFrame">
-					<X>0.3352631</X><Y>3.0470054</Y><Z>0.0513612</Z>
+					<X>-1.0491188</X><Y>1.3326418</Y><Z>0.6934616</Z>
 					<R00>0</R00><R01>0</R01><R02>1</R02>
 					<R10>0</R10><R11>1</R11><R12>0</R12>
 					<R20>-1</R20><R21>0</R21><R22>0</R22>
@@ -21,17 +21,82 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
-				<Color3uint8 name="Color3uint8">4293764160</Color3uint8>
+				<string name="MaterialVariant">SCS Service Enamel</string>
+				<Color3uint8 name="Color3uint8">4290484311</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX2">
 			<Properties>
-				<string name="Name">Fire</string>
-				<Content name="MeshId"><url>rbxassetid://133885204880069</url></Content>
-				<Vector3 name="InitialSize"><X>3.1780000</X><Y>2.5669999</Y><Z>2.8226228</Z></Vector3>
-				<Vector3 name="size"><X>3.1780000</X><Y>2.5669999</Y><Z>2.8226228</Z></Vector3>
+				<string name="Name">Melter_Concrete</string>
+				<Content name="MeshId"><url>rbxassetid://80332019597485</url></Content>
+				<Vector3 name="InitialSize"><X>10.6246147</X><Y>0.62</Y><Z>10.6246147</Z></Vector3>
+				<Vector3 name="size"><X>4.1435997</X><Y>0.2418</Y><Z>4.1435997</Z></Vector3>
 				<CoordinateFrame name="CFrame">
-					<X>-0.1776886</X><Y>1.8965000</Y><Z>0.0000000</Z>
+					<X>0</X><Y>0.1209005</Y><Z>0</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">816</token>
+				<Color3uint8 name="Color3uint8">4286611588</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX3">
+			<Properties>
+				<string name="Name">Melter_Copper</string>
+				<Content name="MeshId"><url>rbxassetid://79309296907692</url></Content>
+				<Vector3 name="InitialSize"><X>9.2223101</X><Y>4.0000224</Y><Z>7.2444878</Z></Vector3>
+				<Vector3 name="size"><X>3.5967009</X><Y>1.5600087</Y><Z>2.8253502</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-0.0507614</X><Y>1.5522043</Y><Z>-0.2686487</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1088</token>
+				<string name="MaterialVariant">SCS Service Enamel</string>
+				<Color3uint8 name="Color3uint8">4291851336</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX4">
+			<Properties>
+				<string name="Name">Melter_Dial</string>
+				<Content name="MeshId"><url>rbxassetid://89753496567247</url></Content>
+				<Vector3 name="InitialSize"><X>0.9252363</X><Y>0.9979</Y><Z>0.3738198</Z></Vector3>
+				<Vector3 name="size"><X>0.3608422</X><Y>0.389181</Y><Z>0.1457897</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-1.4813793</X><Y>2.0669997</Y><Z>0.5985175</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">272</token>
+				<Color3uint8 name="Color3uint8">4294242529</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX5">
+			<Properties>
+				<string name="Name">Melter_Fire</string>
+				<Content name="MeshId"><url>rbxassetid://75374886709630</url></Content>
+				<Vector3 name="InitialSize"><X>3</X><Y>1.3</Y><Z>0.0999999</Z></Vector3>
+				<Vector3 name="size"><X>1.17</X><Y>0.507</Y><Z>0.039</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-1.341601</X><Y>0.7254002</Y><Z>0</Z>
 					<R00>0</R00><R01>0</R01><R02>1</R02>
 					<R10>0</R10><R11>1</R11><R12>0</R12>
 					<R20>-1</R20><R21>0</R21><R22>0</R22>
@@ -42,80 +107,38 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">288</token>
-				<Color3uint8 name="Color3uint8">4294938398</Color3uint8>
-			</Properties>
-		</Item>
-		<Item class="MeshPart" referent="RBX3">
-			<Properties>
-				<string name="Name">Iron</string>
-				<Content name="MeshId"><url>rbxassetid://70878544159573</url></Content>
-				<Vector3 name="InitialSize"><X>3.6602907</X><Y>5.8600001</Y><Z>4.3336630</Z></Vector3>
-				<Vector3 name="size"><X>3.6602907</X><Y>5.8600001</Y><Z>4.3336630</Z></Vector3>
-				<CoordinateFrame name="CFrame">
-					<X>0.3366860</X><Y>2.9300001</Y><Z>0.0000000</Z>
-					<R00>0</R00><R01>0</R01><R02>1</R02>
-					<R10>0</R10><R11>1</R11><R12>0</R12>
-					<R20>-1</R20><R21>0</R21><R22>0</R22>
-				</CoordinateFrame>
-				<bool name="Anchored">true</bool>
-				<bool name="CanCollide">false</bool>
-				<bool name="CanTouch">false</bool>
-				<bool name="CanQuery">false</bool>
-				<token name="CollisionFidelity">1</token>
-				<token name="Material">272</token>
-				<Color3uint8 name="Color3uint8">4280825165</Color3uint8>
-			</Properties>
-		</Item>
-		<Item class="MeshPart" referent="RBX4">
-			<Properties>
-				<string name="Name">RedPaint</string>
-				<Content name="MeshId"><url>rbxassetid://110228509665003</url></Content>
-				<Vector3 name="InitialSize"><X>3.0848780</X><Y>1.6100000</Y><Z>3.1015325</Z></Vector3>
-				<Vector3 name="size"><X>3.0848780</X><Y>1.6100000</Y><Z>3.1015325</Z></Vector3>
-				<CoordinateFrame name="CFrame">
-					<X>-0.0692338</X><Y>2.2050000</Y><Z>0.0000000</Z>
-					<R00>0</R00><R01>0</R01><R02>1</R02>
-					<R10>0</R10><R11>1</R11><R12>0</R12>
-					<R20>-1</R20><R21>0</R21><R22>0</R22>
-				</CoordinateFrame>
-				<bool name="Anchored">true</bool>
-				<bool name="CanCollide">false</bool>
-				<bool name="CanTouch">false</bool>
-				<bool name="CanQuery">false</bool>
-				<token name="CollisionFidelity">1</token>
-				<token name="Material">272</token>
-				<Color3uint8 name="Color3uint8">4291570727</Color3uint8>
-			</Properties>
-		</Item>
-		<Item class="MeshPart" referent="RBX5">
-			<Properties>
-				<string name="Name">Snow</string>
-				<Content name="MeshId"><url>rbxassetid://98897785968965</url></Content>
-				<Vector3 name="InitialSize"><X>3.1059852</X><Y>2.5219996</Y><Z>3.0591586</Z></Vector3>
-				<Vector3 name="size"><X>3.1059852</X><Y>2.5219996</Y><Z>3.0591586</Z></Vector3>
-				<CoordinateFrame name="CFrame">
-					<X>-0.0554208</X><Y>3.1040000</Y><Z>0.0000000</Z>
-					<R00>0</R00><R01>0</R01><R02>1</R02>
-					<R10>0</R10><R11>1</R11><R12>0</R12>
-					<R20>-1</R20><R21>0</R21><R22>0</R22>
-				</CoordinateFrame>
-				<bool name="Anchored">true</bool>
-				<bool name="CanCollide">false</bool>
-				<bool name="CanTouch">false</bool>
-				<bool name="CanQuery">false</bool>
-				<token name="CollisionFidelity">1</token>
-				<token name="Material">1328</token>
-				<Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+				<Color3uint8 name="Color3uint8">4292704309</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX6">
 			<Properties>
-				<string name="Name">Steel</string>
-				<Content name="MeshId"><url>rbxassetid://73593755760895</url></Content>
-				<Vector3 name="InitialSize"><X>3.7112916</X><Y>5.9349999</Y><Z>4.3698812</Z></Vector3>
-				<Vector3 name="size"><X>3.7112916</X><Y>5.9349999</Y><Z>4.3698812</Z></Vector3>
+				<string name="Name">Melter_Ice</string>
+				<Content name="MeshId"><url>rbxassetid://99841658408441</url></Content>
+				<Vector3 name="InitialSize"><X>10.2497969</X><Y>8.7600002</Y><Z>8.5481091</Z></Vector3>
+				<Vector3 name="size"><X>3.9974208</X><Y>3.4164001</Y><Z>3.3337625</Z></Vector3>
 				<CoordinateFrame name="CFrame">
-					<X>0.3292949</X><Y>3.0525000</Y><Z>0.0000000</Z>
+					<X>-0.1008176</X><Y>1.8408005</Y><Z>-0.2620491</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1536</token>
+				<Color3uint8 name="Color3uint8">4289388287</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX7">
+			<Properties>
+				<string name="Name">Melter_Iron</string>
+				<Content name="MeshId"><url>rbxassetid://95621520905569</url></Content>
+				<Vector3 name="InitialSize"><X>9</X><Y>12.7799997</Y><Z>9.4483204</Z></Vector3>
+				<Vector3 name="size"><X>3.51</X><Y>4.9841999</Y><Z>3.684845</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-0.0874221</X><Y>2.7338993</Y><Z>0</Z>
 					<R00>0</R00><R01>0</R01><R02>1</R02>
 					<R10>0</R10><R11>1</R11><R12>0</R12>
 					<R20>-1</R20><R21>0</R21><R22>0</R22>
@@ -126,7 +149,94 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
-				<Color3uint8 name="Color3uint8">4289050571</Color3uint8>
+				<string name="MaterialVariant">SCS Service Enamel</string>
+				<Color3uint8 name="Color3uint8">4283386959</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX8">
+			<Properties>
+				<string name="Name">Melter_Needle</string>
+				<Content name="MeshId"><url>rbxassetid://113213744219790</url></Content>
+				<Vector3 name="InitialSize"><X>0.3194931</X><Y>0.1248012</Y><Z>0.1599605</Z></Vector3>
+				<Vector3 name="size"><X>0.1246023</X><Y>0.0486725</Y><Z>0.0623846</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>-1.4671834</X><Y>2.0834377</Y><Z>0.6606958</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">272</token>
+				<Color3uint8 name="Color3uint8">4291304990</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX9">
+			<Properties>
+				<string name="Name">Melter_RedPaint</string>
+				<Content name="MeshId"><url>rbxassetid://108225219838506</url></Content>
+				<Vector3 name="InitialSize"><X>7.8262224</X><Y>4.3000002</Y><Z>7.1543002</Z></Vector3>
+				<Vector3 name="size"><X>3.0522267</X><Y>1.6770001</Y><Z>2.7901771</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0</X><Y>2.0280003</Y><Z>0.1310246</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1088</token>
+				<string name="MaterialVariant">SCS Service Enamel</string>
+				<Color3uint8 name="Color3uint8">4294918449</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX10">
+			<Properties>
+				<string name="Name">Melter_Snow</string>
+				<Content name="MeshId"><url>rbxassetid://113766430042144</url></Content>
+				<Vector3 name="InitialSize"><X>9.0354595</X><Y>10.0562553</Y><Z>9.5764599</Z></Vector3>
+				<Vector3 name="size"><X>3.5238292</X><Y>3.9219396</Y><Z>3.7348194</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0.1020911</X><Y>2.2027701</Y><Z>0.0489137</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1328</token>
+				<Color3uint8 name="Color3uint8">4294440689</Color3uint8>
+			</Properties>
+		</Item>
+		<Item class="MeshPart" referent="RBX11">
+			<Properties>
+				<string name="Name">Melter_Steel</string>
+				<Content name="MeshId"><url>rbxassetid://99474897908417</url></Content>
+				<Vector3 name="InitialSize"><X>9.1300001</X><Y>11.6199999</Y><Z>9.1300001</Z></Vector3>
+				<Vector3 name="size"><X>3.5607</X><Y>4.5318</Y><Z>3.5607</Z></Vector3>
+				<CoordinateFrame name="CFrame">
+					<X>0</X><Y>2.5077001</Y><Z>0</Z>
+					<R00>0</R00><R01>0</R01><R02>1</R02>
+					<R10>0</R10><R11>1</R11><R12>0</R12>
+					<R20>-1</R20><R21>0</R21><R22>0</R22>
+				</CoordinateFrame>
+				<bool name="Anchored">true</bool>
+				<bool name="CanCollide">false</bool>
+				<bool name="CanTouch">false</bool>
+				<bool name="CanQuery">false</bool>
+				<token name="CollisionFidelity">1</token>
+				<token name="Material">1088</token>
+				<string name="MaterialVariant">SCS Service Enamel</string>
+				<Color3uint8 name="Color3uint8">4289310899</Color3uint8>
 			</Properties>
 		</Item>
 	</Item>

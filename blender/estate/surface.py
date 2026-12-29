@@ -12,7 +12,8 @@ import numpy as np
 
 OUT = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
-bpy.ops.wm.read_factory_settings(use_empty=True)
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 rng = np.random.default_rng(94812)
 rand = random.Random(385).uniform
 specs = {}
@@ -167,11 +168,13 @@ class Stone:
         finish(name,self.v,self.f,color)
 
 
-def beds():
+def beds(clear_gate=False):
     granite,powder,twig,straw = Stone(),Stone(),Stone(),Stone()
     # Hard edges at the road, isolated rocks by the bend and near the garden wicket.
     for x,z,rx,rz in [(-22,22,6,3.8),(21,-12,4.35,3.7),(24,22,4.7,2.25),
                       (-54,-93,4.6,3.5),(-36,-91,3,2.1),(-56,-10,3.2,1.4)]:
+        pieces = (granite, powder, twig, straw)
+        starts = [len(piece.v) for piece in pieces]
         for i in range(10):
             a = -.37 + 3.93*i/9
             xx,zz=x+rx*cos(a),z+rz*sin(a)
@@ -200,6 +203,16 @@ def beds():
                     for j in range(3):
                         a,b=start+k*3+j,start+k*3+(j+1)%3
                         stem.f.append((a,a+3,b+3,b))
+        # Keep the whole bed west of the hinge, including snow overhangs
+        # and projecting stems. Never change the seed of the other beds.
+        if clear_gate and x == -54:
+            for piece, start in zip(pieces, starts):
+                for i in range(start, len(piece.v)):
+                    px, py, pz = piece.v[i]
+                    px = -56.06 + (px+54)*.49
+                    pz = -92.39 + (pz+93)*.60
+                    assert -59.55 < px < -52.47 and pz < -89.05, (px,pz)
+                    piece.v[i] = (px,py,pz)
     granite.save('Erratics','746E69')
     powder.save('RockCaps','EEF4F6')
     twig.save('Willow','634937')
@@ -251,10 +264,11 @@ def paths():
     png('Paths',albedo)
 
 
-pond()
-beds()
-paths()
-print(json.dumps(specs))
-(OUT/'surface.json').write_text(json.dumps(specs,indent=2))
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Surface.blend'),compress=True)
-bpy.ops.export_scene.gltf(filepath=str(OUT/'Grounds.glb'),export_format='GLB',export_yup=True,export_animations=False)
+if __name__ == "__main__":
+    pond()
+    beds()
+    paths()
+    print(json.dumps(specs))
+    (OUT/'surface.json').write_text(json.dumps(specs,indent=2))
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Surface.blend'),compress=True)
+    bpy.ops.export_scene.gltf(filepath=str(OUT/'Grounds.glb'),export_format='GLB',export_yup=True,export_animations=False)

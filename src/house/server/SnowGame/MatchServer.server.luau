@@ -14,6 +14,7 @@ local CrewReplay = require(script.Parent:WaitForChild("CrewReplay"))
 local Shared = game:GetService("ServerScriptService"):WaitForChild("Shared")
 local SaveStore = require(Shared:WaitForChild("SaveStore"))
 local Analytics = require(Shared:WaitForChild("Analytics"))
+local PlayerPresence = require(Shared:WaitForChild("PlayerPresence"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
@@ -31,61 +32,26 @@ local crew = CrewReplay.new()
 
 workspace:SetAttribute("MatchMap", DEFAULT_MAP)
 
-local function recordArrival(player, info)
-	if not player:WaitForChild("leaderstats", 120) or player.Parent ~= Players or not PlayerData.isLoaded(player) then
-		return
-	end
-	local arrival = crew.arrive(player.UserId, info)
-	if not arrival then
-		return
-	end
-	if arrival.first then
-		Analytics.replay(player, info.replayId, 3)
-	end
-	local sizes = { tostring(info.crewSize), tostring(info.confirmed) }
-	if arrival.pair then
-		Analytics.custom(player, "CrewPairArrived", 1, sizes)
-	end
-	if arrival.all then
-		Analytics.custom(player, "CrewAllArrived", 1, sizes)
-	end
-end
-
-local function onPlayerAdded(player)
-	-- TeleportData идёт через клиента, поэтому принимаем только известные id карт
-	local join = player:GetJoinData()
-	local data = join.TeleportData
-	if typeof(data) == "table" and typeof(data.map) == "string" and KNOWN_MAPS[data.map] then
-		workspace:SetAttribute("MatchMap", data.map)
-		-- Только метрика, без влияния на прогресс. Успех — загрузка на новом сервере,
-		-- а не принятый запрос TeleportAsync на старом.
-		local info = CrewReplay.read(join)
-		if info then
-			task.spawn(recordArrival, player, info)
-		end
-	end
-end
-
-Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in ipairs(Players:GetPlayers()) do
-	onPlayerAdded(player)
-end
-
 -- ============================================================
 -- Конец матча: выбор и телепорт
 -- ============================================================
 local choice = {} -- [player] = "again", пока идёт окно выбора
 local departed = {} -- [player] = true: финальная запись подтверждена
-local transfers = {} -- [player] = { Target, Saving }; после ошибки цель сохраняется для повтора
+local transfers = {} -- [player] = { Target, Saving, Pending }; после ошибки цель сохраняется для повтора
 local lobbyTarget = { PlaceId = LOBBY_PLACE_ID }
 local trips = {} -- [player] = текущая попытка телепорта после успешного сохранения
 local replayId = HttpService:GenerateGUID(false) -- сессия итогов этого матча, общая для всей команды
 local lastAction = {}
+local started = false
 local matchEnding = false
 local choosing = false
 
+local function canChoose(player)
+	return player.Presence == Enum.PlayerPresence.Connected and not departed[player] and not transfers[player]
+end
+
 local function offerReplay(player)
-	if not departed[player] and not transfers[player] and crew.offer(player.UserId) then
+	if canChoose(player) and crew.offer(player.UserId) then
 		Analytics.replay(player, replayId, 1)
 	end
 end
@@ -135,7 +101,7 @@ end
 local function updateVotes()
 	local votes, total = 0, 0
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not departed[player] and not transfers[player] then
+		if canChoose(player) then
 			total += 1
 			if choice[player] == "again" then
 				votes += 1
@@ -246,29 +212,15 @@ local function replayTarget(size)
 	}
 end
 
-local function saveAndTransfer(players, target)
-	local list = {}
-	for _, player in ipairs(players) do
-		local transfer = transfers[player]
-		if
-			player.Parent == Players
-			and not departed[player]
-			and (not transfer or (transfer.Target == target and not transfer.Saving))
-		then
-			transfers[player] = { Target = target, Saving = true }
-			-- Выбор уже зафиксирован, в том числе при смене «Ещё раз» на «В лобби».
-			-- При ошибке сохранения повтор пойдёт ровно по этому маршруту.
-			player:SetAttribute("EndChoice", if target == lobbyTarget then "lobby" else "again")
-			player:SetAttribute("MatchSaveStatus", "Saving")
-			table.insert(list, player)
-		end
+local function saveReady(list, target)
+	if #list == 0 then
+		return
 	end
-	updateVotes()
 	local results = PlayerData.saveAll(list, true)
 	local ready = {}
 	for _, player in ipairs(list) do
 		local transfer = transfers[player]
-		if transfer and player.Parent == Players then
+		if transfer and transfer.Target == target and transfer.Saving and player.Parent == Players then
 			if results[player] then
 				transfers[player] = nil
 				departed[player] = true
@@ -284,9 +236,34 @@ local function saveAndTransfer(players, target)
 	sendGroup(ready, target, target.Size or #list, 0)
 end
 
+local function saveAndTransfer(players, target)
+	local list = {}
+	for _, player in players do
+		if player.Parent ~= Players or departed[player] then
+			continue
+		end
+		local transfer = CrewReplay.prepare(player, transfers[player], target, function(request)
+			if transfers[player] == request and player.Parent == Players and not departed[player] then
+				saveReady({ player }, request.Target)
+			end
+		end)
+		if not transfer then
+			continue
+		end
+		transfers[player] = transfer
+		player:SetAttribute("EndChoice", if target == lobbyTarget then "lobby" else "again")
+		player:SetAttribute("MatchSaveStatus", "Saving")
+		if not transfer.Pending then
+			table.insert(list, player)
+		end
+	end
+	updateVotes()
+	saveReady(list, target)
+end
+
 local function everyoneChose()
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not departed[player] and not transfers[player] and choice[player] == nil then
+		if canChoose(player) and choice[player] == nil then
 			return false
 		end
 	end
@@ -338,7 +315,7 @@ local function onMatchFinished()
 
 	local again, lobby = {}, {}
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not departed[player] and not transfers[player] then
+		if canChoose(player) then
 			table.insert(if choice[player] == "again" then again else lobby, player)
 		end
 	end
@@ -348,7 +325,12 @@ local function onMatchFinished()
 			Analytics.replay(player, replayId, 2)
 		end
 		if crew.size() >= 2 then
-			Analytics.custom(again[1], "CrewReplayAttempt", 1, { tostring(crew.size()), tostring(#again) })
+			Analytics.custom(
+				again[1],
+				"CrewReplayAttempt",
+				1,
+				{ tostring(crew.size()), tostring(#again), workspace:GetAttribute("HouseOrder") or "Full" }
+			)
 		end
 		task.spawn(saveAndTransfer, again, replayTarget(#again))
 	end
@@ -356,7 +338,7 @@ local function onMatchFinished()
 end
 
 MatchAction.OnServerEvent:Connect(function(player, action)
-	if typeof(action) ~= "string" or departed[player] then
+	if typeof(action) ~= "string" or departed[player] or player.Presence ~= Enum.PlayerPresence.Connected then
 		return
 	end
 	local now = os.clock()
@@ -412,18 +394,29 @@ TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage
 	end
 end)
 
--- При позднем входе сначала ждём загрузку данных, затем используем общий путь выхода.
-Players.PlayerAdded:Connect(function(player)
+-- Загрузка первого клиента не расходует время матча. Остальных не ждём.
+local function connected(player)
+	local data = player:GetJoinData().TeleportData
+	if typeof(data) == "table" and typeof(data.map) == "string" and KNOWN_MAPS[data.map] then
+		workspace:SetAttribute("MatchMap", data.map)
+	end
+	if not started then
+		started = true
+		workspace:SetAttribute("MatchStartTime", workspace:GetServerTimeNow())
+		workspace:SetAttribute("MatchState", "playing")
+	end
 	if choosing then
 		offerReplay(player)
 		updateVotes()
-	elseif workspace:GetAttribute("ReturnCountdown") == 0 and player:WaitForChild("leaderstats", 120) then
+	elseif matchEnding then
 		saveAndTransfer({ player }, lobbyTarget)
 	end
-end)
+end
 
 Players.PlayerRemoving:Connect(function(player)
-	crew.leave(player.UserId)
+	if transfers[player] then
+		CrewReplay.cancelPending(transfers[player])
+	end
 	choice[player] = nil
 	departed[player] = nil
 	transfers[player] = nil
@@ -435,7 +428,5 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
--- Таймер матча в HUD: клиент считает GetServerTimeNow() - MatchStartTime, после конца — до MatchEndTime
-workspace:SetAttribute("MatchStartTime", workspace:GetServerTimeNow())
-workspace:SetAttribute("MatchState", "playing")
 workspace:GetAttributeChangedSignal("MatchState"):Connect(onMatchFinished)
+PlayerPresence.onConnected(connected)

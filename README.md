@@ -54,4 +54,4 @@ pwsh -File scripts/check.ps1
 
 [Check game](.github/workflows/check.yml) runs the [same checks](scripts/check.ps1) on pushes to `main`, pull requests targeting `main` and manual dispatch. StyLua checks formatting, Selene checks lint, Luau analyzes both places with fresh sourcemaps and Rojo builds both source trees into `.luau-lsp/build/`. The first run fetches the matching Roblox definitions.
 
-Gameplay changes also need [Studio verification](CLAUDE.md#before-committing). Verified packages are committed and pushed to GitHub. **Only the owner publishes the Roblox places**, following the [release checklist](CLAUDE.md#roblox-release).
+Gameplay changes also need [Studio verification](CLAUDE.md#before-committing). The [pre-release guide](docs/release-check.md) covers automated multiplayer sessions, shop receipts, mobile measurements and the private playtest. Verified packages are committed and pushed to GitHub. **Only the owner publishes the Roblox places**, following the [release checklist](CLAUDE.md#roblox-release).

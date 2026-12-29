@@ -8,6 +8,28 @@ local ZoneProgress = require(script.Parent:WaitForChild("ZoneProgress"))
 
 local Guidance = {}
 
+-- Player data can arrive well after the character. Bind once, regardless of replication order.
+function Guidance.onStatReady(player: Player, name: string, callback: (IntValue) -> ())
+	local pending: RBXScriptConnection?
+	local function bind()
+		local stats = player:FindFirstChild("leaderstats")
+		local value = stats and stats:FindFirstChild(name)
+		if value and value:IsA("IntValue") then
+			if pending then
+				pending:Disconnect()
+				pending = nil
+			end
+			callback(value)
+		end
+	end
+	pending = player.DescendantAdded:Connect(function(child)
+		if pending and (child.Name == name or child.Name == "leaderstats") then
+			bind()
+		end
+	end)
+	bind()
+end
+
 -- На гибридном устройстве кнопка уборки и подписи в HUD должны переключаться вместе.
 function Guidance.inputMode(): Enum.PreferredInput
 	if RunService:IsStudio() and workspace:GetAttribute("DebugTouchButton") == true then

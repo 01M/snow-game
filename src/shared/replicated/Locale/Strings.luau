@@ -610,6 +610,11 @@ return {
 		ru = "Ожидаем подтверждение: {name}…",
 	},
 	["Shop.AppliedNamed"] = { en = "Ready: {name}", ru = "Уже доступно: {name}" },
+	["Shop.ConfirmedNamed"] = {
+		en = "{name} · delivery confirmed",
+		ru = "{name} · выдача подтверждена",
+	},
+	["Shop.ExpiredNamed"] = { en = "{name} · time expired", ru = "{name} · время истекло" },
 	["Shop.DelayedNamed"] = {
 		en = "{name} is still unconfirmed. Please check before buying again.",
 		ru = "{name} ещё не подтверждено. Не спеши покупать повторно.",

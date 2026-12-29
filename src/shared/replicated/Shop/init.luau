@@ -5,6 +5,7 @@
 -- Владелец пасса получает атрибут Pass_<Key> = true (ставит ShopServer), личный буст — атрибут BoostUntil (os.time),
 -- «Метель для всех» — workspace BlizzardUntil (GetServerTimeNow).
 -- Общий модуль Lobby и House Map (src/shared/replicated/Shop → ReplicatedStorage.Shared.Shop).
+local RunService = game:GetService("RunService")
 local Crystals = require(script.Parent:WaitForChild("Crystals"))
 
 local Shop = {}
@@ -69,10 +70,15 @@ function Shop.hasPass(player: Player, key: string): boolean
 	return player:GetAttribute("Pass_" .. key) == true
 end
 
--- Секунд личного буста (BoostUntil ставит сервер по os.time; на клиенте часы могут чуть отличаться — только для показа)
+-- Срок буста хранится в целых секундах Unix. На клиенте берём время сервера,
+-- чтобы изменение часов устройства не влияло на таймер.
 function Shop.boostLeft(player: Player): number
 	local untilTime = player:GetAttribute("BoostUntil")
-	return if type(untilTime) == "number" then math.max(0, untilTime - os.time()) else 0
+	if type(untilTime) ~= "number" then
+		return 0
+	end
+	local now = if RunService:IsClient() then math.floor(workspace:GetServerTimeNow()) else os.time()
+	return math.max(0, untilTime - now)
 end
 
 function Shop.blizzardLeft(): number

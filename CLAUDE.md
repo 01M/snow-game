@@ -67,7 +67,7 @@ Use only the flags needed for a focused check. All rows refer to `Workspace` unl
 | Client, `ReplicatedStorage.Shared.Locale` | `ForceLanguage` | Use `en` or `ru` for a specific localization check. |
 | Client, both places | `DebugWindowLayout` | `compact`, `narrow` or `portrait` where supplied by the window. Verify real touch sizing in the simulator for mobile changes. |
 | Client, both places | `DebugTouchButton`, `DebugUiSounds` | Show the touch action or the sound audition panel. |
-| Client, House | `DebugSnowDepth`, `DebugSnowBlocks` | A positive visual depth override or forced block rendering. Set the block override before initialization. |
+| Client, House | `DebugSnowDepth`, `DebugSnowBlocks` | A positive mesh depth override or the flat snow fallback. Set `DebugSnowBlocks` before initialization to simulate unavailable meshes. |
 | Client, House | `DebugShovelFxOld`, `DebugShovelShake`, `DebugShovelLite` | Legacy particles, camera impulse in degrees (0 disables), or reduced effects. Set lite before Play. |
 | Client with TestSave | `DebugShopState` | A prompt-blocking preview of `unowned`, `loading`, `error`, `pending`, `unavailable` or `delayed`. |
 
@@ -94,7 +94,12 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | [Find models](scripts/studio-find-models-check.luau) | House Edit or TestSave server. Checks the atlas, scale, placement, ice and gold exposure and local pickup visibility on detached meshes. |
 | [Snow surface](scripts/studio-snow-surface-check.luau) | House Edit or TestSave server. Checks footprint removal, cut heights, triangle winding, UV mapping and reuse of the edge pool on an isolated EditableMesh. |
 | [Pile movement](scripts/studio-pile-path-check.luau) | House server. Isolated parts exercise thin and rotated barriers, open gates, cylinders, growth at walls and moving away without pulling. |
-| [Crew arrival](scripts/studio-crew-check.luau) | Same-server overlap, partial returns, full groups, rejoining and invalid metadata |
+| [Crew arrival](scripts/studio-crew-check.luau) | Lobby, Invite and Replay arrival overlap, first cuts, restored counts, active group starts, partial votes and split servers |
+| [Late transfers](scripts/studio-transfer-check.luau) | House server. Save readiness, duplicate requests, departure and the original reservation |
+| [Snow packets](scripts/studio-snow-sync-check.luau) | House server. Quantization, dense and sparse packets, snapshot stability and the last u16 index |
+| [Flat cover](scripts/studio-snow-cover-check.luau) | House client with TestSave and DebugSnowBlocks. Before finishing a zone, stop digging and compare each visible row with a new server snapshot. |
+| [Frame intervals](scripts/studio-frame-check.luau) | Either TestSave client. Twelve seconds of frame intervals, network ping and snow payload counts |
+| [Release checks](docs/release-check.md) | Separate Studio clients, local receipt fixtures and the closed-test checklist |
 | [Receipts](scripts/studio-receipt-check.luau) | Both catalogues, migration, per-product confirmation counters, lock expiry and replayed IDs. Either place. |
 | [Shared work](scripts/studio-coop-check.luau) | Contested piles, handoff, merged sources, eligibility, distinct items and final claim |
 | [Assistance](scripts/studio-assist-check.luau) | Partial deliveries, merged sources, thin-layer capacity limits, fractional credit across rejoin and double counting |

@@ -125,6 +125,23 @@ The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An I
 
 The [receipt check](../scripts/studio-receipt-check.luau) covers both catalogues, product counters, the 50-ID boundary, replay protection, lock expiry and Boost retries using fixtures. It makes no purchases or profile requests.
 
+### Receipt audit and offline regression
+
+**PASS** for ProcessReceipt usage in both places. No Section A blockers or Section B warnings. Each place has one server callback. The shared client only updates the pending prompt in [ReplicatedStorage.Shared.Shop.Gui](../src/shared/replicated/Shop/Gui.luau#L219). No platform purchase was required for this audit.
+
+| Server path | Evidence and scope |
+| --- | --- |
+| Lobby [ServerScriptService.ShopServer](../src/lobby/server/ShopServer.server.luau#L78) | The player and product must exist. [Grant in store](../src/lobby/server/ShopServer.server.luau#L23) writes Boost expiry and purchase ID together through [ServerScriptService.Shared.ShopDelivery](../src/shared/server/ShopDelivery.luau), including receipts without a local prompt. Replaying a recorded ID leaves the expiry unchanged. Match products wait for House. |
+| House [ServerScriptService.SnowGame.ShopServer](../src/house/server/SnowGame/ShopServer.server.luau#L53) | The player, product, profile and applicable match must be available. [ServerScriptService.SnowGame.PlayerData](../src/house/server/SnowGame/PlayerData.luau#L500) serializes grants, checks the purchase history and only acknowledges success or a stored duplicate. Unconfirmed writes remain pending. |
+
+**Crash window to review before launch.** Cash and Blizzard take effect in the running match before the write is confirmed. Retrying a pending snapshot on the same server avoids a second effect. A crash before storage accepts it ends that match and can leave the receipt eligible in a later match. Preserve retries for unconfirmed receipts. Test interruption and recovery on an isolated experience before changing that grant order.
+
+A late Blizzard receipt can start a timer in any playing House match, including Departure. The offer flag controls the card. After the match ends, a new match-only receipt waits. Review this behavior before enabling external sales of match-only products.
+
+The client's Boost countdown uses server time. Queued confirmations check the current timer each time they render. If the timer is missing, the message confirms delivery only. If it has expired, the message says so. A counter identifies the product, so two simultaneous purchases of the same product through different channels cannot be attributed to individual prompts in the UI. The server still tracks each purchase ID separately.
+
+From the repo root, run `.\scripts\check-receipts.ps1 -Luau luau` with the Luau CLI on PATH, or supply the executable path. Tested with [Luau 0.751](https://github.com/luau-lang/luau/releases/tag/0.751). The [runner](../scripts/check-receipts.ps1) loads both server callbacks, save modules and the shop UI with [in-memory services](../scripts/receipt-fixtures.luau). It exercises write failures, lost replies after commit, final-save recovery, cross-place replays, lock boundaries, delayed prompts and device clock drift. The checks make no purchases and access no real profiles. Marketplace delivery, live concurrency and server crashes still require separate validation.
+
 ## Saves and locks
 
 [SaveStore](../src/shared/server/SaveStore.luau) selects the player key and the separate leaderboard store. Use the [save testing guide](../CLAUDE.md#saves-and-testsave) for Studio isolation. [LobbyCashServer](../src/lobby/server/LobbyCashServer.server.luau) reads the profile with `GetAsync` and publishes balance, boost, calendar, collection, career and stat attributes. This read takes no lock.

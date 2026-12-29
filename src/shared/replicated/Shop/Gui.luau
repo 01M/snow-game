@@ -223,8 +223,35 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, id, pu
 end)
 
 local function formatTime(seconds: number): string
-	seconds = math.max(0, math.floor(seconds))
+	seconds = math.max(0, math.ceil(seconds))
 	return string.format("%02d:%02d", seconds // 60, seconds % 60)
+end
+
+local function visibleBlizzardLeft(): number
+	return if workspace:GetAttribute("MatchState") == "finished" then 0 else Shop.blizzardLeft()
+end
+
+-- A confirmation can wait behind another prompt or a closed shop. Recheck the
+-- current benefit each time the status renders, even during its four-second notice.
+local function deliveryMessage(entry): (string, Ui.ToastKind, string)
+	local item = entry.item
+	local args = { name = itemName(entry) }
+	if item.BoostMinutes or item.BlizzardMinutes then
+		local deadline = if item.BoostMinutes
+			then player:GetAttribute("BoostUntil")
+			else workspace:GetAttribute("BlizzardUntil")
+		if type(deadline) ~= "number" then
+			-- The product counter can arrive before the timer.
+			return L("Shop.ConfirmedNamed", args), "info", "Check"
+		end
+		local left = if item.BoostMinutes then Shop.boostLeft(player) else visibleBlizzardLeft()
+		if left <= 0 then
+			return L("Shop.ExpiredNamed", args), "info", "Clock"
+		end
+		local key = if item.BoostMinutes then "Shop.BoostActive" else "Shop.BlizzardActive"
+		return L(key, { time = formatTime(left) }), "reward", "Check"
+	end
+	return L("Shop.AppliedNamed", args), "reward", "Check"
 end
 
 local function build()
@@ -252,16 +279,19 @@ local function build()
 		if not notice and not pending and not fixture and #completed > 0 and shopView.window.isOpen() then
 			local entry = table.remove(completed, 1)
 			notice = {
-				text = L("Shop.AppliedNamed", { name = itemName(entry) }),
+				entry = entry,
 				kind = "reward",
-				icon = "Check",
 				expires = os.clock() + 4,
 			}
 		end
 		local text, kind, icon
 		local priorityState = pending or (fixture and fixture ~= "unowned")
 		if notice and (notice.kind == "error" or not priorityState) then
-			text, kind, icon = notice.text, notice.kind, notice.icon
+			if notice.entry then
+				text, kind, icon = deliveryMessage(notice.entry)
+			else
+				text, kind, icon = notice.text, notice.kind, notice.icon
+			end
 		elseif fixture == "pending" then
 			text, kind, icon = L("Shop.ProcessingNamed", { name = itemName(first) }), "info", "Clock"
 		elseif fixture == "loading" then
@@ -284,7 +314,7 @@ local function build()
 				text, kind, icon = L("Shop.DelayedNamed", { name = itemName(waiting.entry) }), "info", "Clock"
 			else
 				local active = {}
-				local boost, blizzard = Shop.boostLeft(player), Shop.blizzardLeft()
+				local boost, blizzard = Shop.boostLeft(player), visibleBlizzardLeft()
 				if boost > 0 then
 					table.insert(active, L("Shop.BoostActive", { time = formatTime(boost) }))
 				end

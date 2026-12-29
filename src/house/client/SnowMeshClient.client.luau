@@ -5,7 +5,7 @@
 -- у очищенного целиком меш удаляется. Смена — по State его зон.
 -- Следы: локально продавливает снег под ногами всех персонажей (только визуал, на счёт не влияет).
 -- Запасной вариант: если EditableMesh или MeshPart не создать (лимит памяти на слабом телефоне, выключены
--- Mesh / Image APIs), снег этапа рисуется блоками BLOCK_SIZE × BLOCK_SIZE studs (высота — средняя под блоком, без следов).
+-- Mesh / Image APIs), объединяем соседние участки снега в плоские полосы с тем же материалом.
 -- В Studio его можно включить атрибутом workspace DebugSnowBlocks = true до запуска.
 local AssetService = game:GetService("AssetService")
 local MaterialService = game:GetService("MaterialService")
@@ -63,8 +63,6 @@ local STEP_LENGTH = 1.72
 local FOOT_RADIUS = 1.72 -- включая валик у края подошвы
 local FOOT_SIDE = 0.5
 local COLOR_TRAMPLED = Color3.fromRGB(150, 166, 198) -- примятый снег темнее, чтобы тропу было видно
-
-local BLOCK_SIZE = 4 -- размер блока запасного снега, studs
 
 -- Срез снега показывается плавно: вершина догоняет высоту с сервера по экспоненте с постоянной времени EASE_TAU, с
 -- (сервер шлёт срез 15 раз в секунду, клик Руки — разом). Ближе EASE_EPS к цели — встаёт точно и больше не обновляется
@@ -176,7 +174,7 @@ for stageIndex, sc in zoneConfig.Stages do
 		em = nil,
 		part = nil,
 		stride = nil, -- шаг сетки нарисованного меша
-		blocks = false, -- рисуется запасными блоками
+		cover = false, -- плоский наст без EditableMesh
 		building = false,
 		finished = false,
 	}
@@ -323,9 +321,9 @@ local function buildField(fieldIndex: number)
 		foot = table.create(count, 0), -- глубина локальных следов, отрицательная на валиках
 		dirty = {},
 		mesh = nil, -- { em, stride, verts, colors }: вершины этого поля в меше этапа
-		part = nil, -- MeshPart этапа или папка запасных блоков поля
+		part = nil, -- MeshPart этапа или папка полос поля
 		hasFull = false, -- пришла полная карта
-		useBlocks = false,
+		rows = nil,
 	}
 
 	function z.localXZ(i: number)
@@ -557,153 +555,134 @@ local function vertexValues(z, i: number): (Vector3, Color3)
 end
 
 -- Записать в меш вершины из списка ids одним пакетом (BatchSetValues: позиции и цвета — отдельными вызовами)
-local function applyVertices(z, ids: { number })
+-- BatchSetValues and the edge update do not yield. Reuse one batch across
+-- fields and frames, but let the large one-off stage build buffers go.
+local vertexIds, colorIds, points, tints, edgeIds = {}, {}, {}, {}, {}
+local function applyVertices(z, changed)
 	local mesh = z.mesh
-	if not mesh or #ids == 0 then
+	if not mesh then
 		return
 	end
-	local vIds, cIds, positions, colors = {}, {}, {}, {}
-	for _, i in ids do
+	local n = 0
+	for i in changed do
 		local v = mesh.verts[i]
 		if v then
 			local p, c = vertexValues(z, i)
 			mesh.height[i] = p.Y - z.offset.Y
-			table.insert(vIds, v)
-			table.insert(positions, p)
-			table.insert(cIds, mesh.colors[i])
-			table.insert(colors, c)
+			n += 1
+			vertexIds[n], colorIds[n] = v, mesh.colors[i]
+			points[n], tints[n] = p, c
+			if mesh.edge then
+				edgeIds[n] = i
+			end
 		end
 	end
-	if #vIds == 0 then
+	if n == 0 then
 		return
 	end
-	mesh.em:BatchSetValues(vIds, positions)
-	mesh.em:BatchSetValues(cIds, colors)
+	mesh.em:BatchSetValues(vertexIds, points)
+	mesh.em:BatchSetValues(colorIds, tints)
 	if mesh.edge then
-		mesh.edge(ids, mesh.height)
+		mesh.edge(edgeIds, mesh.height)
+	end
+	if n > 1024 then
+		vertexIds, colorIds, points, tints, edgeIds = {}, {}, {}, {}, {}
+	else
+		table.clear(vertexIds)
+		table.clear(colorIds)
+		table.clear(points)
+		table.clear(tints)
+		table.clear(edgeIds)
 	end
 end
 
 -- ============================================================
--- Запасной снег блоками
--- ============================================================
-local function makeBlocks(z)
-	local B = math.max(1, math.floor(BLOCK_SIZE / z.res + 0.5)) -- точек карты на сторону блока
-	local cnx = math.max(1, math.ceil((z.nx - 1) / B))
-	local cnz = math.max(1, math.ceil((z.nz - 1) / B))
-	local folder = Instance.new("Folder")
-	folder.Name = "Snow_" .. z.zc.Name .. "_Blocks"
-	z.B, z.cnx, z.cnz = B, cnx, cnz
-	z.cells = {}
-	for cx = 0, cnx - 1 do
-		for cz = 0, cnz - 1 do
-			local ix0, ix1 = cx * B, math.min((cx + 1) * B, z.nx - 1)
-			local iz0, iz1 = cz * B, math.min((cz + 1) * B, z.nz - 1)
-			local x0, x1 = ix0 * z.res - z.halfX, ix1 * z.res - z.halfX
-			local z0, z1 = iz0 * z.res - z.halfZ, iz1 * z.res - z.halfZ
-			local inShape = false
-			for ix = ix0, ix1 do
-				for iz = iz0, iz1 do
-					inShape = inShape or z.inShape[ix * z.nz + iz + 1]
-				end
-			end
-			if not inShape then
-				continue
-			end
-			local p = Instance.new("Part")
-			p.Name = "Block"
-			p.Anchored = true
-			p.CanCollide = false
-			p.CanTouch = false
-			p.CanQuery = false
-			p.CastShadow = false
-			p.Material = Enum.Material.Snow
-			p.MaterialVariant = POWDER
-			p.TopSurface = Enum.SurfaceType.Smooth
-			p.BottomSurface = Enum.SurfaceType.Smooth
-			p.Transparency = 1
-			p.Parent = folder
-			z.cells[cx * cnz + cz + 1] = {
-				part = p,
-				frost = z.frost[((ix0 + ix1) // 2) * z.nz + (iz0 + iz1) // 2 + 1],
-				ix0 = ix0,
-				ix1 = ix1,
-				iz0 = iz0,
-				iz1 = iz1,
-				lx = (x0 + x1) / 2,
-				lz = (z0 + z1) / 2,
-				w = x1 - x0,
-				d = z1 - z0,
-			}
-		end
+-- Без EditableMesh оставляем ровный наст. Соседние образцы одинаковой
+-- толщины образуют одну полосу, граница среза совпадает с сеткой сервера.
+-- Высоту считывают и отрисовка, и направляющие снегоуборщика.
+local function coverHeight(z, i: number): number
+	local h = z.srv[i]
+	if h <= 0 then
+		return if z.frost[i] then FROST_HEIGHT + Y_LIFT else 0
 	end
-	folder.Parent = snowFolder
-	z.part = folder
-	z.useBlocks = true
-	for i = 1, z.count do
-		z.dirty[i] = true
-	end
+	-- Fresh samples start at 0.2. Only thinning or melting should break up a fresh row.
+	return if h < 0.2 then MIN_VISIBLE_HEIGHT + Y_LIFT else 0.32
 end
 
--- Пересчитать блоки, под которыми поменялись точки карты (точка на границе входит в соседние блоки)
-local function updateBlocks(z)
-	local B, cnx, cnz, nz = z.B, z.cnx, z.cnz, z.nz
-	local touched = {}
-	for i in z.dirty do
-		local ix, iz = (i - 1) // nz, (i - 1) % nz
-		local cx, cz = math.min(ix // B, cnx - 1), math.min(iz // B, cnz - 1)
-		local edgeX = ix % B == 0 and cx > 0 and ix // B == cx
-		local edgeZ = iz % B == 0 and cz > 0 and iz // B == cz
-		touched[cx * cnz + cz + 1] = true
-		if edgeX then
-			touched[(cx - 1) * cnz + cz + 1] = true
-		end
-		if edgeZ then
-			touched[cx * cnz + cz] = true
-		end
-		if edgeX and edgeZ then
-			touched[(cx - 1) * cnz + cz] = true
-		end
-	end
-	local c = z.zc.Center
-	local groundY = z.zc.GroundTopY
-	-- У блоков нет подъёма меша. На катке тонкий последний слой должен быть выше льда.
-	local minimum = if z.zc.Name == "Backyard" then MIN_VISIBLE_HEIGHT + Y_LIFT else MIN_VISIBLE_HEIGHT
-	for k in touched do
-		local cell = z.cells[k]
-		if not cell then
+local function coverPart()
+	local p = Instance.new("Part")
+	p.Name = "Cover"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Snow
+	p.MaterialVariant = POWDER
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
+local function drawRow(z, iz: number)
+	local row = z.rows[iz]
+	local count = 0
+	local start, previous, marked = 0, 0, false
+	local wx, wz = z.zc.Center.X - z.halfX, z.zc.Center.Z - z.halfZ
+	local z0 = math.max(0, iz - 0.5) * z.res
+	local z1 = math.min(z.nz - 1, iz + 0.5) * z.res
+	for ix = 0, z.nx do
+		-- Последнее пустое значение закрывает полосу у границы поля.
+		local i = ix * z.nz + iz + 1
+		local height = if ix == z.nx then 0 else coverHeight(z, i)
+		local lit = event ~= nil and height > MIN_VISIBLE_HEIGHT and z.highlight ~= nil and z.highlight[i] == true
+		if height == previous and lit == marked then
 			continue
 		end
-		local sum, n = 0, 0
-		for ix = cell.ix0, cell.ix1 do
-			for iz = cell.iz0, cell.iz1 do
-				sum += z.srv[ix * nz + iz + 1]
-				n += 1
+		if previous > 0 then
+			local x0 = math.max(0, start - 0.5) * z.res
+			local x1 = math.min(z.nx - 1, ix - 0.5) * z.res
+			count += 1
+			local part = row[count] or coverPart()
+			local tint = if previous == MIN_VISIBLE_HEIGHT + Y_LIFT then COLOR_HOLLOW else COLOR_FRESH
+			part.Color = if marked then tint:Lerp(Weather.colors[event.kind], 0.48) else tint
+			part.Size = Vector3.new(x1 - x0, previous, z1 - z0)
+			part.Position = Vector3.new(wx + (x0 + x1) / 2, z.zc.GroundTopY + previous / 2, wz + (z0 + z1) / 2)
+			if not row[count] then
+				row[count] = part
+				part.Parent = z.part
 			end
 		end
-		local p = cell.part
-		if sum <= 0 and not cell.frost then
-			p.Transparency = 1
-		else
-			p.Transparency = 0
-			local h = sum / n
-			local wx, wz = c.X + cell.lx, c.Z + cell.lz
-			local cap = z.zc:depthAt(wx, wz) * DRIFT_CAP
-			local vh = if sum <= 0
-				then FROST_HEIGHT + Y_LIFT
-				else math.max(minimum, visualHeight(h, cap, keepAt(z.zc, wx, wz)))
-			local mid = math.floor((cell.ix0 + cell.ix1) / 2) * nz + math.floor((cell.iz0 + cell.iz1) / 2) + 1
-			if sum > 0 then
-				vh = math.max(minimum, SnowRelief.settle(SnowRelief.shape(vh, h, h, z.wind[mid], 1), z.limits[mid]))
-			end
-			p.Size = Vector3.new(cell.w, vh, cell.d)
-			p.Position = Vector3.new(c.X + cell.lx, groundY + vh / 2, c.Z + cell.lz)
-			p.Color = if sum <= 0 then COLOR_FRESH else shadedSnow(snowColor(h, cap), z.shade[mid], h)
-			if event and z.highlight and sum > 0 and Weather.distanceSquared(event, wx, wz) <= event.radius ^ 2 then
-				p.Color = p.Color:Lerp(Weather.colors[event.kind], 0.48)
-			end
-		end
+		start, previous, marked = ix, height, lit
 	end
+	for k = #row, count + 1, -1 do
+		row[k]:Destroy()
+		row[k] = nil
+	end
+end
+
+local function makeCover(z)
+	local folder = Instance.new("Folder")
+	folder.Name = "Snow_" .. z.zc.Name .. "_Cover"
+	z.part = folder
+	z.rows = {}
+	table.clear(z.refresh)
+	for iz = 0, z.nz - 1 do
+		z.rows[iz] = {}
+		drawRow(z, iz)
+	end
+	table.clear(z.dirty)
+	folder.Parent = snowFolder
+end
+
+local function updateCover(z)
+	for i in z.dirty do
+		z.refresh[(i - 1) % z.nz] = true
+	end
+	for iz in z.refresh do
+		drawRow(z, iz)
+	end
+	table.clear(z.refresh)
 end
 
 -- ============================================================
@@ -711,11 +690,16 @@ end
 -- ============================================================
 local function destroyDrawing(stage)
 	for _, z in stage.fields do
-		if z.useBlocks and z.part then
+		if z.rows and z.part then
 			z.part:Destroy()
+			z.rows = nil
 		end
 		z.part = nil
 		z.mesh = nil
+		-- A completed stage or flat cover will never rebuild the mesh. Release its dense grids.
+		z.shown, z.foot, z.runners, z.tracks = nil, nil, nil, nil
+		z.wind, z.keep, z.inShape, z.cap = nil, nil, nil, nil
+		z.shade, z.limits = nil, nil
 		table.clear(z.dirty)
 		table.clear(z.moving)
 	end
@@ -729,23 +713,27 @@ local function destroyDrawing(stage)
 	end
 end
 
-local function showBlocks(stage)
+local function showCover(stage)
 	destroyDrawing(stage)
-	stage.blocks = true
+	stage.cover = true
 	for _, z in stage.fields do
-		makeBlocks(z)
+		makeCover(z)
 	end
 end
 
--- Собрать меш с шагом stride и заменить им прежний. Нет памяти или API — запасные блоки
+-- Собрать меш с шагом stride и заменить им прежний. Нет памяти или API — плоский наст
 local function showMesh(stage, stride: number)
 	local name = stage.config.Name
 	local ok, em = pcall(function()
 		return AssetService:CreateEditableMesh()
 	end)
 	if not ok or not em then
-		warn("[SnowMeshClient] EditableMesh недоступен, снег будет блоками:", name, em)
-		showBlocks(stage)
+		warn(
+			"[SnowMeshClient] EditableMesh недоступен, использую плоский наст:",
+			name,
+			em
+		)
+		showCover(stage)
 		return
 	end
 	local meshes = {}
@@ -758,12 +746,12 @@ local function showMesh(stage, stride: number)
 		local filled, err = pcall(fillMesh, z, mesh)
 		if not filled then
 			warn(
-				"[SnowMeshClient] не удалось собрать меш, снег будет блоками:",
+				"[SnowMeshClient] не удалось собрать меш, использую плоский наст:",
 				name,
 				err
 			)
 			em:Destroy()
-			showBlocks(stage)
+			showCover(stage)
 			return
 		end
 		meshes[z] = mesh
@@ -788,12 +776,10 @@ local function showMesh(stage, stride: number)
 	-- Новый меш сразу в нынешней высоте, без догона
 	for z, mesh in meshes do
 		z.mesh = mesh
-		local ids = {}
 		for i in mesh.verts do
 			z.shown[i] = easeTarget(z, i)
-			table.insert(ids, i)
 		end
-		applyVertices(z, ids)
+		applyVertices(z, mesh.verts)
 		table.clear(z.dirty)
 		table.clear(z.moving)
 	end
@@ -806,12 +792,12 @@ local function showMesh(stage, stride: number)
 	end)
 	if not ok or not part then
 		warn(
-			"[SnowMeshClient] не удалось создать MeshPart, снег будет блоками:",
+			"[SnowMeshClient] не удалось создать MeshPart, использую плоский наст:",
 			name,
 			part
 		)
 		em:Destroy()
-		showBlocks(stage)
+		showCover(stage)
 		return
 	end
 	part.Name = "Snow_" .. name
@@ -904,11 +890,11 @@ local function refreshStage(stage)
 		destroyDrawing(stage)
 		return
 	end
-	if stage.blocks then
+	if stage.cover then
 		return
 	end
 	if RunService:IsStudio() and workspace:GetAttribute("DebugSnowBlocks") == true then
-		showBlocks(stage)
+		showCover(stage)
 		return
 	end
 	local stride = state == "locked" and LOCKED_STRIDE or 1
@@ -935,13 +921,7 @@ if RunService:IsStudio() then
 		-- Меш собирается заново: MeshPart вписывает вершины в габариты, посчитанные при его создании,
 		-- поэтому одинаковое растяжение всех высот без пересборки не видно (проверено в play mode 2026-11-03)
 		for _, stage in stages do
-			if stage.blocks then
-				for _, z in stage.fields do
-					for i = 1, z.count do
-						z.dirty[i] = true
-					end
-				end
-			elseif stage.stride then
+			if not stage.cover and stage.stride then
 				stage.stride = nil
 				refreshStage(stage)
 			end
@@ -952,6 +932,13 @@ end
 local function setDepth(z, i: number, height: number)
 	local old = z.srv[i]
 	if old == height and z.hasFull then
+		return
+	end
+	if not z.foot then
+		if z.rows then
+			z.srv[i] = height
+			z.dirty[i] = true
+		end
 		return
 	end
 	z.foot[i] = SnowRelief.remainingPrint(z.foot[i], old, height)
@@ -1024,7 +1011,7 @@ local walkers = {} -- [Model] = { last = Vector3, side = 1 }
 local function stamp(pos: Vector3, dir: Vector3)
 	for _, z in fields do
 		-- Следы только на подробной сетке: в закрытую зону не зайти
-		if not z.mesh or z.useBlocks or z.mesh.stride ~= 1 then
+		if not z.mesh or z.mesh.stride ~= 1 then
 			continue
 		end
 		local c = z.zc.Center
@@ -1091,15 +1078,15 @@ RunService.Heartbeat:Connect(function(dt)
 
 	-- Применить изменения высот к вершинам полей
 	-- Меш: изменённая высота с сервера — вершина начинает догонять её (z.moving); след — сразу.
-	-- Блоки рисуют высоту с сервера как есть
+	-- В запасном режиме перерисовываем только изменившиеся ряды.
 	local k = 1 - math.exp(-dt / EASE_TAU)
 	for _, z in fields do
 		if not z.part then
 			continue
 		end
-		if z.useBlocks then
+		if z.rows then
 			if next(z.dirty) ~= nil then
-				updateBlocks(z)
+				updateCover(z)
 				table.clear(z.dirty)
 			end
 			continue
@@ -1138,12 +1125,8 @@ RunService.Heartbeat:Connect(function(dt)
 				refresh[i] = true
 			end
 		end
-		local ids = {}
-		for i in refresh do
-			table.insert(ids, i)
-		end
+		applyVertices(z, refresh)
 		table.clear(refresh)
-		applyVertices(z, ids)
 	end
 end)
 
@@ -1156,12 +1139,10 @@ local function snowSurface(p: Vector3): number?
 		end
 		local x = (p.X - field.Center.X + z.halfX) / z.res
 		local y = (p.Z - field.Center.Z + z.halfZ) / z.res
-		if z.useBlocks then
-			local cell = z.cells[math.min(x // z.B, z.cnx - 1) * z.cnz + math.min(y // z.B, z.cnz - 1) + 1]
-			if cell and cell.part.Transparency < 1 then
-				return cell.part.Position.Y + cell.part.Size.Y / 2
-			end
-			return field.GroundTopY
+		if z.rows then
+			local ix = math.clamp(math.round(x), 0, z.nx - 1)
+			local iz = math.clamp(math.round(y), 0, z.nz - 1)
+			return field.GroundTopY + coverHeight(z, ix * z.nz + iz + 1)
 		end
 		-- Высоты именно нарисованных вершин, включая отпечатки, а не повторный расчёт рельефа.
 		local mesh = z.mesh

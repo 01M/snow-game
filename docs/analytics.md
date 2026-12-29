@@ -9,10 +9,11 @@
 | Event | Value and timing | 01 | 02 | 03 |
 | --- | --- | --- | --- | --- |
 | `QuickPlay` | 1 per accepted search request, including searches that find no seat | — | — | — |
-| `CrewDeparture` | 1 per Lobby departure before sending, either order, including solo. Retries reuse the departure. | Expected size | — | — |
-| `TripLoaded` | 1 per distinct passenger whose profile and leaderstats loaded in House within 90 seconds of departure | Expected size | — | — |
-| `CrewTogether` | 1 when all expected passengers overlap in the same House server within that window, for groups of 2–4 | Expected size | — | — |
-| `TripFirstCut` | Whole seconds from a qualifying load to the player's first credited portion, once per initial arrival | Expected size | — | — |
+| `CrewDeparture` | 1 per Lobby departure before sending, including solo. Retries reuse the departure. | Expected size | Lobby or Invite | Order |
+| `TripLoaded` | 1 per distinct passenger with a valid ticket, loaded profile and leaderstats | Expected size | Source | Order |
+| `CrewTogether` | 1 the first time all passengers on a Lobby trip overlap on one House server, groups of 2–4 | Expected size | Lobby or Invite | Order |
+| `TripFirstCut` | Whole seconds from profile readiness to a player's first new credited portion on this visit, once per passenger per trip | Expected size | Source | Order |
+| `CrewStarted` | 1 the first time every expected passenger is present and has cut a new portion on this visit, groups of 2–4 | Expected size | Source | Order |
 | `ShovelFirstCut` | Seconds from server match start to the player's first positive Shovel cut | Players present | Career | Cash |
 | `MachineStart` | Percent of map snow remaining immediately before the first purchased Snowblower (`Vacuum`) cut | Players present | Career | Cash |
 | `MachineTrialTaken` | 1 when the server equips the loaner | Players present | — | — |
@@ -22,11 +23,9 @@
 | `MatchDuration` | Full only. Whole seconds from server match start to finish, once per player present at finish | — | — | — |
 | `DepartureDuration` | Departure only. Whole seconds from server match start to sending the car, once per player present at finish | Players at finish | — | — |
 
-Keep the two duration distributions separate. Neither applies the [minimum work threshold](progression.md#crystals-and-career), so event counts can exceed the number of credited finishes. `CrewDeparture` covers both orders and cannot supply a denominator for the short job alone.
+Keep the two duration distributions separate. Neither applies the [minimum work threshold](progression.md#crystals-and-career), so event counts can exceed the number of credited finishes.
 
 [BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) counts each first cut once per tool and player per match, even across a same-server rejoin. Empty swings and pile-only pickups do not qualify. First-cut averages exclude players who never used the tool on field snow. Late arrivals inherit the server's elapsed time.
-
-[CrewReplay.fromLobby](../src/house/server/SnowGame/CrewReplay.luau) checks source experience, Lobby place, House destination, departure ID, size and time. A separate tracker counts overlap for incoming crews. The ticket ID never appears in custom fields. For sizes 2–4 compare counts of `CrewTogether` and `CrewDeparture` within the same size, allowing for the arrival window. Compare counts of `TripFirstCut` and `TripLoaded` for starting work. First cuts have no 90-second limit. A missing arrival can mean a late load, a disconnect or a failed transfer. TestSave only exercises the source departure and simulated failure. Real handoffs require a live two-place test.
 
 `MachineStart` and `MachineTrialStart` weight field snow by portions across all zones, including locked ones. A low value means little field work remained when the player first used that version of the machine. A purchase during a trial can produce both events. Compare trial starts to loans taken to measure actual use. `FinishTail` excludes unfinished zones and can be near zero when one cut crosses both thresholds.
 
@@ -34,9 +33,25 @@ Keep the two duration distributions separate. Neither applies the [minimum work 
 - **Cash** is `cashBoost` when the [Cash multiplier](../src/shared/replicated/Shop/init.luau) exceeds one, including stats and blizzards, and `baseCash` otherwise.
 - **ExitStage** includes mid-match returns to Lobby and disconnects. It records server progress at removal. A player may have worked in an earlier zone. The count alone gives no exit rate or reason.
 
+## From departure to the first cut
+
+Filter the [custom event counts](https://create.roblox.com/docs/production/analytics/custom-events) by the same order (`Full` or `Departure`), group size and source. Older samples without these fields precede the split. Use a time window long enough for departures and late arrivals to land together.
+
+- **Lobby** includes ordinary boarding and Quick Play. **Invite** means a reserved guest boarded and travelled with the host. This describes the whole trip. It does not identify which two passengers were friends. **Replay** counts the next trip from House, even if the original trip used an invitation.
+- **Expected size** counts all passengers on a Lobby trip. On replay it counts final voters for another round. If two of four choose replay, the next House expects two.
+- [CrewReplay](../src/house/server/SnowGame/CrewReplay.luau) validates the source and ticket. Lobby passengers must join House within 90 seconds of departure, including retries. Time spent loading the profile after entry does not consume that window. Direct joins have no attributable trip. The server tracks overlap locally and never sends ticket IDs as custom fields.
+- Each new connection starts at the restored `SnowCut` value. A whole new portion from cutting field snow counts, including the pusher. Ice, empty swings and moving existing piles do not. Leaving drops the player's active contribution. A valid rejoin needs a fresh cut to complete the crew and cannot repeat an individual event. First cuts have no 90-second cutoff.
+
+| Question | Count comparison |
+| --- | --- |
+| Did passengers start work after loading? | `TripFirstCut` / `TripLoaded` for one source, order and expected size. Use the mean event value separately for elapsed seconds among players who cut. |
+| Did a Lobby crew arrive together? | `CrewTogether` / `CrewDeparture` at a fixed size of at least two. Filter to `Invite` to isolate reserved trips. |
+| Did every member start work while the crew was together? | `CrewStarted` / `CrewTogether` for Lobby or Invite. A passenger may cut before a teammate loads, provided both are still present at the last first cut. |
+| Did a replay vote lead to everyone working? | `CrewStarted` with source Replay and **01** = N divided by `CrewReplayAttempt` with **02** = N, for N ≥ 2 and the same order. Include all original crew sizes with N votes. |
+
 ## Replay and travel
 
-[MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) opens a `CrewReplay` funnel for each player, including solo players. All participants share one results session ID. The replay destination receives that ID and two counts, including on retries.
+[MatchServer](../src/house/server/SnowGame/MatchServer.server.luau) opens a `CrewReplay` funnel for each player, including solo players. All participants share one results session ID. The replay destination receives that ID and two counts, including on retries. Funnel field **03** records the order. The arrival step and `TripLoaded` describe the same replay load in different reports. Do not sum them.
 
 | Step | Evidence |
 | --- | --- |
@@ -44,7 +59,7 @@ Keep the two duration distributions separate. Neither applies the [minimum work 
 | 2 · `Replay confirmed` | The player was still voting to replay when choices closed, before the final save. Cancelling and voting again produces one confirmation. |
 | 3 · `Replay arrived` | A new House server validated the source experience, place and replay metadata, then observed loaded player data and leaderstats. |
 
-For a shared replay, compare **event counts** with identical filters. All three group events have value 1, **01** = distinct players offered a choice, **02** = final replay voters. A player who returns to Lobby remains in the original group size.
+For a shared replay, compare **event counts** with identical filters. All three group events below have value 1, **01** = distinct players offered a choice, **02** = final replay voters, **03** = order. A player who returns to Lobby remains in the original group size.
 
 | Event | When it counts |
 | --- | --- |
@@ -68,5 +83,5 @@ In both places, [TestSave](../CLAUDE.md#saves-and-testsave) intercepts departure
 
 - Studio Output showed `QuickPlay`, onboarding steps 1–9 across runs, `ShovelFirstCut` with `1 / first / baseCash`, and Cash entries for `SnowMelter`, `TaskReward`, `Tool:Shovel` and `ToolUpgrade:Hand.Hold`.
 - TestSave also logged `MachineStart`, the first two `CrewReplay` steps and simulated `TripFailed` in all three directions. An induced final save failure followed by a lost reply and a retry produced one recorded finish.
-- The [crew fixture](../scripts/studio-crew-check.luau) passed on the House server with synthetic arrivals, including split servers, partial and full returns, delayed joins, rejoining and invalid metadata.
+- Run the [crew fixture](../scripts/studio-crew-check.luau) on a House server for synthetic Lobby, Invite and Replay arrivals, split servers, partial votes, delayed joins, restored counters and fresh cuts after returning.
 - Real transfers, concurrent multiplayer arrivals and Creator Dashboard ingestion require published-server verification.

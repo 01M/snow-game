@@ -2,6 +2,7 @@
 -- One hold per departure. The public invitation tag identifies a trip, never grants a seat.
 local Seat = {}
 local WAIT = 45
+local HANDOVER = 5
 local PREFIX = "SCS1:"
 
 type Hold = {
@@ -18,6 +19,8 @@ type Queue = {
 	maxPlayers: number,
 	waitSpent: boolean,
 	hold: Hold?,
+	invited: Player?,
+	graceUsed: boolean?,
 }
 
 function Seat.minimum(q: Queue): number
@@ -39,7 +42,7 @@ function Seat.begin(q: Queue, now: number, tag: string): boolean
 	q.waitSpent = true
 	q.hold = {
 		tag = PREFIX .. tostring(os.time() + WAIT) .. ":" .. tag,
-		remaining = math.max(5, q.deadline - now),
+		remaining = math.max(HANDOVER, q.deadline - now),
 		checking = false,
 	}
 	q.deadline = now + WAIT
@@ -63,7 +66,48 @@ function Seat.canBoard(q: Queue, userId: number, now: number): boolean
 	if q.phase == "teleporting" or #q.players >= q.maxPlayers then
 		return false
 	end
+	-- The pad scan runs before the timer scan. At zero the old queue may
+	-- still be marked starting for one tick, but its passenger list is closed.
+	if q.phase == "starting" and not q.hold and now >= q.deadline then
+		return false
+	end
 	return Seat.minimum(q) < q.maxPlayers or Seat.expected(q, userId, now)
+end
+
+function Seat.acceptInvite(q: Queue, player: Player, now: number): boolean
+	if not Seat.expected(q, player.UserId, now) then
+		return false
+	end
+	Seat.release(q, now)
+	q.invited = player
+	return true
+end
+
+function Seat.remove(q: Queue, player: Player, now: number): boolean
+	local index = table.find(q.players, player)
+	if not index then
+		return false
+	end
+	table.remove(q.players, index)
+	if q.invited == player or q.owner == player then
+		q.invited = nil
+	end
+	if q.owner == player then
+		Seat.release(q, now)
+		q.owner = q.players[1]
+		-- Preserve the chosen job and phase. A succession of owners cannot
+		-- repeatedly delay everyone at the end of the countdown.
+		if
+			q.owner
+			and (q.phase == "setup" or q.phase == "starting")
+			and not q.graceUsed
+			and q.deadline < now + HANDOVER
+		then
+			q.deadline = now + HANDOVER
+			q.graceUsed = true
+		end
+	end
+	return true
 end
 
 function Seat.isInvite(tag: unknown): boolean

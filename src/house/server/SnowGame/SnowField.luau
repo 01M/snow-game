@@ -28,7 +28,7 @@ function SnowField.new(zc, config)
 		x0 = zc.Center.X - sx / 2,
 		z0 = zc.Center.Z - sz / 2,
 		h = table.create(count, 0),
-		sent = table.create(count, 0), -- последнее отправленное квантованное значение
+		sent = buffer.create(count), -- last quantized height per vertex, also the snapshot for late joiners
 		depth = table.create(count, 0), -- толщина снега относительно SnowBaseDepth, 0 — вне формы поля
 		edgeDist = table.create(count, 0), -- расстояние до края формы, studs (для сугробов)
 		blocked = {}, -- точки под препятствиями: снега там нет никогда
@@ -247,7 +247,7 @@ function SnowField:fill(seed: number?)
 	self.total = self.remaining
 	-- Клиентам уйдёт полная карта, поэтому менять в ней пока нечего
 	for i, v in self.h do
-		self.sent[i] = quant(self, v)
+		buffer.writeu8(self.sent, i - 1, quant(self, v))
 	end
 	table.clear(self.dirty)
 end
@@ -304,34 +304,45 @@ function SnowField:clear()
 end
 
 function SnowField:serializeFull(): buffer
-	local count = self.nx * self.nz
-	local b = buffer.create(count)
-	for i = 1, count do
-		buffer.writeu8(b, i - 1, self.sent[i])
-	end
-	return b
+	local copy = buffer.create(buffer.len(self.sent))
+	buffer.copy(copy, 0, self.sent)
+	return copy
 end
 
--- Изменения с прошлого вызова (только точки, чьё квантованное значение поменялось), или nil
-function SnowField:collectDelta(): buffer?
+-- A sparse edit costs three bytes per vertex. A thaw or snowfall can change
+-- most of the field at once, so switch to the existing one-byte snapshot.
+function SnowField:collectUpdate(): (string?, buffer?)
+	if next(self.dirty) == nil then
+		return nil, nil
+	end
+	local sent = self.sent
+	local limit = buffer.len(sent)
 	local changed = {}
+	local size = 0
 	for i in self.dirty do
 		local q = quant(self, self.h[i])
-		if q ~= self.sent[i] then
-			self.sent[i] = q
-			table.insert(changed, i)
+		local offset = i - 1
+		if q ~= buffer.readu8(sent, offset) then
+			buffer.writeu8(sent, offset, q)
+			size += 3
+			if size < limit then
+				table.insert(changed, offset)
+			end
 		end
 	end
 	table.clear(self.dirty)
-	if #changed == 0 then
-		return nil
+	if size == 0 then
+		return nil, nil
 	end
-	local b = buffer.create(#changed * 3)
-	for k, i in changed do
-		buffer.writeu16(b, (k - 1) * 3, i - 1)
-		buffer.writeu8(b, (k - 1) * 3 + 2, self.sent[i])
+	if size >= limit then
+		return "full", self:serializeFull()
 	end
-	return b
+	local delta = buffer.create(size)
+	for k, offset in changed do
+		buffer.writeu16(delta, (k - 1) * 3, offset)
+		buffer.writeu8(delta, (k - 1) * 3 + 2, buffer.readu8(sent, offset))
+	end
+	return "delta", delta
 end
 
 return SnowField

@@ -9,7 +9,11 @@ local toolUse = require(snowGame:WaitForChild("ToolUse"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local player = Players.LocalPlayer
 local yard = workspace:WaitForChild("SnowYard")
-local backpack = player:WaitForChild("leaderstats"):WaitForChild("Backpack") :: IntValue
+local Guidance = require(snowGame:WaitForChild("Guidance"))
+local backpack: IntValue? = nil
+Guidance.onStatReady(player, "Backpack", function(value)
+	backpack = value
+end)
 local SHOW_DISTANCE = 18
 
 local function addEffects(zone: BasePart)
@@ -114,13 +118,15 @@ end
 
 RunService:BindToRenderStep("DropOutline", Enum.RenderPriority.Camera.Value + 1, function()
 	local zone = current
+	local load = backpack
 	local camera = workspace.CurrentCamera
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if
 		not zone
 		or not camera
-		or backpack.Value == 0
+		or not load
+		or load.Value == 0
 		or not root
 		or not root:IsA("BasePart")
 		or (root.Position - zone.Position).Magnitude > SHOW_DISTANCE

@@ -125,7 +125,8 @@ end
 -- Сессия одна на завершённый матч, воронка считается отдельно для каждого участника.
 local REPLAY_STEPS = { "Results offered", "Replay confirmed", "Replay arrived" }
 function Analytics.replay(player: Player, sessionId: string, step: number)
-	send("LogFunnelStepEvent", player, "CrewReplay", sessionId, step, REPLAY_STEPS[step])
+	local order = if workspace:GetAttribute("HouseOrder") == "Departure" then "Departure" else "Full"
+	send("LogFunnelStepEvent", player, "CrewReplay", sessionId, step, REPLAY_STEPS[step], { [FIELD_KEYS[3]] = order })
 end
 
 return Analytics

@@ -633,9 +633,9 @@ end)
 
 local function flushDeltas()
 	for fieldIndex, field in allFields do
-		local delta = field:collectDelta()
-		if delta then
-			snowSync:FireAllClients("delta", fieldIndex, delta)
+		local kind, update = field:collectUpdate()
+		if update then
+			snowSync:FireAllClients(kind, fieldIndex, update)
 		end
 	end
 end

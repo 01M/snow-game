@@ -6,7 +6,7 @@
 --   MatchState = "finished" → "MatchEndSale", иначе "SnowMelter";
 --   расход: новый id в OwnedTools → "Tool:<Id>", уровень в ToolUpgrades → "ToolUpgrade:<Tool>.<Upgrade>",
 --   BackpackUpgradeLevel вырос → "Backpack". Если появится новый источник или трата Cash — добавить сюда.
--- Свои события: MatchDuration (секунд от старта до конца матча, для каждого игрока в матче).
+-- Поездки: загрузка, первый личный срез и начало работы всей группы на одном сервере.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -69,58 +69,93 @@ local function purchaseSku(before, after): string
 	return "Unknown"
 end
 
--- Keep first-trip overlap separate from the replay vote. No IDs in analytics.
+-- Lobby and replay passengers use the same readiness and first-cut criteria.
 local CrewReplay = require(script.Parent:WaitForChild("CrewReplay"))
 local arrivals = CrewReplay.new()
+local cutConnections: { [Player]: RBXScriptConnection } = {}
 
-local function firstTrip(player: Player)
-	local info = CrewReplay.fromLobby(player:GetJoinData(), os.time())
+local function stopWatching(player: Player)
+	local connection = cutConnections[player]
+	if connection then
+		connection:Disconnect()
+		cutConnections[player] = nil
+	end
+end
+
+local function recordArrival(player: Player, joinedAt: number, loadedAt: number, baseline: number)
+	if player.Parent ~= Players then
+		return
+	end
+	local join = player:GetJoinData()
+	local data = join.TeleportData
+	if typeof(data) ~= "table" or data.map ~= "House" then
+		return
+	end
+	local info = CrewReplay.fromLobby(join, joinedAt) or CrewReplay.read(join)
 	if not info then
 		return
 	end
-	local result = arrivals.arrive(player.UserId, info)
+	local result = arrivals.arrive(player.UserId, info, baseline)
 	if not result then
 		return
 	end
-	local sizes = { tostring(info.crewSize) }
-	if result.all then
-		Analytics.custom(player, "CrewTogether", 1, sizes)
+	local order = if workspace:GetAttribute("HouseOrder") == "Departure" then "Departure" else "Full"
+	local fields = { tostring(info.confirmed), info.source, order }
+	if result.first then
+		Analytics.custom(player, "TripLoaded", 1, fields)
 	end
-	if not result.first then
-		return
+	if info.source == "Replay" then
+		if result.first then
+			Analytics.replay(player, info.replayId, 3)
+		end
+		local sizes = { tostring(info.crewSize), tostring(info.confirmed), order }
+		if result.pair then
+			Analytics.custom(player, "CrewPairArrived", 1, sizes)
+		end
+		if result.all then
+			Analytics.custom(player, "CrewAllArrived", 1, sizes)
+		end
+	elseif result.all then
+		Analytics.custom(player, "CrewTogether", 1, fields)
 	end
-	Analytics.custom(player, "TripLoaded", 1, sizes)
-	-- Time to the first credited portion, including work with the pusher.
-	local loaded = os.clock()
-	local connection: RBXScriptConnection?
+
+	-- A returning player can still complete the team's start, even after a personal first cut.
 	local function checkCut()
-		if connection and (player:GetAttribute("SnowCut") or 0) > 0 then
-			connection:Disconnect()
-			connection = nil
-			Analytics.custom(player, "TripFirstCut", math.floor(os.clock() - loaded), sizes)
+		if not cutConnections[player] or player.Parent ~= Players then
+			return
+		end
+		local cut = arrivals.cut(player.UserId, info, player:GetAttribute("SnowCut") or 0)
+		if not cut then
+			return
+		end
+		stopWatching(player)
+		if cut.first then
+			Analytics.custom(player, "TripFirstCut", math.floor(os.clock() - loadedAt), fields)
+		end
+		if cut.started then
+			Analytics.custom(player, "CrewStarted", 1, fields)
 		end
 	end
-	connection = player:GetAttributeChangedSignal("SnowCut"):Connect(checkCut)
+	cutConnections[player] = player:GetAttributeChangedSignal("SnowCut"):Connect(checkCut)
 	checkCut()
 end
 
 local function onPlayerAdded(player: Player)
+	-- Apply the 90-second Lobby ticket window to entry, not to profile loading.
+	local joinedAt = os.time()
 	-- leaderstats появляются после загрузки сохранения (PlayerData может ждать блокировку)
 	local leaderstats = player:WaitForChild("leaderstats", 120)
 	local cash = leaderstats and leaderstats:WaitForChild("Cash", 10)
-	if not cash or not player.Parent then
+	if not cash or player.Parent ~= Players then
 		return
 	end
+	-- LeaderstatsServer restores MatchCache before parenting leaderstats.
+	task.defer(recordArrival, player, joinedAt, os.clock(), player:GetAttribute("SnowCut") or 0)
 	-- атрибуты инструментов ставит ToolServer в том же цикле, что и leaderstats — снимок берём чуть позже
 	task.wait()
 	if player.Parent ~= Players then
 		return
 	end
-	task.defer(function()
-		if player.Parent == Players then
-			firstTrip(player)
-		end
-	end)
 	Analytics.onboarding(player, "Arrived in match")
 
 	local function checkSnow()
@@ -175,6 +210,7 @@ end
 
 -- Не считаем выход из итогов, повторный выезд и незавершённую загрузку.
 Players.PlayerRemoving:Connect(function(player)
+	stopWatching(player)
 	arrivals.leave(player.UserId)
 	local yard = workspace:FindFirstChild("SnowYard")
 	if not yard or workspace:GetAttribute("MatchState") ~= "playing" then

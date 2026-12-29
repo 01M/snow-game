@@ -5,8 +5,10 @@ local TeleportService = game:GetService("TeleportService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 
-local SaveStore = require(script.Parent:WaitForChild("Shared"):WaitForChild("SaveStore"))
-local Analytics = require(script.Parent:WaitForChild("Shared"):WaitForChild("Analytics"))
+local Shared = script.Parent:WaitForChild("Shared")
+local SaveStore = require(Shared:WaitForChild("SaveStore"))
+local Analytics = require(Shared:WaitForChild("Analytics"))
+local PlayerPresence = require(Shared:WaitForChild("PlayerPresence"))
 local Seat = require(script.Parent:WaitForChild("TripSeat"))
 
 local LobbyFolder = ReplicatedStorage:WaitForChild("Lobby")
@@ -37,6 +39,8 @@ local function resetPad(q)
 	q.friendsOnly = false
 	q.hold = nil
 	q.waitSpent = false
+	q.invited = nil
+	q.graceUsed = false
 end
 
 -- Друзья хозяина: IsFriendsWithAsync ждёт ответа, поэтому считаем в фоне и кэшируем.
@@ -67,18 +71,9 @@ for _, folder in ipairs(PadsFolder:GetChildren()) do
 	end
 end
 
-local function indexOf(list, item)
-	for i, v in ipairs(list) do
-		if v == item then
-			return i
-		end
-	end
-	return nil
-end
-
 local function findPadOf(player)
 	for _, q in pairs(pads) do
-		if indexOf(q.players, player) then
+		if table.find(q.players, player) then
 			return q
 		end
 	end
@@ -119,22 +114,17 @@ local function pushOff(player, q)
 end
 
 local function removePlayer(q, player)
-	local i = indexOf(q.players, player)
-	if not i then
+	if not Seat.remove(q, player, os.clock()) then
 		return
 	end
-	table.remove(q.players, i)
 	if #q.players == 0 then
 		resetPad(q)
-	elseif q.owner == player then
-		Seat.release(q, os.clock())
-		q.owner = q.players[1]
 	end
 	broadcast(q)
 end
 
 local function addPlayer(q, player)
-	if findPadOf(player) or trips[player] then
+	if player.Presence ~= Enum.PlayerPresence.Connected or findPadOf(player) or trips[player] then
 		return
 	end
 	local now = os.clock()
@@ -142,7 +132,7 @@ local function addPlayer(q, player)
 		pushOff(player, q)
 		return
 	end
-	local expected = Seat.expected(q, player.UserId, now)
+	local expected = Seat.acceptInvite(q, player, now)
 	if q.friendsOnly and q.owner and not expected then
 		local friend = isFriendOf(q.owner, player)
 		if friend == nil then
@@ -153,7 +143,6 @@ local function addPlayer(q, player)
 		end
 	end
 	if expected then
-		Seat.release(q, now)
 		QueueAction:FireClient(q.owner, "holdNotice", "Lobby.Menu.FriendAboard")
 	end
 	pendingQuick[player] = nil
@@ -251,8 +240,18 @@ local function teleport(q)
 	for _, p in group do
 		Analytics.onboarding(p, "Teleport to match")
 	end
-	local departure = { id = HttpService:GenerateGUID(false), size = #group, sent = os.time() }
-	Analytics.custom(group[1], "CrewDeparture", 1, { tostring(#group) })
+	local departure = {
+		id = HttpService:GenerateGUID(false),
+		size = #group,
+		sent = os.time(),
+		invited = if q.invited then true else nil,
+	}
+	Analytics.custom(
+		group[1],
+		"CrewDeparture",
+		1,
+		{ tostring(#group), if departure.invited then "Invite" else "Lobby", q.order }
+	)
 	sendGroup(Maps.ById[q.mapId], q.order, group, HttpService:GenerateGUID(false), departure, 0)
 end
 
@@ -291,7 +290,7 @@ local PHASE_RANK = { starting = 1, setup = 2 }
 
 local function moveOnPad(player, q)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not root then
+	if not root or player.Presence ~= Enum.PlayerPresence.Connected then
 		return false
 	end
 	local half = q.pad.Size / 2
@@ -582,19 +581,16 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
--- Новому игроку отправляем текущее состояние всех площадок
-local function joined(player)
+-- Подождём до фактического входа, чтобы не израсходовать проверку
+-- LaunchData при загрузке клиента. Срок брони на самой машине не продлеваем.
+PlayerPresence.onConnected(function(player)
 	Analytics.onboarding(player, "Joined lobby")
 	for _, q in pairs(pads) do
 		QueueState:FireClient(player, q.index, snapshot(q))
 	end
 	checkingInvite[player] = true
 	task.spawn(checkArrival, player)
-end
-Players.PlayerAdded:Connect(joined)
-for _, player in Players:GetPlayers() do
-	joined(player)
-end
+end)
 
 local acc = 0
 local lastSecond = {}

@@ -1,14 +1,18 @@
 --!strict
--- Только телеметрия. Пользователи нужны для устранения повторов внутри сервера.
+-- Билеты, ожидание загрузки перед выездом и учёт повторов внутри сервера.
 -- Между серверами передаются идентификатор голосования и две численности, без списка игроков.
 local CrewReplay = {}
 
-type Info = { replayId: string, crewSize: number, confirmed: number }
+type Source = "Invite" | "Lobby" | "Replay"
+type Info = { replayId: string, crewSize: number, confirmed: number, source: Source }
 type Group = {
 	crewSize: number,
 	confirmed: number,
-	seen: { [number]: boolean },
-	active: { [number]: boolean },
+	source: Source,
+	-- nil = не приезжал, false = загрузился, true = уже засчитан первый срез.
+	firstCut: { [number]: boolean },
+	active: { [number]: { baseline: number, cut: boolean } },
+	started: boolean,
 	arrivals: number,
 	current: number,
 	peak: number,
@@ -39,7 +43,8 @@ function CrewReplay.fromLobby(join: any, now: number): Info?
 	if typeof(trip.sent) ~= "number" or trip.sent % 1 ~= 0 or trip.sent > now or now - trip.sent > 90 then
 		return nil
 	end
-	return { replayId = trip.id, crewSize = trip.size, confirmed = trip.size }
+	local source: Source = if trip.invited == true and trip.size >= 2 then "Invite" else "Lobby"
+	return { replayId = trip.id, crewSize = trip.size, confirmed = trip.size, source = source }
 end
 
 function CrewReplay.read(join: any): Info?
@@ -55,11 +60,49 @@ function CrewReplay.read(join: any): Info?
 		not validId(id)
 		or not validCount(data.crewSize)
 		or not validCount(data.confirmed)
+		or data.confirmed > 4
 		or data.confirmed > data.crewSize
 	then
 		return nil
 	end
-	return { replayId = id, crewSize = data.crewSize, confirmed = data.confirmed }
+	return { replayId = id, crewSize = data.crewSize, confirmed = data.confirmed, source = "Replay" }
+end
+
+type Transfer<T> = {
+	Target: T,
+	Saving: boolean,
+	Pending: RBXScriptConnection?,
+}
+
+function CrewReplay.cancelPending<T>(request: Transfer<T>)
+	local pending = request.Pending
+	if pending then
+		request.Pending = nil
+		pending:Disconnect()
+	end
+end
+
+-- Цель фиксируем при выборе, даже если профиль ещё не загружен. У готовых
+-- игроков нет дополнительного ожидания, их отправят одной группой.
+function CrewReplay.prepare<T>(
+	member: Instance,
+	previous: Transfer<T>?,
+	target: T,
+	ready: (Transfer<T>) -> ()
+): Transfer<T>?
+	if previous and (previous.Target ~= target or previous.Saving) then
+		return nil
+	end
+	local request: Transfer<T> = { Target = target, Saving = true }
+	if not member:FindFirstChild("leaderstats") then
+		request.Pending = member.ChildAdded:Connect(function(child)
+			if request.Pending and child.Name == "leaderstats" and child.Parent == member then
+				CrewReplay.cancelPending(request)
+				ready(request)
+			end
+		end)
+	end
+	return request
 end
 
 function CrewReplay.new()
@@ -67,6 +110,10 @@ function CrewReplay.new()
 	local count = 0
 	local groups: { [string]: Group } = {}
 	local tracker = {}
+
+	local function matches(group: Group, info: Info): boolean
+		return group.crewSize == info.crewSize and group.confirmed == info.confirmed and group.source == info.source
+	end
 
 	-- Исходный состав — все, кому предложили выбор, включая затем ушедших в лобби.
 	function tracker.offer(userId: number): boolean
@@ -93,30 +140,36 @@ function CrewReplay.new()
 
 	-- Пороги считаются за одну сессию на одном сервере. Доехавшие в разное время
 	-- без пересечения дают два личных прибытия, но не совместный повтор.
-	function tracker.arrive(userId: number, info: Info): { first: boolean, pair: boolean, all: boolean }?
+	function tracker.arrive(
+		userId: number,
+		info: Info,
+		baseline: number?
+	): { first: boolean, pair: boolean, all: boolean }?
 		local group: Group = groups[info.replayId]
 			or {
 				crewSize = info.crewSize,
 				confirmed = info.confirmed,
-				seen = {},
+				source = info.source,
+				firstCut = {},
 				active = {},
+				started = false,
 				arrivals = 0,
 				current = 0,
 				peak = 0,
 			}
-		if group.active[userId] or group.crewSize ~= info.crewSize or group.confirmed ~= info.confirmed then
+		if group.active[userId] or not matches(group, info) then
 			return nil
 		end
 		groups[info.replayId] = group
-		local first = not group.seen[userId]
+		local first = group.firstCut[userId] == nil
 		if first then
 			if group.arrivals >= info.confirmed then
 				return nil
 			end
-			group.seen[userId] = true
+			group.firstCut[userId] = false
 			group.arrivals += 1
 		end
-		group.active[userId] = true
+		group.active[userId] = { baseline = baseline or 0, cut = false }
 		group.current += 1
 		local before = group.peak
 		group.peak = math.max(before, group.current)
@@ -125,6 +178,33 @@ function CrewReplay.new()
 			pair = before < 2 and group.peak == 2,
 			all = info.crewSize >= 2 and before < info.crewSize and group.peak == info.crewSize,
 		}
+	end
+
+	-- Личный срез учитывается один раз за рейс. Для общего старта каждый из
+	-- отправленных должен работать в текущем подключении и оставаться на сервере.
+	function tracker.cut(userId: number, info: Info, total: number): { first: boolean, started: boolean }?
+		local group = groups[info.replayId]
+		if not group or not matches(group, info) then
+			return nil
+		end
+		local visit = group.active[userId]
+		if not visit or visit.cut or total < visit.baseline + 1 then
+			return nil
+		end
+		visit.cut = true
+		local first = not group.firstCut[userId]
+		group.firstCut[userId] = true
+		local started = not group.started and group.confirmed >= 2 and group.current == group.confirmed
+		if started then
+			for _, member in group.active do
+				if not member.cut then
+					started = false
+					break
+				end
+			end
+			group.started = started
+		end
+		return { first = first, started = started }
 	end
 
 	return tracker

@@ -12,6 +12,7 @@ local BACKPACK_LEVELS = {
 }
 
 local Config = {
+	MelterTossTime = 0.82, -- от выдачи Cash до попадания снега в воронку, только для эффектов
 	VacuumTrialDuration = 50, -- секунды серверного времени, включая выход и респаун
 	-- Snow cells
 	SnowCellFolder = "SnowCells",

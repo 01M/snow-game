@@ -18,7 +18,7 @@ function WorldUi.plaque(
 		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
 		CanvasSize = canvas,
 		AlwaysOnTop = false,
-		LightInfluence = 0.5,
+		LightInfluence = 0.23,
 		Brightness = 1,
 		MaxDistance = 40,
 		Enabled = false,
@@ -54,38 +54,74 @@ function WorldUi.plaque(
 	return gui
 end
 
-function WorldUi.warning(parent: Instance, top: number): Frame
-	local glyph = Ui.new("Frame", {
-		Name = "Warning",
-		Position = UDim2.fromOffset(0, top),
-		Size = UDim2.fromOffset(56, 64),
-		BackgroundTransparency = 1,
-		Parent = parent,
-	})
-	local points = { Vector2.new(28, 8), Vector2.new(4, 54), Vector2.new(52, 54) }
-	for i, a in points do
-		local b = points[i % #points + 1]
-		local delta = b - a
-		Ui.new("Frame", {
+-- The cut corners, enamel ground and brass lip belong to the mesh. Keep the ink
+-- clear of the lip even when the longest translated name has to scale down.
+local parchment = Color3.fromRGB(255, 242, 207)
+local gold = Color3.fromRGB(255, 211, 132)
+local sage = Color3.fromRGB(169, 236, 191)
+
+function WorldUi.pricePrint(gui: SurfaceGui): (string, number?, string?, boolean) -> ()
+	local width = gui.CanvasSize.X
+	local function lettering(name: string, size: number, colour: Color3)
+		return Ui.label({
+			Name = name,
+			Text = "",
+			FontFace = Ui.Font.heavy,
+			TextScaled = true,
+			TextColor3 = colour,
+			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2),
-			Size = UDim2.fromOffset(delta.Magnitude, 4.5),
-			Rotation = math.deg(math.atan2(delta.Y, delta.X)),
-			BackgroundColor3 = Ui.Color.ink,
-			BorderSizePixel = 0,
-			Parent = glyph,
-		}, { Ui.corner("full") })
+			Parent = gui,
+		}, { Ui.new("UITextSizeConstraint", { MaxTextSize = size }) })
 	end
-	for _, bar in { { 26, 24, 4, 16 }, { 26, 45, 4, 4 } } do
-		Ui.new("Frame", {
-			Position = UDim2.fromOffset(bar[1], bar[2]),
-			Size = UDim2.fromOffset(bar[3], bar[4]),
-			BackgroundColor3 = Ui.Color.ink,
-			BorderSizePixel = 0,
-			Parent = glyph,
-		}, { Ui.corner("full") })
+
+	local title = lettering("Title", 64, parchment)
+	title.Size = UDim2.fromOffset(width - 86, 73)
+	title.Position = UDim2.new(0.5, 0, 0, 40)
+	local coin = Ui.icon("CashArt", {
+		Name = "Coin",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(63, 63),
+		Parent = gui,
+	})
+	local price = lettering("Price", 65, gold)
+	local status = lettering("Status", 47, sage)
+	local ornaments = {}
+	for _, side in { -1, 1 } do
+		table.insert(
+			ornaments,
+			Ui.icon("Flourish", {
+				Name = "Scroll",
+				Position = UDim2.new(0.5, side * width * 0.294, 0, 108),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(width * 0.205, 48),
+				Parent = gui,
+			})
+		)
 	end
-	return glyph
+
+	return function(name: string, amount: number?, note: string?, owned: boolean)
+		title.Text = name
+		local both = amount ~= nil and note ~= nil
+		local digits = amount and Ui.number(amount) or ""
+		local span = math.clamp(#digits * 39, 68, 174)
+		local x = if both then width * 0.274 else width / 2
+		coin.Position = UDim2.fromOffset(x - span / 2 - 3, 108)
+		price.Position = UDim2.fromOffset(x + 33, 108)
+		price.Size = UDim2.fromOffset(span + 4, 70)
+		price.Text = digits
+		coin.Visible = amount ~= nil
+		price.Visible = amount ~= nil
+		price.TextColor3 = if owned then parchment else gold
+		status.Position = UDim2.new(if both then 0.716 else 0.5, 0, 0, 108)
+		status.Size = UDim2.fromOffset(if both then width * 0.429 else width - 190, 62)
+		status.Text = note or ""
+		status.Visible = note ~= nil
+		status.TextColor3 = if owned then gold else sage
+		for _, ornament in ornaments do
+			ornament.Visible = not note and span <= width * 0.38 - 75
+		end
+	end
 end
 
 return WorldUi

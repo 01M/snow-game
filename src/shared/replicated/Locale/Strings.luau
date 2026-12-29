@@ -567,7 +567,6 @@ return {
 	["Shop.UpgradeBackpack"] = { en = "Upgrade backpack", ru = "Улучшить рюкзак" },
 	["Shop.UpgradeShop"] = { en = "Upgrade Shop", ru = "Магазин апгрейдов" },
 	["Shop.ToolsSign"] = { en = "TOOLS", ru = "ИНСТРУМЕНТЫ" },
-	["World.Purchase.Insufficient"] = { en = "Need Cash", ru = "Не хватает" },
 	["World.Backpack.Add"] = { en = "Backpack +{n}", ru = "Рюкзак +{n}" },
 	["World.Backpack.Capacity"] = { en = "Backpack {n}", ru = "Рюкзак {n}" },
 
@@ -703,8 +702,8 @@ return {
 	},
 
 	-- Надписи в мире House Map (тег Localized, атрибут LocaleKey — их ставит LocaleClient)
-	["World.Melter.Title"] = { en = "SNOW MELTER", ru = "СНЕГОПЛАВИЛКА" },
-	["World.Melter.Hint"] = { en = "Walk up to sell snow", ru = "Подойди — продать снег" },
+	["World.Melter.Title"] = { en = "Snow Melter", ru = "Снегоплавилка" },
+	["World.Melter.Hint"] = { en = "Walk up to sell", ru = "Подойди со снегом" },
 	["World.Garage"] = { en = "Garage", ru = "Гараж" },
 	["World.House"] = { en = "House", ru = "Дом" },
 	["Gate.Hint"] = { en = "Clear {zones}", ru = "Расчисти {zones}" },

@@ -5,12 +5,17 @@ local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsEdit() and game.PlaceId == 77433112786408, "House Map Edit only")
 local shared = game:GetService("ReplicatedStorage").Shared
 local Ui = require(shared.Ui)
-local strings = require(shared.Locale.Strings)
+-- Edit can cache a previous require across a Rojo sync.
+local lines = shared.Locale.Strings:Clone()
+local strings = require(lines)
+lines:Destroy()
 -- The Rojo sourcemap omits the authored scene. The pinned analysis definitions also omit Studio's SetWaypoint.
 type Scene = Workspace & {
 	SnowYard: {
 		UpgradeShop: BasePart & { CounterPlaque: { Counter_CreamEnamel: MeshPart } },
 		Snowmelter: Model & {
+			SteamVent: BasePart,
+			HopperVent: BasePart,
 			SellZone: BasePart
 				& { IndustrialNameplate: Model & { Melter_Enamel: MeshPart & { [string]: SurfaceGui } } },
 		},
@@ -111,15 +116,29 @@ local tools = scene.ToolShop
 for _, item in workspace:GetDescendants() do
 	assert(not item:HasTag("ShopPass"), "Unexpected active pass display at " .. item:GetFullName())
 end
+local enamel = Color3.fromRGB(20, 65, 66)
+local brass = Color3.fromRGB(200, 156, 88)
+local function finish(mesh: Instance, rgb: Color3)
+	assert(mesh:IsA("MeshPart"), mesh:GetFullName())
+	if mesh.Color:ToHex() ~= rgb:ToHex() then
+		set(mesh, { Color = rgb })
+	end
+end
+local function plaque(surface: MeshPart, prefix: string)
+	finish(surface, enamel)
+	finish(assert(surface.Parent):FindFirstChild(prefix .. "_PaintedSteel") :: MeshPart, brass)
+end
 for _, id in { "Shovel", "Blower", "Vacuum" } do
 	local shelf = tools.Shelves["Shelf_" .. id]
 	local anchor = shelf.PromptAnchor
 	assert(anchor:IsA("BasePart") and anchor:GetAttribute("ShopToolId") == id, "Wrong anchor on " .. id)
 	assert(shelf.ShedPricePlaque_ArtPrototype.Plaque_CreamEnamel:IsA("MeshPart"), "Wrong price plaque on " .. id)
+	plaque(shelf.ShedPricePlaque_ArtPrototype.Plaque_CreamEnamel, "Plaque")
 	prompt(anchor, "BuyPrompt", "Shop.Buy", "Tool." .. id)
 	legacy(anchor, "PriceBillboard", "Tool." .. id, 4)
 end
 assert(yard.UpgradeShop.CounterPlaque.Counter_CreamEnamel:IsA("MeshPart"), "Wrong backpack plaque")
+plaque(yard.UpgradeShop.CounterPlaque.Counter_CreamEnamel, "Counter")
 prompt(yard.UpgradeShop, "UpgradePrompt", "Shop.UpgradeBackpack", "Shop.UpgradeShop")
 legacy(yard.UpgradeShop, "ShopBillboard", "Shop.UpgradeShop", 7)
 for n, zone in { "Driveway", "SideYard", "Backyard" } do
@@ -174,6 +193,25 @@ assert(
 	"Expected atomic melter plate"
 )
 legacy(zone, "MelterBillboard", "World.Melter.Hint,World.Melter.Title", 7)
+-- Weathered red on the boiler keeps it distinct from the shed and garage.
+for partName, hex in
+	{
+		Melter_RedPaint = "AC382B",
+		Melter_Iron = "38383B",
+		Melter_Fire = "AD501B",
+		Melter_Copper = "B66C3D",
+		Melter_Steel = "819397",
+		Melter_Brass = "CBA35D",
+		Melter_Needle = "A22622",
+		Melter_Dial = "F4DFB2",
+	}
+do
+	finish(assert(child(yard.Snowmelter, partName, "MeshPart")), Color3.fromHex(hex))
+end
+finish(face, enamel)
+finish(assert(child(zone.IndustrialNameplate, "Melter_Steel", "MeshPart")), brass)
+set(assert(child(yard.Snowmelter.HopperVent, "HopperSteam", "ParticleEmitter")), { Rate = 1 })
+set(assert(child(yard.Snowmelter.SteamVent, "Steam", "ParticleEmitter")), { Rate = 5 })
 local name = "MelterNameplatePrint"
 local ink = child(face, name, "SurfaceGui") :: SurfaceGui?
 local function verifyPrint(gui: SurfaceGui)
@@ -186,47 +224,10 @@ local function verifyPrint(gui: SurfaceGui)
 		assert(item:HasTag("Localized") and item:GetAttribute("LocaleKey") == key, item:GetFullName())
 	end
 end
+local addPrint = not ink
 if ink then
 	verifyPrint(ink)
-end
-
-local report = {
-	dryRun = dryRun,
-	removed = removed,
-	priceTags = #pricePrompts,
-	propertyChanges = #edits,
-	addMelterPrint = not ink,
-}
-if dryRun or (#retire == 0 and #edits == 0 and #pricePrompts == 0 and ink) then
-	return report
-end
-
-local function line(
-	parent: SurfaceGui,
-	labelName: string,
-	key: "World.Melter.Title" | "World.Melter.Hint",
-	position: UDim2,
-	size: UDim2,
-	font: Font,
-	color: Color3,
-	limit: number
-)
-	local label = Ui.label({
-		Name = labelName,
-		Position = position,
-		Size = size,
-		Text = (strings :: { [string]: { en: string } })[key].en,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = font,
-		TextColor3 = color,
-		Parent = parent,
-	}, { Ui.new("UITextSizeConstraint", { MaxTextSize = limit }) })
-	label:SetAttribute("LocaleKey", key)
-	label:AddTag("Localized")
-end
-
-if not ink then
+else
 	ink = Ui.new("SurfaceGui", {
 		Name = name,
 		Face = Enum.NormalId.Front,
@@ -236,38 +237,60 @@ if not ink then
 		LightInfluence = 0.25,
 		Brightness = 1,
 		MaxDistance = 40,
-	}) :: SurfaceGui
-	line(
-		ink,
-		"Title",
-		"World.Melter.Title",
-		UDim2.fromScale(0.12, 0.045),
-		UDim2.fromScale(0.76, 0.52),
-		Ui.Font.heavy,
-		Ui.Color.text,
-		70
-	)
-	line(
-		ink,
-		"Instruction",
-		"World.Melter.Hint",
-		UDim2.fromScale(0.10, 0.57),
-		UDim2.fromScale(0.80, 0.30),
-		Ui.Font.medium,
-		Ui.Color.textSoft,
-		38
-	)
-	verifyPrint(ink)
+	})
 end
-
-history:SetWaypoint("Before House signs")
 local printGui = ink :: SurfaceGui
+local function line(labelName: string, key: string, y: number, height: number, limit: number, font: Font, color: Color3)
+	local item = child(printGui, labelName, "TextLabel")
+	if not item then
+		item = Ui.label({ Name = labelName, Parent = printGui }, { Ui.new("UITextSizeConstraint", {}) })
+		item:SetAttribute("LocaleKey", key)
+		item:AddTag("Localized")
+	end
+	set(item, {
+		Position = UDim2.fromOffset(159, y),
+		Size = UDim2.fromOffset(444, height),
+		Text = (strings :: { [string]: { en: string } })[key].en,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		FontFace = font,
+		TextColor3 = color,
+	})
+	set(assert(item:FindFirstChildOfClass("UITextSizeConstraint")), { MaxTextSize = limit })
+end
+line("Title", "World.Melter.Title", 10, 87, 79, Ui.Font.heavy, Color3.fromRGB(255, 242, 207))
+line("Instruction", "World.Melter.Hint", 94, 65, 54, Ui.Font.bold, Color3.fromRGB(255, 211, 132))
+local addMark = not child(printGui, "Snowflake", "ImageLabel")
+local report = {
+	dryRun = dryRun,
+	removed = removed,
+	priceTags = #pricePrompts,
+	propertyChanges = #edits,
+	addMelterPrint = addPrint,
+	addMark = addMark,
+}
+if dryRun or (#retire == 0 and #edits == 0 and #pricePrompts == 0 and not addMark and not addPrint) then
+	return report
+end
+history:SetWaypoint("Before House signs")
+if addMark then
+	Ui.icon("Snow", {
+		Name = "Snowflake",
+		Size = UDim2.fromOffset(112, 112),
+		Position = UDim2.fromOffset(51, 32),
+		ImageColor3 = Color3.fromRGB(255, 211, 132),
+		Parent = printGui,
+	})
+end
 if not printGui.Parent then
 	printGui.Parent = face
 end
 for _, edit in edits do
 	edit[1][edit[2]] = edit[3]
-	assert(edit[1][edit[2]] == edit[3], "Failed to set " .. edit[2])
+	assert(
+		edit[1][edit[2]] == edit[3] or (edit[2] == "Color" and edit[1].Color:ToHex() == edit[3]:ToHex()),
+		"Failed to set " .. edit[2]
+	)
 end
 for _, item in pricePrompts do
 	item:AddTag("PricePrompt")

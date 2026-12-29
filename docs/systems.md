@@ -135,6 +135,8 @@ When SideYard opens, an eligible player can try the Snowblower once at its shelf
 
 [MelterServer](../src/house/server/SnowGame/MelterServer.server.luau) tests the character root inside the front `Snowmelter.SellZone` or the later `LateSnowDrop`. The latter exists while SideYard is active or finished. In the passage behind the tool shed, [Guidance](../src/house/replicated/SnowGame/Guidance.luau) considers the open side wicket when choosing the shorter return to a melter. See [Cash payouts](progression.md#cash-payouts) for the shared cooldown and AutoSell rules. At the end of a match, `MatchServer` records the final load in `MatchEndSold` so a forced sale cannot advance the onboarding sale counter.
 
+After paying for a physical delivery, `MelterServer` sends all clients [`MelterBatch(receiver, origin, amount)`](../src/house/replicated/SnowGame/Remotes/MelterBatch.model.json) with the receiving zone, character root position and amount of snow. [MelterClient](../src/house/client/MelterClient.client.luau) animates that machine's gauge, firebox and steam locally. Only the front melter splashes water and receives a toss of pooled snow clumps from [ShovelChunksClient](../src/house/client/ShovelChunksClient.client.luau). Both scripts use `Config.MelterTossTime` to time the impact. Manhole payouts, AutoSell outside the zones and end-of-match sales trigger no batch.
+
 [PileServer](../src/house/server/SnowGame/PileServer.luau) pays the active pusher at any of the four manholes when the lid's zone is unlocked and the pile has a clear line to its center. The trigger distance is the lid radius plus half the pile radius. Yard has two lids, SideYard and Backyard one each. Driveway has none.
 
 Buying a tool requires its shed prompt. Tool upgrades use `BuyToolUpgrade`. Backpack upgrades use `BuyUpgrade` or the stall prompt. A journal target only affects guidance. [Progression](progression.md) covers costs, rewards and server checks.
@@ -212,7 +214,9 @@ Touch players use `ToolTouchGui.UseGroup.UseTool` and the HUD buttons. [Guidance
 
 Use [Locale](../src/shared/replicated/Locale/init.luau) and [Strings](../src/shared/replicated/Locale/Strings.luau) for both places. Clients call `Locale.t`. Servers use `Locale.forPlayer` for a specific recipient. The first two characters of `Player.LocaleId` select the language, with English fallback. Keep `{name}` placeholders consistent between translations. Missing keys warn once and display the key.
 
-`LocaleClient` watches the `Localized` tag. Labels use `LocaleKey` and optional JSON `LocaleArgs`. Prompts use `LocaleAction` and `LocaleObject`. The client also localizes tool names from the tool ID. The front melter streams with its localized print. `ToolShopClient` updates the four `PricePrompt` displays for the current player.
+`LocaleClient` watches the `Localized` tag. Labels use `LocaleKey` and optional JSON `LocaleArgs`. Prompts use `LocaleAction` and `LocaleObject`. The client also localizes tool names from the tool ID. The front melter streams with its localized print.
+
+[ToolShopClient](../src/house/client/ToolShopClient.client.luau) updates four `PricePrompt` displays for the current player. [WorldUi.pricePrint](../src/house/replicated/SnowGame/WorldUi.luau) lays out the name and price on each enamel face. Tool prices remain visible after purchase. The note beside the price shows ownership first, then an available trial, then Buy if affordable. Otherwise the price stands alone. The backpack counter shows the next capacity gain and price until the last upgrade, then total capacity and MAXED OUT.
 
 ## Results and replay
 

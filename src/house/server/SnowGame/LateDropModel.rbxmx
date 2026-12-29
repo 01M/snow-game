@@ -22,7 +22,7 @@
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
 				<string name="MaterialVariant">SCS Service Enamel</string>
-				<Color3uint8 name="Color3uint8">4290484311</Color3uint8>
+				<Color3uint8 name="Color3uint8">4291535709</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX2">
@@ -65,7 +65,7 @@
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
 				<string name="MaterialVariant">SCS Service Enamel</string>
-				<Color3uint8 name="Color3uint8">4291851336</Color3uint8>
+				<Color3uint8 name="Color3uint8">4290145341</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX4">
@@ -86,7 +86,7 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">272</token>
-				<Color3uint8 name="Color3uint8">4294242529</Color3uint8>
+				<Color3uint8 name="Color3uint8">4294238130</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX5">
@@ -107,7 +107,7 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">288</token>
-				<Color3uint8 name="Color3uint8">4292704309</Color3uint8>
+				<Color3uint8 name="Color3uint8">4289548315</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX6">
@@ -150,7 +150,7 @@
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
 				<string name="MaterialVariant">SCS Service Enamel</string>
-				<Color3uint8 name="Color3uint8">4283386959</Color3uint8>
+				<Color3uint8 name="Color3uint8">4281874491</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX8">
@@ -171,7 +171,7 @@
 				<bool name="CanQuery">false</bool>
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">272</token>
-				<Color3uint8 name="Color3uint8">4291304990</Color3uint8>
+				<Color3uint8 name="Color3uint8">4288816674</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX9">
@@ -193,7 +193,7 @@
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
 				<string name="MaterialVariant">SCS Service Enamel</string>
-				<Color3uint8 name="Color3uint8">4294918449</Color3uint8>
+				<Color3uint8 name="Color3uint8">4289476651</Color3uint8>
 			</Properties>
 		</Item>
 		<Item class="MeshPart" referent="RBX10">
@@ -236,7 +236,7 @@
 				<token name="CollisionFidelity">1</token>
 				<token name="Material">1088</token>
 				<string name="MaterialVariant">SCS Service Enamel</string>
-				<Color3uint8 name="Color3uint8">4289310899</Color3uint8>
+				<Color3uint8 name="Color3uint8">4286682007</Color3uint8>
 			</Properties>
 		</Item>
 	</Item>

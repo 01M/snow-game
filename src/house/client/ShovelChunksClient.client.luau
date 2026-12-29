@@ -107,10 +107,11 @@ type Chunk = {
 	owner: Player?, -- чья лопата бросила ком (для звука падения)
 	shape: Vector3, -- пропорции формы (самая длинная сторона = 1): так у каждой формы свой силуэт
 	busy: boolean,
-	phase: string, -- "fly" | "squash" | "sink"
+	phase: string, -- "fly" | "squash" | "sink" | "hopper"
 	t: number,
 	pos: Vector3,
 	vel: Vector3,
+	loft: Vector3,
 	rot: CFrame,
 	axis: Vector3,
 	spin: number,
@@ -137,6 +138,7 @@ local function addToPool(p: BasePart)
 		t = 0,
 		pos = Vector3.zero,
 		vel = Vector3.zero,
+		loft = Vector3.zero,
 		rot = CFrame.identity,
 		axis = Vector3.yAxis,
 		spin = 0,
@@ -649,10 +651,12 @@ end)
 -- ============================================================
 -- Полёт, удар, оседание: все комья одним BulkMoveTo за кадр
 -- ============================================================
+local HOP_TIME = config.MelterTossTime
 local moveParts: { BasePart } = {}
 local moveCFrames: { CFrame } = {}
 
 RunService.RenderStepped:Connect(function(dt: number)
+	local elapsed = dt
 	dt = math.min(dt, 1 / 20)
 	table.clear(moveParts)
 	table.clear(moveCFrames)
@@ -660,9 +664,29 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if not c.busy then
 			continue
 		end
-		c.t += dt
+		c.t += if c.phase == "hopper" then elapsed else dt
 		local cf: CFrame
-		if c.phase == "fly" then
+		if c.phase == "hopper" then
+			-- Отдельная дуга до воронки. Не проверяем землю и не запускаем звук удара лопаты.
+			local u = c.t / HOP_TIME
+			if u >= 1 then
+				c.busy = false
+				cf = PARK
+			elseif u < 0 then
+				cf = PARK
+			else
+				local p = c.pos + c.vel * c.t + c.loft * (4 * u * (1 - u))
+				local camera = workspace.CurrentCamera
+				local clearance = if camera then (p - camera.CFrame.Position).Magnitude else 0
+				local scale = math.clamp(math.min((1 - u) * 9, (clearance - 1.4) * 1.6), 0, 1)
+				if scale > 0 then
+					c.part.Size = c.size * scale
+					cf = CFrame.new(p) * CFrame.fromAxisAngle(c.axis, c.spin * c.t) * c.rot
+				else
+					cf = PARK
+				end
+			end
+		elseif c.phase == "fly" then
 			local delta = Vector3.new(0, GRAVITY * dt, 0)
 			c.pos += (c.vel - delta * 0.5) * dt
 			c.vel -= delta
@@ -722,5 +746,50 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	if #moveParts > 0 then
 		workspace:BulkMoveTo(moveParts, moveCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end)
+
+-- Только живая сдача в большую печь. При стриминге не храним ссылки на зону.
+local batch = snowGame:WaitForChild("Remotes"):WaitForChild("MelterBatch") :: RemoteEvent
+batch.OnClientEvent:Connect(function(zone: BasePart?, origin: Vector3, amount: number)
+	local yard = workspace:FindFirstChild("SnowYard")
+	local main = yard and yard:FindFirstChild("Snowmelter")
+	if not zone or not main or main:FindFirstChild("SellZone") ~= zone or motion.reduced() then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	if not camera or (camera.CFrame.Position - origin).Magnitude > (if lite then 32 else 65) then
+		return
+	end
+	local target = zone.Position + Vector3.yAxis * 6.1
+	local offset = (origin - target) * Vector3.new(1, 0, 1)
+	local away = if offset.Magnitude > 0.1 then offset.Unit else Vector3.zAxis
+	local side = Vector3.new(away.Z, 0, -away.X)
+	-- Бросок с плеча, дальнего от трубы (+X, -Z). Вблизи сначала выносим ком над бортиком.
+	if side.X > side.Z then
+		side = -side
+	end
+	local reach = math.max(5.3, offset.Magnitude)
+	local bend = away * math.max(0, 7.3 - reach) * 0.7
+	if away.X - away.Z > 1.25 then
+		bend += side * 1.15
+	end
+	local count = if lite then 2 else math.clamp(2 + math.floor(amount / 15), 2, 5)
+	for i = 1, count do
+		local c = takeChunk()
+		if not c then
+			break
+		end
+		c.busy = true
+		c.owner = nil
+		c.phase = "hopper"
+		c.t = -(i - 1) * 0.045
+		c.pos = origin + away * (reach - offset.Magnitude) + side * rng:NextNumber(1.18, 1.55) + Vector3.yAxis * 1.7
+		c.vel = (target + side * rng:NextNumber(-0.7, 0.7) - c.pos) / HOP_TIME
+		c.loft = Vector3.yAxis * rng:NextNumber(6.7, 8.2) + bend
+		c.axis = side
+		c.spin = rng:NextNumber(SPIN.Min, SPIN.Max)
+		c.rot = CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+		c.size = c.shape * rng:NextNumber(0.48, 0.76)
 	end
 end)

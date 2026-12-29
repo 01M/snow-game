@@ -8,6 +8,7 @@ local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop
 local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
 local LateDrop = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("LateDrop"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local batch = ReplicatedStorage.SnowGame.Remotes:WaitForChild("MelterBatch") :: RemoteEvent
 
 local yard = workspace:WaitForChild("SnowYard")
 local collector = yard:WaitForChild("Snowmelter"):WaitForChild("SellZone") :: BasePart
@@ -39,6 +40,7 @@ local function makeDrop(): BasePart
 	body.Parent = zone
 	-- У шаблона в Rojo начало координат лежит на земле под центром воронки.
 	local model = (script.Parent:WaitForChild("LateDropModel") :: Model):Clone()
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:TranslateBy(LateDrop.Pivot)
 	model.Parent = zone
 	zone.Parent = yard
@@ -99,9 +101,12 @@ RunService.Heartbeat:Connect(function()
 		local autoSell = Shop.hasPass(player, "AutoSell")
 			and bp.Value >= (player:GetAttribute("BackpackCapacity") or config.BackpackCapacity)
 		local late = lateCollector
-		local inZone = contains(collector, pos) or (late and late.Parent == yard and contains(late, pos))
+		local receiver = if contains(collector, pos)
+			then collector
+			elseif late and late.Parent == yard and contains(late, pos) then late
+			else nil
 
-		if inZone or autoSell then
+		if receiver or autoSell then
 			local amount = bp.Value
 			local earned = Shop.cashFor(player, amount)
 			lastDeposit[player] = now
@@ -112,6 +117,10 @@ RunService.Heartbeat:Connect(function()
 			PlayerData.recordCareer(player, "Sold", amount)
 			-- Cash, заработанный за матч (экран итогов MatchEndClient)
 			player:SetAttribute("MatchCashEarned", (player:GetAttribute("MatchCashEarned") or 0) + earned)
+			-- Only physical deliveries heat the machine. SnowSold also includes manholes and remote AutoSell.
+			if receiver then
+				batch:FireAllClients(receiver, pos, amount)
+			end
 		end
 	end
 end)

@@ -575,11 +575,37 @@ assert(trunks == 3, "Missing gameplay trunks")
 
 for _, prompt in active("PricePrompt", 4) do
 	assert(prompt:IsA("ProximityPrompt") and prompt:HasTag("Localized"), prompt.Name)
+	local anchor = assert(prompt.Parent)
+	local face = if prompt.Name == "UpgradePrompt"
+		then path(anchor, "CounterPlaque.Counter_CreamEnamel")
+		else path(assert(anchor.Parent), "ShedPricePlaque_ArtPrototype.Plaque_CreamEnamel")
+	assert(
+		face:IsA("MeshPart") and face.Color == Color3.fromRGB(20, 65, 66),
+		"Apply the enamel finish to " .. face:GetFullName()
+	)
 end
 active("ShopPass", 0)
 local melter = path(workspace, "SnowYard.Snowmelter")
 assert(melter:IsA("Model") and melter.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Melter streaming")
-path(melter, "SellZone.IndustrialNameplate.Melter_Enamel.MelterNameplatePrint.Instruction")
+local plate = path(melter, "SellZone.IndustrialNameplate.Melter_Enamel.MelterNameplatePrint")
+assert(plate:IsA("SurfaceGui") and plate.Enabled and path(plate, "Snowflake"):IsA("ImageLabel"), "Install House signs")
+for _, key in { "Title", "Instruction" } do
+	assert(path(plate, key):HasTag("Localized") and text(plate, key) ~= "", "Melter " .. key)
+end
+assert(
+	path(game:GetService("ReplicatedStorage"), "SnowGame.Remotes.MelterBatch"):IsA("RemoteEvent"),
+	"Sync MelterBatch"
+)
+assert(
+	path(game:GetService("StarterPlayer"), "StarterPlayerScripts.MelterClient"):IsA("LocalScript"),
+	"Sync MelterClient"
+)
+for _, name in { "Melter_Dial", "Melter_Needle", "Melter_Fire", "Melter_Concrete" } do
+	local mesh = path(melter, name)
+	assert(mesh:IsA("MeshPart") and mesh.Anchored and not mesh.CanCollide, name)
+end
+path(melter, "HopperVent.HopperSteam")
+path(melter, "SteamVent.Steam")
 path(melter, "Melter_Fire.FireSpill")
 local car = path(workspace, "Blockout.Props.Car")
 assert(car:IsA("Model") and car.ModelStreamingMode == Enum.ModelStreamingMode.Atomic, "Car streaming")

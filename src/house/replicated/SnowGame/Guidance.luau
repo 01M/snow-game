@@ -107,6 +107,10 @@ function Guidance.shedGoal(player: Player): string?
 			return wanted
 		end
 	end
+	-- В финале выезда показываем последнюю колею. Цель, которую игрок отметил сам, сохраняем.
+	if not wanted and workspace:GetAttribute("OrderStep") == "Tracks" then
+		return nil
+	end
 	if not wanted and Guidance.wantsShovel(player) then
 		wanted = "Shovel"
 	end

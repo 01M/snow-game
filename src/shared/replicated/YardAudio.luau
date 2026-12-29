@@ -43,7 +43,10 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(listen)
 listen()
 
 local function balance()
-	local level = if workspace:GetAttribute("MatchState") == "finished" then 0 elseif Ui.hasOpenWindow() then 0.22 else 1
+	-- В коротком заказе машина выезжает до открытия итогов.
+	local departure = workspace:GetAttribute("HouseOrder") == "Departure"
+	local finished = workspace:GetAttribute("MatchState") == "finished"
+	local level = if finished and (not departure or Ui.hasOpenWindow()) then 0 elseif Ui.hasOpenWindow() then 0.22 else 1
 	TweenService:Create(bus, TweenInfo.new(0.18), { Volume = level }):Play()
 end
 Ui.windowChanged:Connect(balance)

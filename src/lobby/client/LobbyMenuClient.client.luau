@@ -282,9 +282,10 @@ local mapName = Ui.label({
 	Size = UDim2.new(1, -98, 0, 28),
 	TextSize = 22,
 	TextColor3 = C.ink,
-	TextTruncate = Enum.TextTruncate.AtEnd,
+	TextScaled = true,
 	Parent = mapControl,
 })
+local titleLimit = Ui.new("UITextSizeConstraint", { MinTextSize = 14, MaxTextSize = 24, Parent = mapName })
 local mapMark = Ui.icon("Check", {
 	Name = "Mark",
 	AnchorPoint = Vector2.new(1, 0.5),
@@ -405,7 +406,7 @@ for i = 0, 47 do
 		Parent = actionDivider,
 	})
 end
--- Future catalog selection is local disclosure, not a separate queue or a new map.
+-- Each map owns its orders. A short job uses the same House place and queue.
 local mapPicker = Ui.new(
 	"Frame",
 	{ Name = "MapPicker", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = body }
@@ -483,46 +484,71 @@ local mapCards = {}
 local function canEdit()
 	return myState and myState.ownerUserId == player.UserId and myState.phase == "setup"
 end
-for i, map in Maps.List do
-	local card = Ui.card({ Name = map.Id, Size = UDim2.new(1, -8, 0, 72), LayoutOrder = i, Parent = list }, true)
-	Ui.new("ImageLabel", {
-		Position = UDim2.fromOffset(12, 12),
-		Size = UDim2.fromOffset(80, 48),
-		BackgroundColor3 = C.surface,
-		BorderSizePixel = 0,
-		Image = map.Image or "",
-		ScaleType = Enum.ScaleType.Crop,
-		Parent = card,
-	}, { Ui.corner(8) })
+local rowIndex = 0
+local function pickerRow(id)
+	rowIndex += 1
+	local card = Ui.card({ Name = id, LayoutOrder = rowIndex, Parent = list }, true)
 	local name = Ui.label({
+		Name = "Title",
 		Text = "",
-		Position = UDim2.fromOffset(108, 0),
-		Size = UDim2.new(1, -156, 1, 0),
-		TextSize = 22,
 		TextColor3 = C.ink,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = card,
+	})
+	local hint = Ui.label({
+		Name = "Hint",
+		Text = "",
+		FontFace = Ui.Font.medium,
+		TextColor3 = C.inkSoft,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = card,
 	})
 	local check = Ui.icon("Check", {
+		Name = "Selected",
 		ImageColor3 = C.green,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.fromOffset(28, 28),
+		Size = UDim2.fromOffset(26, 26),
 		Parent = card,
 	})
-	mapCards[map.Id] = { frame = card, name = name, check = check }
-	card.Activated:Connect(function()
-		if not canEdit() then
-			return
-		end
-		QueueAction:FireServer("setMap", map.Id)
-		mapPicker.Visible = false
-		main.Visible = true
-		refresh()
-		if UserInputService.GamepadEnabled then
-			GuiService.SelectedObject = mapControl
+	return { frame = card, name = name, hint = hint, check = check }
+end
+for _, map in Maps.List do
+	local row = pickerRow(map.Id)
+	mapCards[map.Id] = row
+	row.orders = {}
+	-- Та же зимняя открытка, что в настройках. Не загружаем старый кадр при первом открытии.
+	row.art = panorama:Clone()
+	row.art.Position = UDim2.new(0, 10, 0.5, 0)
+	Ui.setIcon(row.art.MapIcon, map.Icon)
+	row.art.Parent = row.frame
+	row.frame.Activated:Connect(function()
+		if canEdit() and map.Id ~= myState.mapId then
+			QueueAction:FireServer("setMap", map.Id)
 		end
 	end)
+	for _, order in map.Orders do
+		local job = pickerRow(order)
+		row.orders[order] = job
+		job.art = Ui.icon(if order == "Departure" then "KeysArt" else "ToolShovel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Parent = job.frame,
+		})
+		job.frame.Activated:Connect(function()
+			if not canEdit() or myState.mapId ~= map.Id then
+				return
+			end
+			if order ~= myState.order then
+				QueueAction:FireServer("setOrder", order)
+			end
+			mapPicker.Visible = false
+			main.Visible = true
+			refresh()
+			if UserInputService.GamepadEnabled then
+				GuiService.SelectedObject = mapControl
+			end
+		end)
+	end
 end
 local function setText(button, text)
 	button:FindFirstChild("Text").Text = text
@@ -650,11 +676,15 @@ refresh = function()
 		elseif notice and noticeUntil > os.clock() then C.redDark
 		else C.inkSoft
 	local map = Maps.ById[s.mapId]
-	mapName.Text = map and L("Map." .. map.Id) or ""
-	mapLabel.Text = L("Lobby.Menu.SelectedMap")
-	Ui.setIcon(mapIcon, if map and map.Id == "House" then "ChaletArt" else "Mountain")
-	Ui.setIcon(mapMark, if #Maps.List > 1 then "Map" else "Check")
-	mapControl.Selectable = edit and #Maps.List > 1
+	local mapTitle = map and L("Map." .. map.Id) or ""
+	mapName.Text = L("Order." .. s.order)
+	mapLabel.Text = if edit
+		then L("Lobby.Menu.ChangeOrder", { map = mapTitle })
+		else L("Lobby.Menu.SelectedMap") .. " · " .. mapTitle
+	mapLabel.TextColor3 = if edit then C.greenDark else C.inkSoft
+	Ui.setIcon(mapIcon, if s.order == "Departure" then "KeysArt" elseif map then map.Icon else "Mountain")
+	Ui.setIcon(mapMark, if edit then "ArrowRight" else "Check")
+	mapControl.Selectable = edit
 	capacityLabel.Text = L("Lobby.Menu.MaxPlayers")
 	countText.Text = tostring(s.maxPlayers)
 	Ui.setKind(
@@ -693,20 +723,34 @@ refresh = function()
 	)
 	footnote.Text = L("Lobby.Menu.CloseHint")
 	setText(back, L(if friendList.Visible then "Lobby.Menu.StopWaiting" else "Lobby.Menu.BackToParty"))
-	pickerTitle.TextSize = if friendList.Visible then 19 else 24
+	local portrait = window.layout() == "portrait"
+	pickerTitle.TextSize = if portrait then 16 else 22
+	local countdown = L(if s.waiting then "Lobby.Menu.Waiting" else "Lobby.Menu.AutoStart", { n = s.timeLeft })
 	pickerTitle.Text = if friendList.Visible
 		then L("Lobby.Menu.PickFriend", { n = s.timeLeft })
-		else L("Lobby.Menu.MapSelect")
+		elseif portrait then countdown
+		else L("Lobby.Menu.MapSelect") .. "   ·   " .. countdown
 	for id, c in mapCards do
+		local active = id == s.mapId
 		c.name.Text = L("Map." .. id)
-		c.check.Visible = id == s.mapId
-		Ui.setCardState(c.frame, if id == s.mapId then "selected" else "normal")
-		c.frame.Selectable = edit
+		c.hint.Text = L(if active then "Lobby.Menu.ChooseOrder" else "Lobby.Menu.ChooseMap")
+		c.frame.BackgroundColor3 = if active then C.nightRaised else C.card
+		c.name.TextColor3 = if active then C.text else C.ink
+		c.hint.TextColor3 = if active then C.gold else C.inkSoft
+		c.check.Visible = active
+		c.check.ImageColor3 = C.gold
+		c.frame.Selectable = edit and not active
+		for order, job in c.orders do
+			local selected = order == s.order
+			job.name.Text = L("Order." .. order)
+			job.hint.Text = L("Lobby.Order." .. order)
+			job.check.Visible = selected
+			job.frame.Visible = active
+			job.frame.Selectable = edit and active
+			Ui.setCardState(job.frame, if selected then "selected" else "normal")
+		end
 	end
-	setText(
-		dock,
-		L("Lobby.Menu.Reopen", { map = map and L("Map." .. map.Id) or "", count = #s.players, max = s.maxPlayers })
-	)
+	setText(dock, L("Lobby.Menu.Reopen", { order = mapName.Text, count = #s.players, max = s.maxPlayers }))
 	window.setDefaultSelection(
 		if mapPicker.Visible
 			then back
@@ -775,14 +819,14 @@ applyLayout = function(mode)
 	local mapHeight = if portrait then 68 elseif normal then 114 elseif compact then 50 else 58
 	mapControl.Position = UDim2.fromOffset(12, 8)
 	mapControl.Size = UDim2.fromOffset(settingsWidth - 24, mapHeight)
-	local photoWidth = if portrait then 128 elseif normal then 180 else 108
+	local photoWidth = if portrait then 108 elseif normal then 144 else 96
 	panorama.Size = UDim2.fromOffset(photoWidth, mapHeight)
 	mapLabel.Position = UDim2.new(0, photoWidth + 16, 0.5, -23)
 	mapName.Position = UDim2.new(0, photoWidth + 16, 0.5, -3)
 	mapName.Size = UDim2.new(1, -photoWidth - 54, 0, if normal then 36 else 28)
 	mapLabel.Size = UDim2.new(1, -photoWidth - 54, 0, 20)
-	mapLabel.TextSize = 17
-	mapName.TextSize = if normal then 29 else 22
+	mapLabel.TextSize = if normal then 17 else 16
+	titleLimit.MaxTextSize = if normal then 24 else 20
 	mapDivider.Position = UDim2.fromOffset(12, mapHeight + 14)
 	mapDivider.Size = UDim2.fromOffset(settingsWidth - 24, 1)
 	local yCapacity = mapHeight + (if normal then 24 else 20)
@@ -829,16 +873,45 @@ applyLayout = function(mode)
 	footnote.Size = UDim2.fromOffset(w - 2 * pad, if portrait then 42 else 24)
 	footnote.TextWrapped = portrait
 	footnote.TextSize = if normal then 16 else 17
+	-- Two order rows and their map fit above the fold even in the 432px landscape layout.
+	local mapH = if portrait then 100 elseif normal then 86 else 62
+	local jobH = if portrait then 124 elseif normal then 108 else 78
+	local imageW = if portrait then 114 elseif normal then 124 else 80
+	for _, row in mapCards do
+		row.frame.Size = UDim2.new(1, -8, 0, mapH)
+		row.art.Size = UDim2.fromOffset(imageW, mapH - 16)
+		row.name.Position = UDim2.new(0, imageW + 24, 0.5, -25)
+		row.name.Size = UDim2.new(1, -imageW - 72, 0, 27)
+		row.name.TextSize = 23
+		row.hint.Position = UDim2.new(0, imageW + 24, 0.5, 2)
+		row.hint.Size = UDim2.new(1, -imageW - 72, 0, 24)
+		row.hint.TextSize = 17
+		for _, job in row.orders do
+			local x = if portrait then 78 else imageW + 24
+			local icon = if normal then 80 elseif portrait then 56 else 58
+			job.frame.Size = UDim2.new(1, -8, 0, jobH)
+			job.art.Size = UDim2.fromOffset(icon, icon)
+			job.art.Position = UDim2.new(0, x / 2, 0.5, 0)
+			job.name.Position = UDim2.fromOffset(x, if portrait then 14 elseif normal then 21 else 9)
+			job.name.Size = UDim2.new(1, -x - 44, 0, 27)
+			job.name.TextSize = if normal then 24 else 20
+			local hintY = job.name.Position.Y.Offset + (if normal or portrait then 30 else 27)
+			job.hint.Position = UDim2.fromOffset(x, hintY)
+			job.hint.Size = UDim2.new(1, -x - 40, 0, jobH - hintY - 3)
+			job.hint.TextSize = if normal then 19 elseif portrait then 17 else 16
+		end
+	end
 	membersLayout(mode)
 end
 applyLayout(window.layout())
 mapControl.Activated:Connect(function()
-	if canEdit() and #Maps.List > 1 then
+	if canEdit() then
 		mapPicker.Visible = true
+		list.CanvasPosition = Vector2.zero
 		main.Visible = false
 		refresh()
 		if UserInputService.GamepadEnabled then
-			GuiService.SelectedObject = back
+			GuiService.SelectedObject = mapCards[myState.mapId].orders[myState.order].frame
 		end
 	end
 end)

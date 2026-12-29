@@ -20,7 +20,7 @@ local PadsFolder = workspace:WaitForChild("Blockout"):WaitForChild("QueuePads")
 local CHECK_INTERVAL = 0.2
 local PAD_HEIGHT = 8 -- насколько выше площадки игрок ещё считается на ней
 
--- pads[i] = { index, pad, phase, owner, players = {Player}, maxPlayers, mapId, deadline }
+-- pads[i] = { index, pad, phase, owner, players = {Player}, maxPlayers, mapId, order, deadline }
 local pads = {}
 local trips = {} -- [player] = текущая попытка отправки, включая ожидание повтора
 local pendingQuick = {} -- запрос отменяется при любой успешной посадке
@@ -32,6 +32,7 @@ local function resetPad(q)
 	q.players = {}
 	q.maxPlayers = Maps.MaxPlayers
 	q.mapId = Maps.List[1].Id
+	q.order = Maps.List[1].Orders[1]
 	q.deadline = 0
 	q.friendsOnly = false
 	q.hold = nil
@@ -96,6 +97,7 @@ local function snapshot(q)
 		players = ids,
 		maxPlayers = q.maxPlayers,
 		mapId = q.mapId,
+		order = q.order,
 		timeLeft = timeLeft,
 		friendsOnly = q.friendsOnly,
 		waiting = q.hold ~= nil,
@@ -196,7 +198,7 @@ end
 
 -- Весь рейс и все его повторы идут в один reserved-сервер. Метка попытки нужна отдельно:
 -- TeleportInitFailed может принести копию TeleportOptions уже после новой посадки.
-local function sendGroup(map, group, reservation, departure, retries)
+local function sendGroup(map, order, group, reservation, departure, retries)
 	local id = HttpService:GenerateGUID(false)
 	for _, player in group do
 		pendingQuick[player] = nil
@@ -204,6 +206,7 @@ local function sendGroup(map, group, reservation, departure, retries)
 			id = id,
 			reservation = reservation,
 			map = map,
+			order = order,
 			size = departure.size,
 			departure = departure,
 			retries = retries,
@@ -214,7 +217,7 @@ local function sendGroup(map, group, reservation, departure, retries)
 	end
 	-- В новом месте Studio не наследует TestSave исходного Workspace.
 	if SaveStore.TEST_SAVE then
-		print("[LobbyServer] TestSave: simulated failed departure, no teleport")
+		print("[LobbyServer] TestSave: simulated failed departure, no teleport", map.Id, order)
 		for _, player in group do
 			failed(player, trips[player], "TestSave")
 		end
@@ -224,7 +227,7 @@ local function sendGroup(map, group, reservation, departure, retries)
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerId = reservation
 		-- The attempt changes on retry. The departure stays the same for every passenger.
-		options:SetTeleportData({ map = map.Id, tripId = id, departure = departure })
+		options:SetTeleportData({ map = map.Id, order = order, tripId = id, departure = departure })
 		TeleportService:TeleportAsync(map.PlaceId, group, options)
 	end)
 	if not ok then
@@ -250,7 +253,7 @@ local function teleport(q)
 	end
 	local departure = { id = HttpService:GenerateGUID(false), size = #group, sent = os.time() }
 	Analytics.custom(group[1], "CrewDeparture", 1, { tostring(#group) })
-	sendGroup(Maps.ById[q.mapId], group, HttpService:GenerateGUID(false), departure, 0)
+	sendGroup(Maps.ById[q.mapId], q.order, group, HttpService:GenerateGUID(false), departure, 0)
 end
 
 local INIT_FAILED_RETRIES = 2
@@ -275,7 +278,7 @@ TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage
 	QueueAction:FireClient(player, "retryWaiting", trip.id, workspace:GetServerTimeNow() + delaySeconds)
 	task.wait(delaySeconds)
 	if trips[player] == trip and player.Parent == Players and not findPadOf(player) then
-		sendGroup(trip.map, { player }, trip.reservation, trip.departure, trip.retries + 1)
+		sendGroup(trip.map, trip.order, { player }, trip.reservation, trip.departure, trip.retries + 1)
 	end
 end)
 
@@ -308,8 +311,8 @@ local function bestQueue(player)
 		if Seat.expected(q, player.UserId, now) then
 			return q, false
 		end
-		-- Быстрый старт не присоединяет постороннего к рейсу с долгим ожиданием друга.
-		if q.hold then
+		-- Короткую смену выбирают у машины или по приглашению.
+		if q.hold or q.order ~= "Full" then
 			continue
 		end
 		if q.friendsOnly then
@@ -528,7 +531,7 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 		selectFriend(q, player, value)
 		return
 	end
-	if q.phase ~= "setup" then
+	if q.phase ~= "setup" or now >= q.deadline then
 		return
 	end
 	if action == "setMaxPlayers" then
@@ -545,6 +548,12 @@ QueueAction.OnServerEvent:Connect(function(player, action, value)
 	elseif action == "setMap" then
 		if typeof(value) == "string" and Maps.ById[value] and value ~= q.mapId then
 			q.mapId = value
+			q.order = Maps.ById[value].Orders[1]
+			broadcast(q)
+		end
+	elseif action == "setOrder" then
+		if typeof(value) == "string" and value ~= q.order and table.find(Maps.ById[q.mapId].Orders, value) then
+			q.order = value
 			broadcast(q)
 		end
 	elseif action == "setFriendsOnly" then

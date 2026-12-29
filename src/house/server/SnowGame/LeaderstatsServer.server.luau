@@ -11,6 +11,8 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local FindServer = require(script.Parent:WaitForChild("FindServer"))
+local HouseOrder = require(script.Parent:WaitForChild("HouseOrder"))
 local ToolServer = require(script.Parent:WaitForChild("ToolServer"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
@@ -171,7 +173,7 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("Collection", table.concat(data.Collection or {}, ","))
 	local profile = data.Career or Career.clean(nil)
 	-- Решение принимает сервер по загруженному профилю. На весь матч достаточно одного ветерана.
-	if profile.Finishes > 0 then
+	if HouseOrder.current() == "Full" and profile.Finishes > 0 then
 		workspace:SetAttribute("PorchShortcut", true)
 	end
 	if state.Attributes.CareerStartXP == nil then
@@ -185,6 +187,7 @@ local function onPlayerAdded(player: Player)
 	-- Сразу показать целый снимок после расчёта вместимости. AnalyticsHooks не примет возврат за доход.
 	applyMatch(player, state, cash, backpack)
 	leaderstats.Parent = player
+	FindServer.playerReady(player)
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)

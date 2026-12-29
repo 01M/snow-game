@@ -9,6 +9,7 @@ export type State = {
 	players: { number },
 	maxPlayers: number,
 	mapId: string,
+	order: string,
 	timeLeft: number,
 	friendsOnly: boolean,
 	waiting: boolean,

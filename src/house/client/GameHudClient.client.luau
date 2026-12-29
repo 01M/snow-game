@@ -1784,12 +1784,11 @@ label({
 	TextColor3 = C.title,
 	Parent = collectionHead,
 })
-label({
+local collectionInfo = label({
 	Name = "Text",
 	Position = UDim2.fromOffset(0, 36),
 	Size = UDim2.new(1, -236, 1, -36),
-	-- абзацы текста в шапке идут подряд
-	Text = (string.gsub(L("Collection.Text", { n = finds.SetCrystals }), "\n+", " ")),
+	Text = "",
 	FontFace = Ui.Font.medium,
 	TextScaled = true,
 	TextWrapped = true,
@@ -1994,6 +1993,12 @@ end
 local lastAlbum = player:GetAttribute("Collection")
 refreshCollection = function()
 	local have = string.split(player:GetAttribute("Collection") or "", ",")
+	local lead, area = player:GetAttribute("CollectionClueItem"), player:GetAttribute("CollectionClueZone")
+	local hasLead = lead and area and not table.find(have, lead)
+	collectionInfo.Text = if hasLead
+		then L("Collection.LeadBody", { item = L("Find.Item." .. lead), zone = L("Zone." .. area) })
+		elseif workspace:GetAttribute("HouseOrder") == "Departure" then L("Order.NoFinds")
+		else (string.gsub(L("Collection.Text", { n = finds.SetCrystals }), "\n+", " "))
 	local count = 0
 	for i, row in collectionRows do
 		local found = table.find(have, row.item.Id) ~= nil
@@ -2001,10 +2006,14 @@ refreshCollection = function()
 			count += 1
 		end
 		local hidden = row.item.Hidden and not found
-		row.frame.BackgroundColor3 = if found then row.item.Color:Lerp(Ui.Color.card, 0.8) else Ui.Color.paperShade
+		local marked = hasLead and row.item.Id == lead
+		row.frame.BackgroundColor3 = if marked
+			then Ui.Color.gold:Lerp(Ui.Color.card, 0.6)
+			elseif found then row.item.Color:Lerp(Ui.Color.card, 0.8)
+			else Ui.Color.paperShade
 		Ui.setIcon(row.icon, if hidden then "Question" else row.item.Icon)
 		row.icon.ImageColor3 = if found then C.white else C.ink
-		row.icon.ImageTransparency = if found then 0 else 0.6
+		row.icon.ImageTransparency = if found or marked then 0 else 0.6
 		if found and lastAlbum ~= nil and not row.check.Visible then
 			row.unstamped = true
 		end
@@ -2013,20 +2022,61 @@ refreshCollection = function()
 			row.unstamped = false
 			Ui.Motion.stamp(row.check)
 		end
-		row.name.Text = if found
+		row.name.Text = if found or marked
 			then L("Find.Item." .. row.item.Id)
 			elseif hidden then L("Collection.Unknown")
 			else string.format("%02d", i)
 		row.name.TextColor3 = if found then C.ink else C.inkSoft
-		row.status.Text = L(if found then "Collection.Have" else "Collection.NotFound")
+		row.status.Text = if marked
+			then L("Zone." .. area)
+			else L(if found then "Collection.Have" else "Collection.NotFound")
 		row.status.TextColor3 = if found then C.green else C.inkSoft
 	end
 	lastAlbum = player:GetAttribute("Collection")
 	collectionCount.Text = count .. " / " .. #finds.Items
 	setCollectionBar(count / #finds.Items, Ui.Color.green)
 end
-player:GetAttributeChangedSignal("Collection"):Connect(refreshCollection)
+for _, key in { "Collection", "CollectionClueItem", "CollectionClueZone" } do
+	player:GetAttributeChangedSignal(key):Connect(refreshCollection)
+end
+workspace:GetAttributeChangedSignal("HouseOrder"):Connect(refreshCollection)
 refreshCollection()
+
+-- Один раз на старте напомнить о цели. Подсказка появляется только после назначения реального предмета.
+do
+	local announced = false
+	local function remind()
+		if announced or workspace:GetAttribute("MatchState") ~= "playing" or not Career.read(player) then
+			return
+		end
+		local item, area = player:GetAttribute("CollectionClueItem"), player:GetAttribute("CollectionClueZone")
+		local order = workspace:GetAttribute("HouseOrder")
+		local focus = player:GetAttribute("CareerFocus")
+		if item and area then
+			announced = true
+			Toasts.get()
+				.show(
+					L("Collection.Lead", { item = L("Find.Item." .. item), zone = L("Zone." .. area) }),
+					"info",
+					"MittensArt"
+				)
+		elseif focus and order and Career.fitsOrder(focus, order) then
+			local goal = Career.personalGoal(player, order)
+			if goal then
+				announced = true
+				Toasts.get().show(goal, "info", "Star")
+			end
+		end
+	end
+	task.delay(3, function()
+		remind()
+		if not announced then
+			player:GetAttributeChangedSignal("CollectionClueItem"):Connect(remind)
+			player:GetAttributeChangedSignal("CollectionClueZone"):Connect(remind)
+			workspace:GetAttributeChangedSignal("MatchState"):Connect(remind)
+		end
+	end)
+end
 
 -- ---------- Подсказки ----------
 -- Список на всю страницу; строка растёт по высоте под свой текст, у каждой подсказки своя иконка
@@ -2432,8 +2482,36 @@ local function refreshHud()
 		local shovelGoal = matchState == "playing" and Guidance.wantsShovel(player)
 		local targetId = Guidance.target(player)
 		local target = targetId and config.getTool(targetId)
+		if matchState == "playing" and workspace:GetAttribute("HouseOrder") == "Departure" then
+			local step = workspace:GetAttribute("OrderStep")
+			local porch = step == "Porch"
+			local name = if porch then "Veranda" elseif step == "Tracks" then "Driveway" else "Yard"
+			local yard = workspace:FindFirstChild("SnowYard")
+			local folder = yard and yard:FindFirstChild(name)
+			local progress = ZoneProgress.read(name)
+			local fraction = if porch
+				then ZoneProgress.share(progress.score, progress.total, progress.state == "finished")
+				else (tonumber(if folder then folder:GetAttribute("RoutePercent") else nil) or 0) / 100
+			routeZone = if porch then nil else name
+			taskCard.Visible = true
+			taskTag.Text = L("Order.Phase", { i = if porch then 2 elseif name == "Driveway" then 3 else 1 })
+			taskText.Text = L(if porch then "Order.Porch" else "Route." .. name)
+			setTaskReward(nil)
+			taskCount.Text = ZoneProgress.percent(fraction)
+			if (porch and progress.waitingForPiles) or (folder and folder:GetAttribute("RoutePile")) then
+				taskHint.Text = pileHint(name, full, autoSell)
+				taskHint.Visible = true
+			elseif stepsDone == 0 and not full then
+				taskHint.Text = firstGesture()
+				taskHint.Visible = true
+			elseif full and not autoSell and current and current.id == "Sell" then
+				taskHint.Text = currentText
+				taskHint.Visible = true
+			end
+			taskBar.Visible = not taskHint.Visible
+			setTaskBar(fraction, Ui.Color.blue)
 		-- Цель из журнала не перекрывает первые сбор и сдачу или подсказку про кучи.
-		if
+		elseif
 			target
 			and matchState == "playing"
 			and not (target.Id == "Shovel" and current and current.id == "BuyShovel")
@@ -2558,6 +2636,9 @@ local function refreshHud()
 		.. ZoneProgress.percent(share)
 		.. (barProgress.waitingForPiles and "\n" .. L("Zone.ClearPiles") or "")
 
+	if workspace:GetAttribute("HouseOrder") == "Departure" then
+		zoneText = L("Order.Departure")
+	end
 	zoneLabel.Text = zoneText
 	-- таймер
 	local startTime = workspace:GetAttribute("MatchStartTime")

@@ -43,7 +43,7 @@ If behavior diverges from the source, compare the affected Studio script with it
 
 1. In Edit, confirm the place ID and note existing debug attributes. Set `Workspace.TestSave = true` on the target place before Play. Prepare optional seed attributes below.
 2. Start Play. Check Output for a successful `[SaveStore]` message with the test key and 2,000 Crystals. If seeding fails or Studio reports a data-access error, stop the data test. A preview balance cannot establish persistence.
-3. The normal seed omits daily history, upgrades and schema version. On migration the expected version is [SaveSchema.CURRENT](src/shared/server/SaveSchema.luau), currently 7. Verify the result in the same run. A new TestSave session overwrites the evidence. When a persisted balance matters, read the test key from the server without the GetAsync cache.
+3. The normal seed omits daily history, upgrades and schema version. On migration the expected version is [SaveSchema.CURRENT](src/shared/server/SaveSchema.luau), currently 8. Verify the result in the same run. A new TestSave session overwrites the evidence. When a persisted balance matters, read the test key from the server without the GetAsync cache.
 4. Inspect Output and the affected state. Clear temporary player and client overrides, stop Play, remove the attributes set in Edit and confirm the relevant places are back in Edit.
 
 ### Studio controls
@@ -54,6 +54,8 @@ Use only the flags needed for a focused check. All rows refer to `Workspace` unl
 | --- | --- | --- |
 | Before Play, with TestSave | `TestSaveStats` | A number sets all five permanent stats, clamped to their individual caps. `true` selects the maximum for each. |
 | Before Play, with TestSave | `TestSaveFutureSchema = true` | Seeds schema 999 to check newer-save protection. House rejects it with `Kick.SaveTooNew`. |
+| Before Play, House with TestSave | `TestSaveDeparture = true` | Selects the short car order on direct entry. Check `HouseOrder`, steps `Path` → `Porch` → `Tracks` → `Sent` and the [short order payout](docs/progression.md#crystals-and-career). Omit the flag for the default full cleanup. |
+| Before Play, with TestSave | `TestSaveCollectionClue = true` | Seeds eight items including Gnome, missing Trumpet, with `Career.CollectionDryRuns = 2`. For the actual clue use House on Full with `DebugFinds` off. Check the target zone, pickup, single set bonus and saved counter. The future-schema seed takes precedence. |
 | Before Play, House | `StartCash` | Initial match balance. A restored MatchCache entry takes precedence. |
 | Before Play, House | `DebugFinds = true` | Forces lost items into the first zone and guarantees a gold snowflake in Driveway or SideYard. |
 | Lobby server | `DebugDayOffset` | Whole days added to today. Starting with a fresh first claim, offsets 1, 4 and 7 exercise days 2, 5 and 8. |
@@ -84,6 +86,8 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | --- | --- |
 | [Progression](scripts/studio-progression-check.luau) | Capacity steps, total cost, scoop rates and simulated trips |
 | [Stage gates](scripts/studio-stage-check.luau) | Opening and completion with synthetic zones |
+| [House orders](scripts/studio-house-order-check.luau) | Synthetic Lobby, retry, replay and direct arrivals, fallback for invalid or old tickets and all eight combinations of path, porch and tracks |
+| [Collection clues](scripts/studio-collection-clues-check.luau) | Schema 7 → 8, eligible finishes without a new item, Gnome exclusion, shared and personal targets for up to four players, late arrivals and claim limits |
 | [Snowblower loan](scripts/studio-vacuum-trial-check.luau) | Crew, work, expiry, ownership, rejoin and a new match |
 | [Rink](scripts/studio-rink-check.luau) | Remaining field snow, obstructing piles, travel and rebound |
 | [House lot](scripts/studio-lot-check.luau) | House Edit or the server at the start of TestSave. Read-only walk grid, snow reach, routes, gates and shortcuts, shops, four lids, rink and Gnome spots. Check the returned report for unreachable cells. |
@@ -96,7 +100,7 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | [Assistance](scripts/studio-assist-check.luau) | Partial deliveries, merged sources, thin-layer capacity limits, fractional credit across rejoin and double counting |
 | [Routes](scripts/studio-route-check.luau) | Route progress and completion |
 | [Weather](scripts/studio-weather-check.luau) | Event lifecycle with a controlled clock |
-| [Career](scripts/studio-career-check.luau) | Profile fixtures on either place's server |
+| [Career](scripts/studio-career-check.luau) | Either place's server. Profile migration, daily rollover, distinct short and full finishes, personal goals by order, collection hints and 27 patch tiers |
 | [Playtest observer](scripts/studio-playtest-observer.luau) | Solo House only. Run on the server once the match is playing. Then run on the client with `CLIENT_LOG_TAG` set to the returned `[SnowPlaytest:…] ` prefix, including its trailing space. |
 
 Use the observer's tag to find JSON events in Output or the local Studio log. `ServerStorage.ProgressionPlaytestRead` provides live pages. An automatic sale away from a station appears as `snowSoldOther` and does not increment the station round-trip count. Keep personal logs outside Git.

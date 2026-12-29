@@ -2,7 +2,7 @@
 
 [![Check game](https://github.com/01M/snow-game/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/01M/snow-game/actions/workflows/check.yml)
 
-A cooperative Roblox game for one to four players. Form a crew in the depot, clear snow from a mountain property and decide whether to play another round together. Cash, tools and backpack upgrades last for the match. Crystals, career progress and collections carry over.
+A cooperative Roblox game for one to four players. Form a crew at the depot and choose a [House order](docs/systems.md#house-orders). Clear the whole property or take a short job to get the car out. A replay keeps the same order. Cash, tools and backpack upgrades last for the match. Crystals, career progress and collections carry over.
 
 ## Project guide
 
@@ -10,7 +10,7 @@ A cooperative Roblox game for one to four players. Form a crew in the depot, cle
 | --- | --- |
 | Understand the match, including gates, routes, events and replay | [Game systems](docs/systems.md) |
 | Measure first use, crew returns and departures | [Game analytics](docs/analytics.md) |
-| Trace a payout, purchase, save or rejoin | [Progression and persistence](docs/progression.md) |
+| Trace a payout, collection clue, career goal, save or rejoin | [Progression and persistence](docs/progression.md) |
 | Locate an object in Studio or check a tool icon, material or package | [Studio world · RU](docs/studio-world.md) |
 | Rebuild artwork or identify a model and its earlier versions | [Art sources and exports · RU](docs/art.md) |
 | Run a safe test, review a change or prepare a release | [Development guide](CLAUDE.md) |

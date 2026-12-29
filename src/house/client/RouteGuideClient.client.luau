@@ -74,6 +74,10 @@ for name in Routes.byZone do
 	local zone = yard:WaitForChild(name)
 	areas[name] = zone
 	zone:GetAttributeChangedSignal("RouteMask"):Connect(function()
+		-- На коротком выезде сам билет итогов сообщает об отъезде. Не закрывать машину вторым сообщением.
+		if name == "Driveway" and workspace:GetAttribute("HouseOrder") == "Departure" then
+			return
+		end
 		local state = zone:FindFirstChild("State")
 		if zone:GetAttribute("RouteMask") == 7 and state and state:IsA("StringValue") and state.Value == "active" then
 			local shortcut = name == "Yard" and workspace:GetAttribute("PorchShortcut")
@@ -122,11 +126,14 @@ end
 -- Дать команде закончить самой. Если счёт не менялся четыре секунды, указать
 -- ближайший настоящий остаток. Вблизи освобождаем обзор, дальний не перекрывает маршрут.
 local tails: { [string]: { score: number, changed: number } } = {}
-local function lastPatch(pos: Vector3): boolean
+local function lastPatch(pos: Vector3, only: string?): boolean
 	local nearest: Vector3? = nil
 	local distance = 90
 	local pile = false
 	for _, def in zones do
+		if only and def.Name ~= only then
+			continue
+		end
 		local zone = yard:FindFirstChild(def.Name)
 		local target = zone and zone:GetAttribute("CleanupTarget")
 		local score = zone and zone:FindFirstChild("Score")
@@ -173,14 +180,23 @@ local function show(): boolean
 		return false
 	end
 
-	if not Guidance.shedGoal(player) and lastPatch(root.Position) then
+	local step = workspace:GetAttribute("OrderStep")
+	if step == "Porch" then
+		local target = Vector3.new(0, 3, -48)
+		return lastPatch(root.Position, "Veranda")
+			or ((target - root.Position).Magnitude >= 12 and pinpoint(target, "Order.Porch", 105))
+	end
+	if step == "Tracks" and math.abs(root.Position.X - Routes.byZone.Driveway.center) > 22 then
+		return pinpoint(Vector3.new(42, 3, -27), "Order.GoDrive", 105)
+	end
+	if not step and not Guidance.shedGoal(player) and lastPatch(root.Position) then
 		return true
 	end
 	if rinkLane(root.Position) then
 		return true
 	end
 	marker.AlwaysOnTop = false
-	marker.MaxDistance = 55
+	marker.MaxDistance = if step then 115 else 55
 	title.Position = UDim2.fromOffset(40, 3)
 	for _, bar in bars do
 		bar.Visible = true
@@ -192,11 +208,14 @@ local function show(): boolean
 		if not state or not state:IsA("StringValue") or state.Value ~= "active" or typeof(gap) ~= "Vector3" then
 			continue
 		end
-		if name == "Yard" and (tonumber(player:GetAttribute("OnboardingStep")) or 0) < 2 then
+		if not step and name == "Yard" and (tonumber(player:GetAttribute("OnboardingStep")) or 0) < 2 then
 			continue
 		end
 		local pos = root.Position
-		if math.abs(pos.X - route.center - Routes.offset(route, pos.Z)) > 22 or pos.Z < -55 or pos.Z > 44 then
+		if
+			not step
+			and (math.abs(pos.X - route.center - Routes.offset(route, pos.Z)) > 22 or pos.Z < -55 or pos.Z > 44)
+		then
 			continue
 		end
 		local mask = tonumber(zone:GetAttribute("RouteMask")) or 0

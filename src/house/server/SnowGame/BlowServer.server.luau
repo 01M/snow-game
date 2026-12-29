@@ -24,6 +24,7 @@ local ZoneWork = require(script.Parent:WaitForChild("ZoneWork"))
 local RouteProgress = require(script.Parent:WaitForChild("RouteProgress"))
 local RinkLane = require(script.Parent:WaitForChild("RinkLane"))
 local StageFlow = require(script.Parent:WaitForChild("StageFlow"))
+local HouseOrder = require(script.Parent:WaitForChild("HouseOrder"))
 local DrivewayExit = require(script.Parent:WaitForChild("DrivewayExit"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
@@ -94,6 +95,8 @@ end
 -- ============================================================
 -- Zone setup
 -- ============================================================
+local departure = HouseOrder.current() == "Departure"
+local zonesByName = {}
 local zones = {}
 local mapPortions = 0
 local allFields = {} -- в порядке ZoneConfig.Fields: индекс — номер поля в SnowSync
@@ -172,6 +175,9 @@ for zoneIndex, zc in ipairs(zoneConfig.Zones) do
 	})
 end
 
+for _, zone in zones do
+	zonesByName[zone.config.Name] = zone
+end
 FindServer.start(zones)
 local leaveDriveway = DrivewayExit.prepare()
 
@@ -216,6 +222,7 @@ local function rewardStage(zone, matchFinished: boolean)
 			end
 		end
 		if matchFinished and earnedFinish then
+			FindServer.finishFull(player)
 			PlayerData.recordCareer(player, "Finishes", 1)
 			local n = PlayerData.addCrystals(player, rules.MatchFinish, "MatchFinish")
 			got += n
@@ -235,7 +242,36 @@ local function activate(z)
 	openGate(z.config.Gate)
 end
 
--- На повторе первый маршрут даёт команде выбор. Обычный путь через все три зоны остаётся.
+-- Короткий заказ не подменяет состояние зон. Снег вне маршрута остаётся на участке.
+local function advanceDeparture()
+	local front, porch, drive = zonesByName.Yard, zonesByName.Veranda, zonesByName.Driveway
+	local step = HouseOrder.step(
+		front.folder:GetAttribute("RouteMask") == 7,
+		porch.state == "finished",
+		drive.folder:GetAttribute("RouteMask") == 7
+	)
+	if workspace:GetAttribute("OrderStep") == step then
+		return
+	end
+	workspace:SetAttribute("OrderStep", step)
+	if step == "Tracks" then
+		activate(drive)
+	elseif step == "Sent" then
+		-- Ровно одна выплата за полезную работу на пути. Сарай и чужие непринятые кучи не учитываем.
+		for _, player in Players:GetPlayers() do
+			local id = player.UserId
+			local work = (front.work[id] or 0) + (porch.work[id] or 0) + (drive.work[id] or 0)
+			if work + 1e-6 >= Crystals.Match.MinWork and PlayerData.isLoaded(player) then
+				PlayerData.recordCareer(player, "Departure", 1)
+				PlayerData.addCrystals(player, Crystals.Match.Departure, "Departure")
+				PlayerData.checkpoint(player)
+			end
+		end
+		workspace:SetAttribute("TeamSnow", teamCut)
+		workspace:SetAttribute("MatchState", "finished")
+	end
+end
+
 local function routeCompleted(zone)
 	if zone.config.Name == "Driveway" then
 		leaveDriveway(zone.folder)
@@ -299,6 +335,10 @@ local function finishZone(zone)
 		end
 	end
 
+	if departure then
+		advanceDeparture()
+		return
+	end
 	local pay, nextStage, finished = StageFlow.after(zones, zone)
 	if not pay then
 		return
@@ -327,7 +367,7 @@ end
 
 -- Снег зоны снят: зона завершается, когда в ней не осталось куч (их тоже надо убрать)
 local function tryFinish(zone)
-	if zone.state ~= "active" then
+	if zone.state ~= "active" or workspace:GetAttribute("MatchState") == "finished" then
 		return
 	end
 	-- Общий опрос раз в полсекунды и последняя проверка при доочистке. Заказ не задерживает ворота.
@@ -339,6 +379,12 @@ local function tryFinish(zone)
 		if zone.folder:GetAttribute("RouteMask") == 7 then
 			zone.checkRoute = nil
 			routeCompleted(zone)
+			if departure then
+				advanceDeparture()
+				if workspace:GetAttribute("OrderStep") == "Sent" then
+					return
+				end
+			end
 		end
 	end
 	if not zone.cleared then
@@ -389,7 +435,7 @@ task.spawn(function()
 		for _, zone in ipairs(zones) do
 			tryFinish(zone)
 		end
-		if workspace:GetAttribute("MatchState") == "playing" then
+		if not departure and workspace:GetAttribute("MatchState") == "playing" then
 			weather.update(zones, workspace:GetServerTimeNow())
 		end
 	end
@@ -623,7 +669,7 @@ end
 -- tool = nil — Рука, сопла у неё нет.
 -- ============================================================
 local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: number, dt: number)
-	if player:GetAttribute("MatchSaveStatus") ~= nil then
+	if player:GetAttribute("MatchSaveStatus") ~= nil or workspace:GetAttribute("MatchState") ~= "playing" then
 		return
 	end
 	local range = stats.Range

@@ -3,6 +3,7 @@
 local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsServer(), "Use a Studio server")
 local Career = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Career"))
+local L = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Locale")).t
 local Schema = require(game:GetService("ServerScriptService"):WaitForChild("Shared"):WaitForChild("SaveSchema"))
 
 for _, version in { 0, 4 } do
@@ -76,6 +77,29 @@ local totals = Career.view(team, midnight + 86400)
 assert(totals.xp == 150 + 32 + 3 * 150 and totals.today.done and totals.today.share == 1, "Assist XP or daily")
 assert(team.Cut == 150 and totals.badges[1].value == 150, "Assist changed cut badge")
 assert(Career.view(team, midnight + 2 * 86400).today.alt == 0, "Expired progress")
+assert(team.Route == 2 and team.Weather == 10, "Lifetime route/weather gains stopped outside their daily")
+
+local previous: { [string]: any } = {
+	SchemaVersion = 7,
+	Career = { Cut = 150, Finishes = 3, Tasks = 2, Day = 21001, DaySold = 5, DayAlt = 4 },
+}
+assert(Schema.upgrade(previous) == "ok" and previous.SchemaVersion == Schema.CURRENT, "Upgrade v7")
+local data = previous.Career
+assert(data.Departure == 0 and data.Route == 0 and data.Weather == 0 and data.CollectionDryRuns == 0, "v8 counters")
+local short = Career.clean(data)
+local _, initialXP = Career.level(short)
+assert(not Career.add(short, "Departure", 1, midnight), "Departure paid a daily")
+local shortView = Career.view(short, midnight)
+assert(short.Departure == 1 and short.Finishes == 3 and shortView.xp == initialXP, "Short trip paid full XP")
+assert(short.DaySold == 5 and short.DayAlt == 4 and short.Tasks == 2, "Short trip changed daily progress")
+assert(shortView.badges[7].id == "Departure" and shortView.badges[7].tier == 1, "Missing departure patch")
+assert(assert(Career.nextBadge(short, shortView, "Departure", "Route")).id == "Route", "Route pin ignored")
+for _, restricted in { "Finishes", "Weather", "Finds" } do
+	local fallback = assert(Career.nextBadge(short, shortView, "Departure", restricted))
+	assert(Career.fitsOrder(fallback.id, "Departure"), "Sent short trip to an unavailable goal")
+end
+assert(assert(Career.nextBadge(short, shortView, "Full", "Departure")).id ~= "Departure", "Invalid full goal")
+assert(Career.clean({ CollectionDryRuns = 99 }).CollectionDryRuns == 2, "Dry runs not bounded")
 
 local profile = Career.clean(nil)
 assert(Career.add(profile, "Cut", 150, midnight - 1), "Missed last second of Cut day")
@@ -109,6 +133,24 @@ Career.publish(surrogate, again)
 local loaded = assert(Career.read(surrogate), "Snapshot did not round trip")
 local v = Career.view(loaded, midnight + 86402)
 assert(loaded.Finds == 2 and v.xp == 245 + 300 + 3 * 150 + 2 * 50, "Duplicate or unknown finds counted")
+again.CollectionDryRuns = 2
+Career.publish(surrogate, again)
+fixture:SetAttribute("CollectionClueItem", "Trumpet")
+fixture:SetAttribute("CollectionClueZone", "SideYard")
+local clue = L("Career.Clue", { zone = L("Zone.SideYard"), item = L("Find.Item.Trumpet") })
+assert(Career.personalGoal(surrogate, "Full") == clue, "Missing confirmed clue")
+assert(Career.personalGoal(surrogate, "Departure") ~= clue, "Clue leaked to short trip")
+assert(Career.personalGoal(surrogate, nil) == L("Career.ClueDue"), "Lobby named an unplaced item")
+fixture:SetAttribute("CareerFocus", "Weather")
+assert(Career.personalGoal(surrogate, "Full") == L("Career.Next.Weather", { n = 5 }), "Selected patch lost")
+fixture:SetAttribute("CareerFocus", "Finds")
+fixture:SetAttribute("CollectionClueItem", nil)
+fixture:SetAttribute("CollectionClueZone", nil)
+fixture:SetAttribute("Collection", "Mitten,Keys,Teddy,Scarf,Hat,Glasses,Clock,Gnome")
+assert(Career.clueDue(assert(Career.read(surrogate))), "Hidden find masked a missing regular item")
+fixture:SetAttribute("Collection", "Mitten,Keys,Teddy,Scarf,Hat,Glasses,Clock,Trumpet")
+assert(not Career.clueDue(assert(Career.read(surrogate))), "Guaranteed a regular item for a complete set")
+assert(Career.personalGoal(surrogate, "Full") == L("Career.Gnome"), "Missing final hidden item hint")
 fixture:Destroy()
 
 local before = Career.view(Career.clean({ Cut = 199 }), midnight)
@@ -119,11 +161,13 @@ for tier, cut in { 100, 2500, 10000 } do
 	local badge = Career.view(Career.clean({ Cut = cut }), midnight).badges[1]
 	assert(badge.id == "Cut" and badge.tier == tier, "Wrong cut badge tier")
 end
-local full = Career.clean({ Cut = 39200, Sold = 8000, Finishes = 20, Tasks = 7 })
+local full =
+	Career.clean({ Cut = 39200, Sold = 8000, Finishes = 20, Departure = 20, Route = 40, Weather = 200, Tasks = 7 })
 full.Finds = 9
 local max = Career.view(full, midnight)
-assert(#max.badges == 6 and max.earned == 18, "Expected all 18 tiers")
+assert(#max.badges == 9 and max.earned == 27, "Expected all 27 tiers")
+assert(Career.nextBadge(full, max, nil, "Route") == nil, "Recommended a completed patch")
 for _, item in max.badges do
 	assert(item.tier == 3 and item.share == 1, "Mastered badge must have full progress")
 end
-return "OK: migrations 0/4/5, future refusal, UTC, both daily paths, assist XP, snapshots, collection, 18 tiers"
+return "OK: migrations 0/4/5/7, UTC, daily paths, short/full orders, XP, focus, collection clues, 27 tiers"

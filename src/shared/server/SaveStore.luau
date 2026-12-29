@@ -70,6 +70,10 @@ function SaveStore.prepare(player: Player)
 		local seed: { [string]: any } = table.clone(TEST_SEED)
 		if TEST_FUTURE_SCHEMA then
 			seed.SchemaVersion = 999
+		elseif workspace:GetAttribute("TestSaveCollectionClue") == true then
+			-- Последняя обычная вещь — Trumpet. Личная подсказка и единственный бонус за набор.
+			seed.Collection = { "Mitten", "Keys", "Teddy", "Scarf", "Hat", "Glasses", "Clock", "Gnome" }
+			seed.Career = { CollectionDryRuns = 2 }
 		end
 		local stats = testStats()
 		if stats then

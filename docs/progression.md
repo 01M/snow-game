@@ -51,21 +51,30 @@ Each pile has at most one pusher. Two actively pushed piles stay separate. Relea
 
 | Trigger | Base Crystals | Eligibility |
 | --- | ---: | --- |
-| Stage completed | 3 per zone | At least 20 portions across that stage, or positive work covering a whole zone smaller than 20 portions within the 0.5 portion tolerance. |
-| Match completed | 15 | At least 20 portions across the entire match. The same condition adds a career finish. |
+| Full · stage completed | 3 per zone | At least 20 portions across that stage, or positive work covering a whole zone smaller than 20 portions within the 0.5 portion tolerance. |
+| Full · match completed | 15 | At least 20 portions across the entire match. Adds one to `Career.Finishes`. |
+| Departure · car sent | 2 | At least 20 portions across Yard, Veranda and Driveway combined. Shed work is excluded. Adds one to `Career.Departure`. |
 | First collection entry | 5 / 10 / 25 | Common or Gnome / Uncommon / Rare. First discovery of each ID persists. |
 | Completed collection | 50 | Awarded with the final new entry, currently the ninth. |
 | Golden snowflake | 3 | Paid with the Cash reward to the player who uncovers it or receives it during zone cleanup. |
 
-Yard, Veranda and Shed pay **9 together when all three finish**, even if the Driveway gate opened early. The remaining three stages each pay 3. A player eligible for every stage and the finish earns 33 base Crystals before finds. A small-zone exception alone does not waive the match-wide requirement.
+On [Full cleanup](systems.md#house-orders), Yard, Veranda and Shed pay **9 together when all three finish**, even if the Driveway gate opened early. The remaining three stages each pay 3. A player eligible for every stage and the finish earns 33 base Crystals before finds. A small-zone exception alone does not waive the match-wide requirement. Departure pays only its own finish award, even if a crew clears all of stage 1. Both orders sell the final backpack and count ordinary work.
 
-[Finds](../src/house/replicated/SnowGame/Finds.luau) draws up to two distinct lost objects by rarity, without replacement, in different zones. Placement skips blocked edges, furniture and occupied spots. Gold has a separate 60% spawn roll in Driveway or SideYard.
+[PlayerData.addCrystals](../src/house/server/SnowGame/PlayerData.luau) applies Crystal Sense to each positive whole base award, adds `CrystalCarry`, floors with a small rounding tolerance and retains the remainder for this match. The whole amount immediately increases `Crystals`, `MatchCrystals` and the pending save increment. Daily rewards use a separate Lobby transaction.
+
+### Collection clues
+
+On Full, [Finds](../src/house/replicated/SnowGame/Finds.luau) draws up to two distinct lost objects by rarity, without replacement, in different zones. Placement skips blocked edges, furniture and occupied spots. Gold has a separate 60% spawn roll in Driveway or SideYard. Departure keeps ice only and leaves the collection streak unchanged.
 
 - A player qualifies by uncovering the object directly or contributing at least one portion in its zone, even after the reveal. Each eligible user gets one claim per object across same-server rejoins.
 - A manual pickup of an owned item pays 10 Cash **once per object across the team**. Other eligible players can still add a missing entry.
-- Before the final stage payout, House awards remaining revealed entries to eligible players present with loaded profiles. Only missing entries qualify. Duplicate Cash and the hidden Gnome require manual pickup. Gnome claims are separate per connected player.
+- Before the final stage payout, House awards remaining revealed entries to eligible players present with loaded profiles. Only missing entries qualify. Duplicate Cash and the hidden Gnome require manual pickup. Each player can claim Gnome once per match, including across same-server rejoins.
 
-[PlayerData.addCrystals](../src/house/server/SnowGame/PlayerData.luau) applies Crystal Sense to each positive whole base award, adds `CrystalCarry`, floors with a small rounding tolerance and retains the remainder for this match. The whole amount immediately increases `Crystals`, `MatchCrystals` and the pending save increment. Daily rewards use a separate Lobby transaction.
+After two qualifying Full finishes without a **new regular item**, `Career.CollectionDryRuns` reaches its cap of 2. On the next Full, [CollectionClues](../src/house/server/SnowGame/CollectionClues.luau) looks for an existing missing item, then a replaceable buried slot. If shared slots are already committed it can substitute a private target in suitable snow. A player still has at most two regular claims. Private targets pay no duplicate Cash.
+
+[FindServer](../src/house/server/SnowGame/FindServer.luau) sets `CollectionClueItem` and `CollectionClueZone` on the player only after placement. Normal work and claim rules still apply. A late arrival without suitable snow or a missed target keeps the streak for the next Full. A new regular entry resets it immediately, including an automatic claim. The eight regular entries exhaust the clue pool. Gnome remains a separate ninth entry. Studio's `DebugFinds` bypasses this system.
+
+### Career progress
 
 [Career](../src/shared/replicated/Career.luau) derives XP and level from saved counters and distinct recognized collection entries.
 
@@ -73,6 +82,8 @@ Yard, Veranda and Shed pay **9 together when all three finish**, even if the Dri
 XP = Cut + Assisted + 300 × Finishes + 150 × Tasks + 50 × Finds
 Level = 1 + floor(sqrt(XP / 200))
 ```
+
+The [personal goal](systems.md#player-guidance-and-controls) can track any of nine patches with three tiers each. Full finishes and Departure finishes have separate thresholds of 1, 5 and 20. Only Full earns the 300 XP finish bonus. `Route` tracks paths completed with at least one portion of work in that zone at completion (2/10/40 routes). `Weather` tracks whole portions cut inside active targets (5/50/200). Both accumulate even outside a matching daily job.
 
 Sales count toward career goals and badges. Completing a daily job increments `Tasks` once for that UTC day, including when the alternative objective wins. The login calendar below has its own clock origin and rewards.
 
@@ -104,7 +115,7 @@ The [catalog](../src/shared/replicated/Shop/init.luau) maps IDs to effects. An I
 | CashS, CashM | Match only | 300 or 1,100 Cash at face value. |
 | CashL | Hidden in both shops | Existing receipts for product `3723261166` still grant 3,600 Cash in a match. |
 | Boost | Both places | Adds 15 minutes to the later of the current Unix time and saved `BoostUntil`. |
-| Blizzard | Match only | Adds 10 minutes to the later of server time and `workspace.BlizzardUntil`. Applies only in that match. The offer closes at 90% field clearance. Closing the card does not cancel an active timer or change handling of pending receipts. |
+| Blizzard | Match only | Adds 10 minutes to the later of server time and `workspace.BlizzardUntil`. Applies only in that match. Full closes the offer at 90% field clearance. Departure starts with the offer closed. Closing the card does not cancel an active timer or change handling of pending receipts. |
 
 [ShopDelivery](../src/shared/server/ShopDelivery.luau) retries failed pass ownership checks up to three attempts. For developer products, only the server acknowledges receipts. A successful prompt starts a check against the player's `Delivered_<Key>` counter captured before purchase. The server advances it after confirming a new receipt in storage. Another Cash pack or a teammate's Blizzard cannot confirm the purchase. If delivery takes longer than 15 seconds, the shop keeps this item pending and unlocks other items. Late confirmations wait in order for the shop to be visible and the status line available.
 
@@ -127,9 +138,11 @@ The [receipt check](../scripts/studio-receipt-check.luau) covers both catalogues
 | `Daily`, `Stats` | Lobby owns these fields. House leaves them intact. |
 | `Purchases`, `PurchaseArchive`, `BoostUntil` | House saves these with its snapshot. Lobby can grant Boost directly. |
 
-Schema **7** accepts unversioned profiles starting at step 0. Step 1 preserves legacy data, step 2 normalizes Crystals and daily state, step 3 initializes stats, step 4 permits the optional write ID, step 5 initializes career and step 6 adds `Assisted` and `DayAlt`. Fresh matches ignore legacy Cash and equipment fields. A newer version blocks writes and House rejects the load with `SaveTooNew`. A failed migration produces `LoadFailed`.
+Schema **8** accepts unversioned profiles starting at step 0. Step 1 preserves legacy data, step 2 normalizes Crystals and daily state, step 3 initializes stats, step 4 permits the optional write ID, step 5 initializes career and step 6 adds `Assisted` and `DayAlt`. Fresh matches ignore legacy Cash and equipment fields. A newer version blocks writes and House rejects the load with `SaveTooNew`. A failed migration produces `LoadFailed`.
 
 Step 7 initializes `PurchaseArchive` alongside the existing `Purchases` list. New receipts keep the latest 50 IDs in the list and move older IDs to the archive in the same write. Both places check both collections. IDs discarded before migration cannot be recovered. A new grant that would push the combined encoded history over 2 MiB is deferred to preserve the history and leave room for the rest of the profile.
+
+Step 8 initializes missing `Career.Departure`, `Career.Route`, `Career.Weather` and `Career.CollectionDryRuns` to zero. Existing full finishes, collection entries and other saved counters carry forward. Prior daily progress does not backfill the new lifetime totals.
 
 ### House write sequence
 

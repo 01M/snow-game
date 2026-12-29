@@ -185,6 +185,7 @@ local function sendGroup(players, target, size, retries, retryOptions)
 			end
 			options:SetTeleportData({
 				map = target.Map,
+				order = target.Order,
 				replayId = target.ReplayId,
 				crewSize = target.CrewSize,
 				confirmed = target.Size,
@@ -238,6 +239,7 @@ local function replayTarget(size)
 		PlaceId = game.PlaceId,
 		Reservation = HttpService:GenerateGUID(false),
 		Map = workspace:GetAttribute("MatchMap"),
+		Order = workspace:GetAttribute("HouseOrder"),
 		ReplayId = replayId,
 		CrewSize = crew.size(),
 		Size = size,
@@ -311,6 +313,14 @@ local function onMatchFinished()
 		offerReplay(player)
 	end
 	local resultsAt = finishedAt + REVEAL_TIME
+	-- Машина пересекает границу участка через пять секунд после начала движения.
+	-- «Итоги» доступны весь выезд, на голосование по-прежнему даём полные 20 секунд.
+	if workspace:GetAttribute("HouseOrder") == "Departure" then
+		local departure = workspace.SnowYard.Driveway:GetAttribute("DepartureAt")
+		if typeof(departure) == "number" then
+			resultsAt = math.max(resultsAt, departure + 5.5)
+		end
+	end
 	workspace:SetAttribute("ResultsAt", resultsAt)
 	local deadline = resultsAt + CHOICE_TIME
 	while true do

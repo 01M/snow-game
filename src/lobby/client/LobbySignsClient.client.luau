@@ -42,7 +42,9 @@ local function render(index: number, state: QueueFeed.State)
 		return
 	end
 	local idle = state.phase == "empty"
-	main.Text = L(if idle then "Lobby.Board.PickMap" else "Map." .. state.mapId)
+	main.Text = if idle
+		then L("Lobby.Board.PickMap")
+		else L("Map." .. state.mapId) .. " · " .. L("Order." .. state.order)
 	status.Text = L(if state.waiting then "Lobby.Menu.Waiting" else statusKeys[state.phase], { n = state.timeLeft })
 	status.TextColor3 = if idle then Ui.Color.textSoft else Ui.Color.gold
 	line.BackgroundColor3 = status.TextColor3

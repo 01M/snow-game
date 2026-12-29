@@ -1,8 +1,13 @@
 -- Список карт для выбора в лобби. PlaceId — place с картой в этом же experience.
 -- Название карты — в ReplicatedStorage.Shared.Locale.Strings, ключ Map.<Id>.
--- Image — картинка карточки 16:9 (кадр карты из Play без интерфейса и табло).
+-- Icon — рисунок для открытки на бланке и в списке карт.
 local Maps = {
-	{ Id = "House", PlaceId = 77433112786408, Image = "rbxassetid://80144793808649" }, -- кадр карты: assets/ui/map_house.png
+	{
+		Id = "House",
+		PlaceId = 77433112786408,
+		Icon = "ChaletArt",
+		Orders = { "Full", "Departure" }, -- первый заказ выбран у свободной машины
+	},
 }
 
 local byId = {}

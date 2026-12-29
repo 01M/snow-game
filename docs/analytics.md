@@ -4,12 +4,12 @@
 
 ## Onboarding and match progress
 
-[LobbyServer](../src/lobby/server/LobbyServer.server.luau) records onboarding steps 1–3 for joining Lobby, boarding and attempting departure. [AnalyticsHooks](../src/house/server/SnowGame/AnalyticsHooks.server.luau) records steps 4–9 for loading House, collecting a portion of snow, selling at the melter or a manhole, spending Cash, clearing Yard and finishing the match. The last two steps apply to everyone present. The wrapper suppresses duplicate steps per player instance. Roblox [fills skipped funnel steps](https://create.roblox.com/docs/production/analytics/funnel-events), so use the economy events to verify a particular transaction.
+[LobbyServer](../src/lobby/server/LobbyServer.server.luau) records onboarding steps 1–3 for joining Lobby, boarding and attempting departure. [AnalyticsHooks](../src/house/server/SnowGame/AnalyticsHooks.server.luau) records steps 4–7 for loading House, collecting a portion of snow, selling at the melter or a manhole and spending Cash. Step 8 (`Yard cleared`) requires the whole Yard to finish, even on a short job. Step 9 (`Match finished`) applies only to [Full cleanup](systems.md#house-orders). Both steps count everyone present at the respective event. The wrapper suppresses duplicate steps per player instance. Roblox [fills skipped funnel steps](https://create.roblox.com/docs/production/analytics/funnel-events), so use the economy events to verify a particular transaction.
 
 | Event | Value and timing | 01 | 02 | 03 |
 | --- | --- | --- | --- | --- |
 | `QuickPlay` | 1 per accepted search request, including searches that find no seat | — | — | — |
-| `CrewDeparture` | 1 per Lobby departure before sending, including solo. Retries reuse the departure. | Expected size | — | — |
+| `CrewDeparture` | 1 per Lobby departure before sending, either order, including solo. Retries reuse the departure. | Expected size | — | — |
 | `TripLoaded` | 1 per distinct passenger whose profile and leaderstats loaded in House within 90 seconds of departure | Expected size | — | — |
 | `CrewTogether` | 1 when all expected passengers overlap in the same House server within that window, for groups of 2–4 | Expected size | — | — |
 | `TripFirstCut` | Whole seconds from a qualifying load to the player's first credited portion, once per initial arrival | Expected size | — | — |
@@ -19,7 +19,10 @@
 | `MachineTrialStart` | Percent of map snow remaining at the first positive loaner cut | Players present | Career | Cash |
 | `FinishTail` | Seconds from first reaching ≤5% field snow remaining to zone completion, once per zone | Zone name | Players at completion | `piles` if piles ever delayed completion, otherwise `snow` |
 | `ExitStage` | 1 per player leaving while playing with career data, leaderstats and an active zone | Highest active stage | Players at removal | Career |
-| `MatchDuration` | Whole seconds from match start to finish, once per player present at finish | — | — | — |
+| `MatchDuration` | Full only. Whole seconds from server match start to finish, once per player present at finish | — | — | — |
+| `DepartureDuration` | Departure only. Whole seconds from server match start to sending the car, once per player present at finish | Players at finish | — | — |
+
+Keep the two duration distributions separate. Neither applies the [minimum work threshold](progression.md#crystals-and-career), so event counts can exceed the number of credited finishes. `CrewDeparture` covers both orders and cannot supply a denominator for the short job alone.
 
 [BlowServer](../src/house/server/SnowGame/BlowServer.server.luau) counts each first cut once per tool and player per match, even across a same-server rejoin. Empty swings and pile-only pickups do not qualify. First-cut averages exclude players who never used the tool on field snow. Late arrivals inherit the server's elapsed time.
 
@@ -27,7 +30,7 @@
 
 `MachineStart` and `MachineTrialStart` weight field snow by portions across all zones, including locked ones. A low value means little field work remained when the player first used that version of the machine. A purchase during a trial can produce both events. Compare trial starts to loans taken to measure actual use. `FinishTail` excludes unfinished zones and can be near zero when one cut crosses both thresholds.
 
-- **Career** is `returning` after at least one recorded finish and `first` otherwise. A player can make several attempts before a first finish.
+- **Career** is `returning` after at least one recorded Full finish and `first` otherwise. A player with only Departure finishes is still `first`.
 - **Cash** is `cashBoost` when the [Cash multiplier](../src/shared/replicated/Shop/init.luau) exceeds one, including stats and blizzards, and `baseCash` otherwise.
 - **ExitStage** includes mid-match returns to Lobby and disconnects. It records server progress at removal. A player may have worked in an earlier zone. The count alone gives no exit rate or reason.
 

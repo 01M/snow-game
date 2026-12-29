@@ -29,10 +29,13 @@ function Toasts.get(): Ui.Toasts
 	local made = Ui.toasts(gui)
 	local function place()
 		local vp = gui.AbsoluteSize
-		local y = if vp.Y > vp.X * 1.2 then math.max(260, math.round(vp.Y * 0.36)) else 142
+		local leaving = workspace:GetAttribute("HouseOrder") == "Departure"
+			and workspace:GetAttribute("MatchState") == "finished"
+		local y = if leaving then 18 elseif vp.Y > vp.X * 1.2 then math.max(260, math.round(vp.Y * 0.36)) else 142
 		made.setRestingPosition(UDim2.new(0.5, 0, 0, y))
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	workspace:GetAttributeChangedSignal("MatchState"):Connect(place)
 	place()
 	stack = made
 	return made

@@ -13,6 +13,7 @@ Crystals.BUY_COOLDOWN = 0.5 -- сек между покупками одного
 Crystals.Match = {
 	ZoneClear = 3,
 	MatchFinish = 15,
+	Departure = 2, -- Короткий выезд, без наград полного участка.
 	MinWork = 20,
 }
 

@@ -85,7 +85,11 @@ return function()
 	local blockout = workspace:WaitForChild("Blockout")
 	local shown = false
 	local function finish(animate: boolean)
-		if shown or workspace:GetAttribute("MatchState") ~= "finished" then
+		if
+			shown
+			or workspace:GetAttribute("HouseOrder") == "Departure"
+			or workspace:GetAttribute("MatchState") ~= "finished"
+		then
 			return
 		end
 		shown = true

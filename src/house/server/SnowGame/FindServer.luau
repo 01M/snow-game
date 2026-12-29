@@ -32,6 +32,40 @@ local folder: Folder
 local centers: { [any]: { [number]: any } } = {} -- [поле][точка] = находка, снята до земли — показать
 local nearGold: { [any]: { [number]: any } } = {} -- [поле][точка] = золотая снежинка рядом
 local revealed: { [any]: { BasePart } } = {}
+local clues = require(script.Parent:WaitForChild("CollectionClues"))
+local fullZones: { any }? = nil
+local debugFinds = false
+local slots: { any } = {}
+-- Никаких ссылок на Player. Перезаход в этот же матч возвращает ровно ту же цель.
+type Visit = { target: any?, found: boolean, finished: boolean, gnome: boolean }
+local visits: { [number]: Visit } = {}
+
+local function knownItems(player: Player): { [string]: boolean }
+	local known = {}
+	for _, id in string.split((player:GetAttribute("Collection") or "") :: string, ",") do
+		known[id] = true
+	end
+	return known
+end
+
+local function publishClue(player: Player, target: any?)
+	player:SetAttribute("CollectionClueZone", if target then target.zone.config.Name else nil)
+	player:SetAttribute("CollectionClueItem", if target then target.item.Id else nil)
+end
+
+-- Вызывается только за зачётный полный финиш, после автоматического подбора.
+function FindServer.finishFull(player: Player)
+	local visit = visits[player.UserId]
+	if not visit or visit.finished then
+		return
+	end
+	visit.finished = true
+	publishClue(player, nil)
+	local dry = PlayerData.collectionDryRuns(player)
+	if not debugFinds and dry ~= nil then
+		PlayerData.setCollectionDryRuns(player, clues.afterFinish(dry, visit.found, knownItems(player)))
+	end
+end
 
 local function itemById(id: any): any
 	for _, item in finds.Items do
@@ -67,6 +101,12 @@ end
 -- Состояние живёт на конкретной находке весь матч, даже если игрок выйдет и вернётся.
 -- nil — не участвовал, true — доступна, false — уже подобрал.
 local function unlock(part: BasePart, userId: number)
+	if part:GetAttribute("PrivateClue") then
+		local visit = visits[userId]
+		if not visit or not visit.target or visit.target.part ~= part then
+			return
+		end
+	end
 	local key = "Eligible_" .. userId
 	if part:GetAttribute(key) == nil then
 		part:SetAttribute(key, true)
@@ -86,7 +126,10 @@ end
 -- До выдачи награды занять личную отметку и, для повтора, единственную выплату этой вещи.
 function FindServer.reserveLost(part: BasePart, userId: number, duplicate: boolean, newOnly: boolean?): boolean
 	local key = "Eligible_" .. userId
-	if part:GetAttribute(key) ~= true or (duplicate and (newOnly or part:GetAttribute("DuplicatePaid"))) then
+	if
+		part:GetAttribute(key) ~= true
+		or (duplicate and (newOnly or part:GetAttribute("DuplicatePaid") or part:GetAttribute("PrivateClue")))
+	then
 		return false
 	end
 	part:SetAttribute(key, false)
@@ -115,6 +158,16 @@ local function collect(player: Player, item: any, lost: BasePart?, newOnly: bool
 	end
 	table.insert(list, item.Id)
 	player:SetAttribute("Collection", table.concat(list, ","))
+	local visit = visits[player.UserId]
+	if visit and not debugFinds and not item.Hidden then
+		visit.found = true
+		-- Новый предмет и сброс серии уезжают в одну запись, даже если игрок выйдет до финиша.
+		PlayerData.setCollectionDryRuns(player, 0)
+		if visit.target and visit.target.item.Id == item.Id then
+			visit.target = nil
+			publishClue(player, nil)
+		end
+	end
 	-- Первая находка: Crystals по редкости; вся коллекция — ещё SetCrystals. Сохраняем сразу (коллекция и Crystals)
 	local got = PlayerData.addCrystals(player, finds.crystalsFor(item), "FirstFind:" .. item.Id)
 	findEvent:FireClient(player, "New", item.Id, got)
@@ -301,19 +354,135 @@ local function spawnGold(zone: any)
 	end)
 end
 
-local function spawnLost(zone: any, item: any): boolean
-	local field, i = randomPoint(zone)
-	if not i then
-		return false
-	end
+local function lostPart(field: any, i: number, item: any, personal: boolean): BasePart
 	local pos = field:pointPos(i)
 	local part =
 		visuals.make(item.Id, Vector3.new(pos.X, assert(findFloor(field, pos)), pos.Z), poses:NextNumber(-0.56, 0.56))
 	part.Name = "Lost_" .. item.Id
 	part.Transparency = 1 -- открывается локально каждому участнику после среза
+	if personal then
+		part:SetAttribute("PrivateClue", true)
+	end
 	part.Parent = folder
-	centers[field][i] = { kind = "Lost", part = part, item = item, zone = zone }
-	return true
+	return part
+end
+
+local function spawnLost(zone: any, item: any, personal: boolean?): any
+	local field, i = randomPoint(zone)
+	if not i then
+		return nil
+	end
+	local slot = {
+		kind = "Lost",
+		item = item,
+		part = lostPart(field, i, item, personal == true),
+		zone = zone,
+		field = field,
+		point = i,
+		personal = personal == true,
+	}
+	centers[field][i] = slot
+	table.insert(slots, slot)
+	return slot
+end
+
+local function privateSlot(zones: { any }, item: any): any
+	-- Обе обычные вещи уже открыты или обещаны. Ищем настоящее место в нетронутом снегу.
+	local pool = table.clone(zones)
+	while #pool > 0 do
+		local zone = table.remove(pool, math.random(#pool))
+		if zone.state ~= "finished" then
+			local slot = spawnLost(zone, item, true)
+			if slot then
+				return slot
+			end
+		end
+	end
+	return nil
+end
+
+local function assign(player: Player, dry: number, zones: { any }): any
+	local key = "Eligible_" .. player.UserId
+	local options: { clues.Slot } = {}
+	local sharedCount = 0
+	for i, slot in slots do
+		if not slot.personal then
+			sharedCount += 1
+		end
+		local covered = centers[slot.field][slot.point] == slot and slot.field.h[slot.point] > 0
+		local available = slot.zone.state ~= "finished" and (covered or slot.part:GetAttribute("LostItem") ~= nil)
+		options[i] = {
+			id = slot.item.Id,
+			available = available and slot.part:GetAttribute(key) ~= false,
+			replaceable = available and covered and not slot.reserved and not slot.personal,
+			personal = slot.personal,
+		}
+	end
+	local action, index, id = clues.choose(dry, knownItems(player), options, math.random())
+	if not action then
+		return nil
+	end
+	local target = if index then slots[index] else nil
+	if action == "replace" then
+		local item = itemById(id)
+		local replacement = lostPart(target.field, target.point, item, false)
+		target.part:Destroy()
+		target.item = item
+		target.part = replacement
+	elseif action == "personal" then
+		target = privateSlot(zones, itemById(id))
+	end
+	if not target then
+		return nil -- поздний вход, снег уже снят. Не обещаем несуществующую вещь.
+	end
+	if target.personal then
+		-- Ровно одна личная замена, а не третья награда. Сохраняем другую общую позицию.
+		local replaced
+		for i, slot in slots do
+			if not slot.personal then
+				replaced = slot
+				if not options[i].available or slot.zone == target.zone then
+					break
+				end
+			end
+		end
+		if replaced and sharedCount >= finds.LostPerMatch then
+			replaced.part:SetAttribute(key, false)
+		end
+	end
+	target.reserved = true
+	return target
+end
+
+-- Загрузка профиля и генерация карты могут завершиться в любом порядке.
+function FindServer.playerReady(player: Player)
+	local zones = fullZones
+	if
+		not zones
+		or workspace:GetAttribute("MatchState") == "finished"
+		or player.Parent ~= Players
+		or not player:FindFirstChild("leaderstats")
+		or not PlayerData.isLoaded(player)
+	then
+		return
+	end
+	local visit = visits[player.UserId]
+	if not visit then
+		local dry = PlayerData.collectionDryRuns(player)
+		local target = if not debugFinds and dry and dry >= finds.ClueAfter then assign(player, dry, zones) else nil
+		visit = { target = target, found = false, finished = false, gnome = false }
+		visits[player.UserId] = visit
+	end
+	if visit.gnome then
+		player:SetAttribute("GnomeFound", true)
+	end
+	local target = visit.target
+	if target and not visit.finished then
+		if target.part:GetAttribute("LostItem") and (target.zone.work[player.UserId] or 0) >= 1 then
+			unlock(target.part, player.UserId)
+		end
+		publishClue(player, target)
+	end
 end
 
 -- Отдельная попытка у каждого подключённого игрока. Состояние переживает стриминг модели.
@@ -331,8 +500,14 @@ local function spawnGnome()
 		then
 			return
 		end
+		local visit = visits[player.UserId]
+		if not visit or visit.gnome then
+			return
+		end
+		visit.gnome = true
 		player:SetAttribute("GnomeFound", true)
 		if not collect(player, item) then
+			visit.gnome = false
 			player:SetAttribute("GnomeFound", nil)
 		end
 	end)
@@ -355,7 +530,10 @@ function FindServer.start(zones: { any })
 	for _, zone in zones do
 		spawnIce(zone)
 	end
-	local debugFinds = RunService:IsStudio() and workspace:GetAttribute("DebugFinds") == true
+	if workspace:GetAttribute("HouseOrder") ~= "Full" then
+		return -- на коротком выезде есть только ледышки
+	end
+	debugFinds = RunService:IsStudio() and workspace:GetAttribute("DebugFinds") == true
 	if debugFinds or math.random() < finds.GoldChance then
 		local goldZones = {}
 		for _, zone in zones do
@@ -384,6 +562,28 @@ function FindServer.start(zones: { any })
 		end
 	end
 	spawnGnome()
+	fullZones = zones
+	for _, zone in zones do
+		zone.stateValue.Changed:Connect(function(state)
+			if state ~= "finished" then
+				return
+			end
+			-- Не вести в законченную зону тех, кто не участвовал в её уборке.
+			for id, visit in visits do
+				local target = visit.target
+				if target and target.zone == zone and target.part:GetAttribute("Eligible_" .. id) ~= true then
+					visit.target = nil
+					local player = Players:GetPlayerByUserId(id)
+					if player then
+						publishClue(player, nil)
+					end
+				end
+			end
+		end)
+	end
+	for _, player in Players:GetPlayers() do
+		FindServer.playerReady(player)
+	end
 end
 
 -- BlowServer: игрок срезал снег в точке поля
@@ -422,7 +622,9 @@ if RunService:IsStudio() then
 			local item = itemById(player:GetAttribute("DebugCollect"))
 			if item then
 				player:SetAttribute("DebugCollect", nil)
-				collect(player, item)
+				if fullZones then
+					collect(player, item)
+				end
 			end
 		end)
 	end

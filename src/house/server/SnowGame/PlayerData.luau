@@ -228,6 +228,22 @@ function PlayerData.isLoaded(player)
 	return data ~= nil and not data.Closing
 end
 
+-- Серия входит в тот же снимок, что и сама вещь с наградой. Отдельной записи нет.
+function PlayerData.collectionDryRuns(player): number?
+	return if PlayerData.isLoaded(player) then loaded[player].Career.CollectionDryRuns else nil
+end
+
+function PlayerData.setCollectionDryRuns(player, value: number)
+	if not PlayerData.isLoaded(player) then
+		return
+	end
+	local state = loaded[player].Career
+	if state.CollectionDryRuns ~= value then
+		state.CollectionDryRuns = value
+		Career.publish(player, state)
+	end
+end
+
 -- Снимки, записи и обработка чеков для одного игрока идут последовательно.
 local function withSaveLock(data, closing, callback)
 	savesInFlight += 1

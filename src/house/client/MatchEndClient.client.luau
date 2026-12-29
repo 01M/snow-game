@@ -16,6 +16,10 @@ local C = Ui.Color
 local Career = require(ReplicatedStorage.Shared:WaitForChild("Career"))
 local Crystals = require(ReplicatedStorage.Shared:WaitForChild("Crystals"))
 
+local function shortOrder()
+	return workspace:GetAttribute("HouseOrder") == "Departure"
+end
+
 local applyLayout, onOpen, onClose
 local window = Ui.window({
 	Name = "MatchEndGui",
@@ -336,7 +340,7 @@ local function finishPatch(parent)
 		BackgroundColor3 = C.night,
 		Parent = ring,
 	}, { Ui.corner("full"), Ui.border(1) })
-	Ui.icon("MapArt", {
+	local symbol = Ui.icon("MapArt", {
 		Position = UDim2.fromScale(0.09, 0.06),
 		Size = UDim2.fromScale(0.82, 0.82),
 		Parent = face,
@@ -356,12 +360,13 @@ local function finishPatch(parent)
 		local tier = 0
 		if profile then
 			for _, badge in Career.view(profile, workspace:GetServerTimeNow()).badges do
-				if badge.id == "Finishes" then
+				if badge.id == (if shortOrder() then "Departure" else "Finishes") then
 					tier = badge.tier
 					break
 				end
 			end
 		end
+		Ui.setIcon(symbol, if shortOrder() then "ClockArt" else "MapArt")
 		ring.Visible = tier > 0
 		if not ring.Visible then
 			return 8
@@ -660,6 +665,16 @@ end
 
 -- Ближайшее постоянное улучшение по ценам лобби, с учётом уже накопленных кристаллов.
 local function nextGoal()
+	local order = workspace:GetAttribute("HouseOrder")
+	local focus = player:GetAttribute("CareerFocus")
+	local profile = Career.read(player)
+	if focus and not Career.fitsOrder(focus, order) then
+		return L("Career.ChangeOrder", { order = L(if order == "Full" then "Order.Departure" else "Order.Full") })
+	end
+	local personal = Career.personalGoal(player, order)
+	if personal and (focus or order == "Departure" or (profile and Career.clueDue(profile))) then
+		return L("Career.NextTrip", { goal = personal })
+	end
 	local balance = player:GetAttribute("Crystals")
 	local best, cost
 	for _, stat in Crystals.Stats do
@@ -669,14 +684,22 @@ local function nextGoal()
 			best, cost = stat.Id, price
 		end
 	end
+	if personal and (not best or type(balance) ~= "number" or balance < cost) then
+		return L("Career.NextTrip", { goal = personal })
+	end
 	if best and type(balance) == "number" then
 		return L(if balance >= cost then "MatchEnd.BuyGoal" else "MatchEnd.SaveGoal", {
 			name = L("Stat." .. best .. ".Name"),
 			n = Ui.number(if balance >= cost then cost else cost - balance),
 		})
 	end
-	local profile = Career.read(player)
-	return L(if profile and profile.Finishes > 0 then "MatchEnd.ShortcutHint" else "MatchEnd.DecisionHint")
+	return L(
+		if order == "Full"
+				and profile
+				and profile.Finishes > 0
+			then "MatchEnd.ShortcutHint"
+			else "MatchEnd.DecisionHint"
+	)
 end
 
 local function refreshDecisions()
@@ -720,7 +743,11 @@ local function refreshDecisions()
 	)
 	Ui.setKind(lobbyButton, if choosing then "secondary" else "disabled")
 	againText.Text = L(
-		if failed then "MatchEnd.RetrySave" elseif again and choosing then "MatchEnd.Cancel" else "MatchEnd.PlayAgain"
+		if failed
+			then "MatchEnd.RetrySave"
+			elseif again and choosing then "MatchEnd.Cancel"
+			elseif shortOrder() then "Order.Again"
+			else "MatchEnd.PlayAgain"
 	)
 	Ui.setIcon(againButton.Icon, if failed then "Clock" elseif again and choosing then "Check" else "Play")
 	hint.Text = if failed
@@ -740,7 +767,10 @@ local function refreshDecisions()
 		countdownMax = math.max(countdownMax, t)
 		setCountdown(t / math.max(countdownMax, 1), if t <= 5 then C.gold else C.blue)
 	end
-	reopenText.Text = if timed and presented then L("MatchEnd.ReopenTime", { n = t }) else L("MatchEnd.Reopen")
+	reopenText.Text = if timed and presented
+		then L("MatchEnd.ReopenTime", { n = t })
+		elseif not presented and shortOrder() then L("Order.Results")
+		else L("MatchEnd.Reopen")
 end
 
 local function contributionChanged()
@@ -859,6 +889,7 @@ local function showReopen()
 	end
 end
 onOpen = function()
+	header.Title.Text = L(if shortOrder() then "Order.Title" else "MatchEnd.Title")
 	refreshCareer()
 	layoutPlayers()
 	reopenGui.Enabled = false
@@ -870,8 +901,11 @@ onOpen = function()
 		presented = true
 		if postcard.Visible then
 			local zone = workspace.SnowYard:FindFirstChild("Backyard")
-			local rink = require(ReplicatedStorage.SnowGame:WaitForChild("RinkView"))
-			if zone and rink.photo(postcard, zone:GetAttribute("RinkShotAt") ~= nil) then
+			local photo = require(ReplicatedStorage.SnowGame:WaitForChild("ShiftPhoto"))
+			local ready = if shortOrder()
+				then photo.departure(postcard)
+				else zone and photo.rink(postcard, zone:GetAttribute("RinkShotAt") ~= nil)
+			if ready then
 				chalet.Visible = false
 				postcardTape.ZIndex = 2
 				postmark.ZIndex = 2
@@ -907,6 +941,56 @@ lobbyButton.Activated:Connect(function()
 	end
 end)
 
+-- Камера наблюдает за выездом со двора. Кнопка итогов пропускает сцену.
+-- Не трогаем чужую камеру, VR и режим уменьшенного движения.
+local function watchDeparture(untilTime)
+	local camera = workspace.CurrentCamera
+	local drive = workspace.SnowYard:FindFirstChild("Driveway")
+	local start = drive and drive:GetAttribute("DepartureAt")
+	local block = workspace:FindFirstChild("Blockout")
+	local props = block and block:FindFirstChild("Props")
+	local car = props and props:FindFirstChild("Car")
+	if
+		not camera
+		or camera.CameraType ~= Enum.CameraType.Custom
+		or not car
+		or type(start) ~= "number"
+		or game:GetService("VRService").VREnabled
+		or Ui.Motion.reduced()
+	then
+		return
+	end
+	local path = require(ReplicatedStorage.SnowGame:WaitForChild("DrivePath"))
+	local origin, focus, fov = camera.CFrame, camera.Focus, camera.FieldOfView
+	local view = Vector3.new(21, 12, 16)
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = if camera.ViewportSize.X > camera.ViewportSize.Y then 47 else 64
+	local render
+	local function follow()
+		local now = workspace:GetServerTimeNow()
+		if
+			presented
+			or not car.Parent
+			or now >= untilTime
+			or workspace.CurrentCamera ~= camera
+			or camera.CameraType ~= Enum.CameraType.Scriptable
+			or Ui.Motion.reduced()
+		then
+			render:Disconnect()
+			if camera.CameraType == Enum.CameraType.Scriptable and camera.Parent then
+				camera.CFrame, camera.Focus, camera.FieldOfView = origin, focus, fov
+				camera.CameraType = Enum.CameraType.Custom
+			end
+			return
+		end
+		local aim = path.pose(now - start + 0.16).Position + Vector3.new(0, 2.5, 0)
+		camera.CFrame = CFrame.lookAt(view, aim)
+		camera.Focus = CFrame.new(aim)
+	end
+	render = game:GetService("RunService").PreRender:Connect(follow)
+	follow()
+end
+
 local wasFinished = false
 local function onMatchState()
 	local finished = workspace:GetAttribute("MatchState") == "finished"
@@ -929,6 +1013,9 @@ local function onMatchState()
 		ShopGui.close()
 		setResultsOpen(true)
 		showReopen()
+		if shortOrder() then
+			watchDeparture(resultsAt)
+		end
 		task.delay(remaining, function()
 			-- Игрок мог сам открыть и снова закрыть итоги до конца волны.
 			if wasFinished and not presented and workspace:GetAttribute("ResultsAt") == resultsAt then

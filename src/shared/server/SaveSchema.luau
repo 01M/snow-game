@@ -10,7 +10,7 @@ local SaveSchema = {}
 
 export type Status = "ok" | "newer" | "failed"
 
-SaveSchema.CURRENT = 7
+SaveSchema.CURRENT = 8
 
 local steps: { [number]: (data: { [string]: any }) -> () } = {
 	-- 0 → 1: поля те же, только появляется SchemaVersion
@@ -74,6 +74,17 @@ local steps: { [number]: (data: { [string]: any }) -> () } = {
 		if data.PurchaseArchive == nil then
 			data.PurchaseArchive = {}
 		end
+	end,
+	-- 7 → 8: новые счётчики заказов и полных выездов без новой обычной вещи.
+	[8] = function(data)
+		if typeof(data.Career) ~= "table" then
+			data.Career = {}
+		end
+		local career = data.Career
+		career.Departure = career.Departure or 0
+		career.Route = career.Route or 0
+		career.Weather = career.Weather or 0
+		career.CollectionDryRuns = career.CollectionDryRuns or 0
 	end,
 }
 

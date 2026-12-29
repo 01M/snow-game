@@ -1,10 +1,11 @@
 --!strict
--- Общий лист карьеры для журнала и лобби. Шесть нашивок в два или три ряда.
+-- Общий лист карьеры для журнала и лобби. Нашивки задают личный ориентир до выхода из игры.
 local Players = game:GetService("Players")
 local Career = require(script.Parent:WaitForChild("Career"))
 local Daily = require(script.Parent:WaitForChild("Daily"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
-local L = require(script.Parent:WaitForChild("Locale")).t
+local Locale = require(script.Parent:WaitForChild("Locale"))
+local L = Locale.t
 local C = Ui.Color
 local CareerPanel = {}
 
@@ -31,7 +32,7 @@ end
 -- При высоте страницы 310 шапке нужны четыре читаемые строки, а вымпелам — два ряда.
 -- Оставляем шапке фиксированный запас, дополнительное место делим между ней и витриной.
 local summaryHeight = UDim.new(0.25, 40)
-local captionHeight = UDim.new(0.03, 14)
+local captionHeight = UDim.new(0.03, 20)
 local gridTop = summaryHeight + captionHeight + UDim.new(0, 8)
 local portraitRank = UDim.new(0.155, 0)
 local portraitTask = UDim.new(0.23, 0)
@@ -136,15 +137,31 @@ local function summary(parent: Frame, portrait: PortraitPlacement): (Career.View
 		reward.BackgroundColor3 = if done then C.greenLight else C.gold
 		-- После награды оставляем только выполненный вариант.
 		local basic = fallback(today)
-		action.Position = UDim2.fromScale(0, if done then 0.35 else 0.25)
-		action.Text = if done and today.alt < today.altGoal
+		local player = Players.LocalPlayer
+		local order = workspace:GetAttribute("HouseOrder") :: string?
+		local unavailable = not done and not Career.fitsOrder(today.altKind, order)
+		action.Position = UDim2.fromScale(0, if done or unavailable then 0.35 else 0.25)
+		action.Text = if unavailable or (done and today.alt < today.altGoal)
 			then basic
 			else L("Career.Goal." .. today.altKind, { n = amount(today.alt, today.altGoal) })
-		alternative.Visible = not done
-		alternative.Text = if done then "" else L("Career.Or", { goal = basic })
-		nextGoal.Text =
-			L("Career.Tomorrow", { goal = L("Career.Goal." .. tomorrow.altKind, { n = Ui.number(tomorrow.altGoal) }) })
-		setDaily(v.today.share, if done then C.green else C.blue)
+		alternative.Visible = not done and not unavailable
+		alternative.Text = if alternative.Visible then L("Career.Or", { goal = basic }) else ""
+		local focus = player:GetAttribute("CareerFocus") :: string?
+		local nextTask = if Career.fitsOrder(tomorrow.altKind, order)
+			then L("Career.Goal." .. tomorrow.altKind, { n = Ui.number(tomorrow.altGoal) })
+			else fallback(tomorrow)
+		local personal = if focus
+				or player:GetAttribute("CollectionClueItem")
+				or done
+			then Career.personalGoal(player, order)
+			else nil
+		nextGoal.Text = if focus and not Career.fitsOrder(focus, order)
+			then L("Career.ChangeOrder", { order = L(if order == "Full" then "Order.Departure" else "Order.Full") })
+			else personal or L("Career.Tomorrow", { goal = nextTask })
+		setDaily(
+			if unavailable then (today.cut + today.sold) / (today.cutGoal + today.soldGoal) else today.share,
+			if done then C.green else C.blue
+		)
 	end
 end
 
@@ -157,19 +174,37 @@ local emblems: { [string]: string } = {
 	Finds = "MittensArt",
 	Tasks = "JournalArt",
 	Level = "VipArt",
+	Departure = "ClockArt",
+	Route = "MapArt",
+	Weather = "SnowArt",
 }
-local ribbons = { C.blue, C.red, C.green, C.red, C.green, C.blue }
+local ribbons = { C.blue, C.red, C.green, C.red, C.green, C.blue, C.green, C.blue, C.red }
 
 local function badge(parent: Frame, index: number, portrait: PortraitPlacement): (Career.Badge) -> ()
 	local col, row = (index - 1) % 3, (index - 1) // 3
-	local slot: Frame = Ui.new("Frame", {
+	local slot: TextButton = Ui.new("TextButton", {
 		Name = "Badge" .. index,
-		Position = UDim2.fromScale(col / 3, row / 2),
-		Size = UDim2.fromScale(1 / 3, 0.5),
+		Text = "",
+		AutoButtonColor = false,
+		Position = UDim2.fromScale(col / 3, row / 3),
+		Size = UDim2.fromScale(1 / 3, 1 / 3),
+		BackgroundColor3 = C.blueDark,
 		BackgroundTransparency = 1,
 		Parent = parent,
 	})
-	portrait(slot, UDim2.fromScale(((index - 1) % 2) / 2, ((index - 1) // 2) / 3), UDim2.fromScale(0.5, 1 / 3))
+	portrait(slot, UDim2.fromScale(((index - 1) % 2) / 2, ((index - 1) // 2) / 5), UDim2.fromScale(0.5, 1 / 5))
+	local marker = Ui.new("Frame", {
+		Name = "Chosen",
+		Position = UDim2.fromScale(0, 0.12),
+		Size = UDim2.new(0, 4, 0.76, 0),
+		BackgroundColor3 = C.gold,
+		BorderSizePixel = 0,
+		Parent = slot,
+	})
+	local id = ""
+	slot.Activated:Connect(function()
+		Career.toggleFocus(id)
+	end)
 
 	-- В портрете рядом с вымпелом оставляем место для двух строк названия и полного счётчика.
 	local ribbon: Frame = Ui.new("Frame", {
@@ -246,7 +281,12 @@ local function badge(parent: Frame, index: number, portrait: PortraitPlacement):
 	portrait(progress, UDim2.new(0, 68, 0.79, 0), UDim2.new(1, -78, 0, 7))
 	local lastTier: number? = nil
 	return function(item: Career.Badge)
+		id = item.id
 		local complete = item.tier == #stars
+		local selected = Players.LocalPlayer:GetAttribute("CareerFocus") == id
+		marker.Visible = selected
+		slot.BackgroundTransparency = if selected then 0.15 else 1
+		slot.Interactable = not complete or selected
 		local metal = medals[item.tier]
 		Ui.setIcon(icon, emblems[item.id] or item.icon)
 		pin.BackgroundColor3 = metal or C.paperLine
@@ -301,10 +341,19 @@ function CareerPanel.mount(parent: Frame): () -> ()
 		sheet,
 		"Badges",
 		UDim2.new(UDim.new(0, 0), summaryHeight + UDim.new(0, 4)),
-		UDim2.new(UDim.new(1, 0), captionHeight),
+		UDim2.new(UDim.new(0.35, 0), captionHeight),
 		C.ink,
 		23
 	)
+	local choice = text(
+		sheet,
+		"SessionGoal",
+		UDim2.new(UDim.new(0.35, 6), summaryHeight + UDim.new(0, 4)),
+		UDim2.new(UDim.new(0.65, -6), captionHeight),
+		C.greenDark,
+		19
+	)
+	choice.TextXAlignment = Enum.TextXAlignment.Right
 	local grid: Frame = Ui.new("Frame", {
 		Name = "Medals",
 		Position = UDim2.new(UDim.new(0, 0), gridTop),
@@ -316,27 +365,49 @@ function CareerPanel.mount(parent: Frame): () -> ()
 		Ui.border(1, C.nightDeep),
 		Ui.new("UIGradient", { Color = ColorSequence.new(C.nightRaised, C.night), Rotation = 60 }),
 	})
-	portrait(heading, UDim2.new(UDim.new(0, 0), portraitSummary + UDim.new(0, 4)), UDim2.new(1, 0, 0, 30))
+	portrait(heading, UDim2.new(UDim.new(0, 0), portraitSummary + UDim.new(0, 4)), UDim2.new(0.35, 0, 0, 30))
+	portrait(choice, UDim2.new(UDim.new(0.35, 6), portraitSummary + UDim.new(0, 4)), UDim2.new(0.65, -6, 0, 30))
 	portrait(
 		grid,
 		UDim2.new(UDim.new(0, 0), portraitGridTop),
 		UDim2.new(UDim.new(1, 0), UDim.new(1, 0) - portraitGridTop)
 	)
-	local function divider(y: number): Frame
-		return Ui.new("Frame", {
-			Position = UDim2.new(0, 14, y, 0),
-			Size = UDim2.new(1, -28, 0, 1),
+	-- В невысоком окне прокручивается только витрина. Заголовок с закреплённой целью остаётся на месте.
+	local scroll: ScrollingFrame = Ui.new("ScrollingFrame", {
+		Name = "Scroll",
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 1, -8),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = C.ice,
+		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
+		Parent = grid,
+	})
+	local minimum: UISizeConstraint = Ui.new("UISizeConstraint", { MinSize = Vector2.new(0, 3 * 84) })
+	local patches: Frame = Ui.new("Frame", {
+		Name = "Patches",
+		Size = UDim2.new(1, -8, 1, 0),
+		BackgroundTransparency = 1,
+		Parent = scroll,
+	}, { minimum })
+	local lines: { Frame } = {}
+	for index = 1, 4 do
+		local line = Ui.new("Frame", {
+			Position = UDim2.new(0, 10, index / 3, 0),
+			Size = UDim2.new(1, -20, 0, 1),
 			BackgroundColor3 = C.inkSoft,
 			BorderSizePixel = 0,
-			Parent = grid,
+			Parent = patches,
 		})
+		portrait(line, UDim2.new(0, 10, index / 5, 0), line.Size)
+		table.insert(lines, line)
 	end
-	local first = divider(0.5)
-	local second = divider(2 / 3)
-	portrait(first, UDim2.new(0, 14, 1 / 3, 0), first.Size)
 	local rows: { (Career.Badge) -> () } = {}
-	for i = 1, 6 do
-		rows[i] = badge(grid, i, portrait)
+	for i = 1, #ribbons do
+		rows[i] = badge(patches, i, portrait)
 	end
 
 	local wasTall: boolean? = nil
@@ -347,7 +418,10 @@ function CareerPanel.mount(parent: Frame): () -> ()
 			return
 		end
 		wasTall = tall
-		second.Visible = tall
+		minimum.MinSize = Vector2.new(0, if tall then 5 * 94 else 3 * 84)
+		lines[3].Visible = tall
+		lines[4].Visible = tall
+		scroll.CanvasPosition = Vector2.zero
 		for _, place in placements do
 			place(tall)
 		end
@@ -369,6 +443,10 @@ function CareerPanel.mount(parent: Frame): () -> ()
 		local view = Career.view(state, workspace:GetServerTimeNow())
 		updateSummary(view)
 		heading.Text = L("Career.Badges", { n = view.earned, total = #view.badges * 3 })
+		local focus = player:GetAttribute("CareerFocus")
+		choice.Text = if typeof(focus) == "string" and Locale.has("Career.Badge." .. focus)
+			then L("Career.Focus", { name = L("Career.Badge." .. focus) })
+			else L("Career.PickFocus")
 		for i, b in view.badges do
 			rows[i](b)
 		end

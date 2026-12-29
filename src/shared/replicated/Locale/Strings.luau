@@ -151,7 +151,7 @@ return {
 	},
 	["Career.Goal.Weather"] = {
 		en = "Cut in the weather zone · {n}",
-		ru = "Срежь в зоне погоды · {n}",
+		ru = "Собери снег в зоне события · {n}",
 	},
 	["Career.Or"] = { en = "OR  {goal}", ru = "ИЛИ  {goal}" },
 	["Route.Shortcut"] = {
@@ -177,6 +177,32 @@ return {
 	["Career.Badge.Finds"] = { en = "Finds", ru = "Находки" },
 	["Career.Badge.Tasks"] = { en = "Daily jobs", ru = "Задания дня" },
 	["Career.Badge.Level"] = { en = "Career level", ru = "Уровень" },
+	["Career.Badge.Departure"] = { en = "Short trips", ru = "Короткие рейсы" },
+	["Career.Badge.Route"] = { en = "Routes cleared", ru = "Маршруты" },
+	["Career.Badge.Weather"] = { en = "Weather zones", ru = "Снег в событиях" },
+	["Career.PickFocus"] = {
+		en = "Pick a patch for this session",
+		ru = "Нажми на нашивку, чтобы выбрать цель",
+	},
+	["Career.Focus"] = { en = "My goal · {name}", ru = "Моя цель · {name}" },
+	["Career.NextTrip"] = { en = "Next trip · {goal}", ru = "Новый рейс · {goal}" },
+	["Career.ChangeOrder"] = { en = "Choose {order} in the lobby", ru = "В лобби выбери «{order}»" },
+	["Career.Clue"] = { en = "{zone} · {item}", ru = "{zone} · {item}" },
+	["Career.ClueDue"] = {
+		en = "Full cleanup · look for a clue",
+		ru = "Полная уборка · ищи подсказку",
+	},
+	["Career.Gnome"] = { en = "Look above the snow for the gnome", ru = "Гном стоит над снегом" },
+	["Career.ToLevel"] = { en = "{n} XP to level {level}", ru = "Ещё {n} XP до уровня {level}" },
+	["Career.Next.Route"] = {
+		en = "Routes left to clear · {n}",
+		ru = "Осталось открыть путей · {n}",
+	},
+	["Career.Next.Weather"] = {
+		en = "Cut {n} more in weather zones",
+		ru = "Ещё {n} снега в зоне события",
+	},
+	["Career.Milestone"] = { en = "{name} · {n}/{total}", ru = "{name} · {n}/{total}" },
 	["Career.Max"] = { en = "Mastered", ru = "Все ступени" },
 	["Career.Applied"] = {
 		en = "Daily job complete! +{n} XP",
@@ -710,10 +736,29 @@ return {
 
 	-- Карты (ReplicatedStorage.Lobby.Maps, ключ Map.<Id>)
 	["Map.House"] = { en = "House", ru = "Дом" },
+	["Order.Full"] = { en = "Full cleanup", ru = "Полная уборка" },
+	["Order.Departure"] = { en = "Ready to roll", ru = "Успеть к выезду" },
+	["Order.Porch"] = { en = "Clear the porch and steps", ru = "Расчисти крыльцо и ступени" },
+	["Order.GoDrive"] = { en = "Follow the tracks to the street", ru = "От машины до улицы" },
+	["Order.PathGate"] = { en = "Clear the path and porch", ru = "Расчисти дорожку и крыльцо" },
+	["Order.Closed"] = { en = "Full cleanup only", ru = "Только при полной уборке" },
+	["Order.Phase"] = { en = "Job · {i}/3", ru = "Заказ · {i}/3" },
+	["Order.Title"] = { en = "CAR ON ITS WAY!", ru = "МАШИНА В ПУТИ!" },
+	["Order.Results"] = { en = "Car leaving · results", ru = "Машина выезжает · итоги" },
+	["Order.Again"] = { en = "Repeat short job", ru = "Ещё выезд" },
+	["Order.NoFinds"] = {
+		en = "Look for lost items on a full cleanup.",
+		ru = "Потерянные вещи ищи на полной уборке.",
+	},
+	["Collection.Lead"] = { en = "Lost {item} · {zone}", ru = "Под снегом · {item} · {zone}" },
+	["Collection.LeadBody"] = {
+		en = "{item} is under the snow in {zone}. Help clear that area to claim it.",
+		ru = "Под снегом — {item}. Ищи на участке «{zone}». Помоги расчистить его и забери находку.",
+	},
 
 	-- Надписи площадок и досок (ставит LobbyServer атрибутами LocaleKey / LocaleArgs)
 	["Lobby.Pad.Create"] = { en = "Step aboard to host", ru = "Зайди в кузов" },
-	["Lobby.Pad.Setup"] = { en = "Setting up...", ru = "Настройка..." },
+	["Lobby.Pad.Setup"] = { en = "Setup · {n}s", ru = "Настройка · {n} с" },
 	["Lobby.Pad.StartIn"] = { en = "Starting in {n}", ru = "Старт через {n}" },
 	["Lobby.Board.PickMap"] = { en = "Choose a map", ru = "Выбери карту" },
 
@@ -779,6 +824,16 @@ return {
 	},
 	["Lobby.Menu.SelectedMap"] = { en = "Selected map", ru = "Выбранная карта" },
 	["Lobby.Menu.ChooseMap"] = { en = "Choose this map", ru = "Выбрать карту" },
+	["Lobby.Menu.ChangeOrder"] = { en = "{map} · Change job", ru = "{map} · Сменить заказ" },
+	["Lobby.Menu.ChooseOrder"] = { en = "Choose a job", ru = "Выбери заказ" },
+	["Lobby.Order.Full"] = {
+		en = "Clear the entire property and search for lost items.",
+		ru = "Расчисти весь участок и поищи потерянные вещи.",
+	},
+	["Lobby.Order.Departure"] = {
+		en = "Porch, path and two tire tracks. No time limit or item search.",
+		ru = "Дорожка, крыльцо и две колеи. Без ограничения по времени и поиска вещей.",
+	},
 	["Lobby.Menu.Leave"] = { en = "Leave", ru = "Выйти" },
 	["Lobby.Menu.YouHost"] = { en = "You are the host", ru = "Ты — хозяин группы" },
 	["Lobby.Menu.HostControls"] = {
@@ -796,20 +851,20 @@ return {
 		ru = "Закрытие сохраняет место. Прыгни или нажми «Выйти», чтобы уйти.",
 	},
 	["Lobby.Menu.Reopen"] = {
-		en = "{map} · {count}/{max} · Open party",
-		ru = "{map} · {count}/{max} · Открыть группу",
+		en = "{order} · {count}/{max} · Open",
+		ru = "{order} · {count}/{max} · Открыть",
 	},
 	["Lobby.Menu.FriendsOnly"] = { en = "Friends\nonly", ru = "Только\nдрузья" },
 	["Lobby.Menu.Invite"] = { en = "Invite friends", ru = "Пригласить друзей" },
 	["Lobby.Menu.Start"] = { en = "Start!", ru = "Начать!" },
-	["Lobby.Menu.MapSelect"] = { en = "Choose a map", ru = "Выбор карты" },
+	["Lobby.Menu.MapSelect"] = { en = "Map and job", ru = "Карта и заказ" },
 	["Lobby.Menu.Chapter"] = { en = "CHAPTER {n}", ru = "ГЛАВА {n}" },
 	["Lobby.Menu.FriendsOnlyHint"] = {
 		en = "New players must be friends with the host.",
 		ru = "Новые участники — только друзья хозяина.",
 	},
 	["Lobby.Menu.AnyoneHint"] = { en = "Anyone can join", ru = "Зайти может любой игрок" },
-	["Lobby.Menu.AutoStart"] = { en = "Auto-start in {n}s", ru = "Автостарт через {n}с" },
+	["Lobby.Menu.AutoStart"] = { en = "Setup ends in {n}s", ru = "На выбор ещё {n} с" },
 	["Lobby.Menu.JumpToLeave"] = { en = "JUMP TO LEAVE", ru = "ПРЫГНИ, ЧТОБЫ ВЫЙТИ" },
 	["Lobby.Menu.HostSetting"] = {
 		en = "The host is setting up the game... Jump to leave",

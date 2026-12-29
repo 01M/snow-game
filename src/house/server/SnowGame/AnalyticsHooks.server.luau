@@ -225,6 +225,17 @@ workspace:GetAttributeChangedSignal("MatchState"):Connect(function()
 		local startTime = workspace:GetAttribute("MatchStartTime")
 		local endTime = workspace:GetAttribute("MatchEndTime") or workspace:GetServerTimeNow()
 		for _, player in Players:GetPlayers() do
+			if workspace:GetAttribute("HouseOrder") == "Departure" then
+				if startTime then
+					Analytics.custom(
+						player,
+						"DepartureDuration",
+						math.floor(endTime - startTime),
+						{ tostring(#Players:GetPlayers()) }
+					)
+				end
+				continue
+			end
 			Analytics.onboarding(player, "Match finished")
 			if startTime then
 				Analytics.custom(player, "MatchDuration", math.floor(endTime - startTime))

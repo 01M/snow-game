@@ -238,7 +238,18 @@ local function update()
 			then Locale.t("Gate.ClearPiles", { zones = table.concat(waiting, ", ") })
 			else Locale.t("Gate.Hint", { zones = table.concat(names, ", ") })
 		local yard = workspace:FindFirstChild("SnowYard")
-		if sign.zone.Name == "Driveway" and workspace:GetAttribute("PorchShortcut") then
+		local short = workspace:GetAttribute("HouseOrder") == "Departure"
+		local closed = short and sign.zone.Name ~= "Driveway"
+		if closed then
+			hint = Locale.t("Order.Closed")
+			share = 0
+		elseif short then
+			local front = yard and yard:FindFirstChild("Yard")
+			local path = (tonumber(if front then front:GetAttribute("RoutePercent") else nil) or 0) / 100
+			local porch = ZoneProgress.read("Veranda")
+			hint = Locale.t("Order.PathGate")
+			share = (path + ZoneProgress.share(porch.score, porch.total, porch.state == "finished")) / 2
+		elseif sign.zone.Name == "Driveway" and workspace:GetAttribute("PorchShortcut") then
 			local front = yard and yard:FindFirstChild("Yard")
 			hint = Locale.t("Gate.Porch")
 			share = (tonumber(if front then front:GetAttribute("RoutePercent") else nil) or 0) / 100
@@ -261,7 +272,7 @@ local function update()
 				end
 			end
 		end
-		local pct = ZoneProgress.percent(share)
+		local pct = if closed then "" else ZoneProgress.percent(share)
 		for _, face in sign.faces do
 			face.hint.Text = hint
 			face.percent.Text = pct

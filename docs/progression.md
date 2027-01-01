@@ -39,7 +39,7 @@ Capacity equals `(base + Deep Pockets bonus) × Big Backpack multiplier`. A full
 | [Manholes](../src/house/server/SnowGame/PileServer.luau) | The active pusher receives 85% of the portions times the multiplier. Whole Cash and sold portions have separate remainders that carry to the next melt in this match, including after a same-server rejoin. |
 | [Final sale](../src/house/server/SnowGame/MatchServer.server.luau) | At match finish, loaded players sell remaining cargo at the melter rate. This sets `MatchEndSold` and increases career sales separately from `SnowSold`. |
 | [Finds](../src/house/server/SnowGame/FindServer.luau) | Gold pays 75 Cash with normal rounding and multipliers. A paid duplicate gives a flat 10 Cash. Ice adds three portions to cargo, even over capacity. |
-| [Onboarding](../src/house/server/SnowGame/OnboardingServer.server.luau) | Seven steps pay 2, 1, 2, 8, 6, 10 and 25 Cash respectively. Only the completed step count persists across matches. |
+| [Onboarding](../src/house/server/SnowGame/Onboarding.luau) | Seven steps pay 2, 1, 2, 8, 6, 10 and 25 Cash respectively. Only the completed step count persists across matches. |
 
 Each pile has at most one pusher. Two actively pushed piles stay separate. Releasing a pile clears its payee but preserves the snow's origins for the next player who takes or merges it.
 
@@ -172,6 +172,8 @@ Step 8 initializes missing `Career.Departure`, `Career.Route`, `Career.Weather` 
 Studio API access errors containing `403` can produce a zero-balance preview. In House that fallback creates no loaded save session. Do not infer persistence from a visible HUD.
 
 ## Rejoins and exits
+
+For Collect and Sell, the match snapshot includes the active counter name and its starting value. The next poll subtracts that baseline from the restored total, including work since the previous poll. Switching to Sell starts at the current sale count. A fresh match starts unfinished counters at zero.
 
 [MatchCache](../src/house/server/SnowGame/MatchCache.luau) stores Cash, cargo including over-capacity ice, equipment, upgrades and selected match attributes by user ID on disconnect. Returning to the **same running server** consumes that entry before leaderstats appear. The cache includes Crystal, assistance and weather carry, along with separate fractions for cut credit, backpack volume, manhole snow and manhole Cash. A later boost applies only to newly delivered portions. Match finish and shutdown close the cache.
 

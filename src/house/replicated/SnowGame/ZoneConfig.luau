@@ -13,6 +13,7 @@
 -- Число порций зоны = весь снег зоны / Config.SnowPortionVolume, BlowServer кладёт его в IntValue Total зоны.
 
 local Routes = require(script.Parent:WaitForChild("Routes"))
+local config = require(script.Parent:WaitForChild("Config"))
 
 local function inRect(r, x: number, z: number): boolean
 	return x >= r.X0 and x <= r.X1 and z >= r.Z0 and z <= r.Z1
@@ -239,6 +240,18 @@ for _, zone in ZoneConfig.Zones do
 		table.insert(ZoneConfig.Fields, field)
 		table.insert(stage.Fields, field)
 	end
+end
+
+-- Основание кучи и траектории комьев следуют полу, даже когда снег уже убран.
+-- На общей границе полей используем верхнюю ступень.
+function ZoneConfig.groundAt(x: number, z: number): number
+	local height = config.GroundTopY
+	for _, field in ZoneConfig.Fields do
+		if field.GroundTopY > height and field:depthAt(x, z) > 0 then
+			height = field.GroundTopY
+		end
+	end
+	return height
 end
 
 -- Зона, чьей формы касается точка; nil — между зонами (под стеной, за участком)

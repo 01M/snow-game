@@ -52,7 +52,7 @@ local PUFF_COLOR = Color3.fromRGB(214, 226, 246) -- голубовато-бел�
 local YAW_K = 6 -- скорость поворота сугроба к направлению толкания
 local YAW_MIN_SPEED = 0.6 -- studs/с: медленнее — направление не меняем
 
-local groundY: number = config.GroundTopY
+local groundAt = require(snowGame:WaitForChild("ZoneConfig")).groundAt
 
 type Vis = {
 	server: BasePart,
@@ -159,8 +159,9 @@ local function emitPuffs(vis: Vis, move: Vector3, speed: number, dt: number)
 		vis.puffSide = -vis.puffSide
 		local out = (right * vis.puffSide + forward * rng:NextNumber(0.25, 0.95)).Unit
 		local edge = vis.pos + out * (size.X * 0.47)
-		local y = math.max(groundY, cutSurface.height(edge) or groundY)
-		if y > groundY + size.Y - MESH_BURY then
+		local floor = groundAt(edge.X, edge.Z)
+		local y = math.max(floor, cutSurface.height(edge) or floor)
+		if y > vis.part.Position.Y + size.Y / 2 then
 			continue -- сугроб впереди пока выше самой кучи
 		end
 		edge += Vector3.yAxis * (y + 0.1)
@@ -177,6 +178,7 @@ local function render(vis: Vis, sink: number)
 	local width = MESH_HALF_WIDTH * (1 + 0.12 * press)
 	local length = MESH_HALF_LENGTH * (1 - 0.09 * press)
 	vis.part.Size = Vector3.new(width * 2 * r, h, length * 2 * r)
+	local groundY = groundAt(vis.pos.X, vis.pos.Z)
 	vis.part.CFrame = CFrame.new(vis.pos.X, groundY - MESH_BURY + h / 2 - sink, vis.pos.Z)
 		* CFrame.Angles(0, vis.yaw, 0)
 end
@@ -312,6 +314,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local target = if predicted then serverPos:Lerp(predicted, vis.blend) else serverPos
 		-- Отпущенные кучи могут лежать всю игру. Не переписываем Size и CFrame после оседания.
 		if vis.pressure < 0.001 and math.abs(r - vis.radius) < 0.001 and (target - vis.pos).Magnitude < 0.001 then
+			-- Даже доля миллиметра на краю ступени может оставить меш на другом уровне.
+			if target == serverPos and (vis.pos ~= serverPos or vis.radius ~= r or vis.pressure ~= 0) then
+				vis.pos, vis.radius, vis.pressure = serverPos, r, 0
+				render(vis, 0)
+			end
 			continue
 		end
 		local k = POS_K + (PREDICT_POS_K - POS_K) * vis.blend

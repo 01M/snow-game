@@ -10,6 +10,8 @@ MatchCache.ATTRIBUTES = {
 	"BackpackUpgradeLevel",
 	"SnowCollected",
 	"SnowSold",
+	"OnboardingStat", -- начало активного шага теряется только при смене матча
+	"OnboardingStatBase",
 	"MatchCashEarned",
 	"ManholeCash",
 	"UpgradesBought",

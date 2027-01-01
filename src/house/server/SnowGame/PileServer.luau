@@ -112,8 +112,6 @@ local function attach(player: Player, pile: Pile?)
 	end
 end
 
-local groundY = config.GroundTopY
-
 function PileServer.radius(portions: number): number
 	return math.min(config.PileBaseRadius + config.PileRadiusPerCbrt * portions ^ (1 / 3), config.PileMaxRadius)
 end
@@ -127,7 +125,7 @@ local function place(pile: Pile, pos: Vector3)
 	local d = r * 2
 	pile.part.Size = Vector3.new(d, d, d)
 	-- Шар чуть утоплен в землю (сугроб), но заметно торчит над снегом вокруг
-	pile.part.Position = Vector3.new(pos.X, groundY + r * 0.15, pos.Z)
+	pile.part.Position = Vector3.new(pos.X, ZoneConfig.groundAt(pos.X, pos.Z) + r * 0.15, pos.Z)
 	pile.part:SetAttribute("Portions", pile.portions)
 end
 
@@ -388,7 +386,8 @@ function PileServer.take(
 			local got = math.min(original, maxPortions - taken)
 			pile.portions -= got
 			taken += got
-			sample = Vector3.new(pile.part.Position.X, groundY + r, pile.part.Position.Z)
+			local pos = pile.part.Position
+			sample = Vector3.new(pos.X, ZoneConfig.groundAt(pos.X, pos.Z) + r, pos.Z)
 			-- Полный зачёт только при разборе последней порции. Доли тоже занимают рюкзак.
 			if got == original then
 				assisted += ZoneWork.deliver(pile.sources, player, 1)

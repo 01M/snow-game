@@ -451,16 +451,7 @@ end
 -- ============================================================
 -- Бросок: раз за взмах из накопленных точек среза
 -- ============================================================
-local function groundAt(x: number, z: number): number
-	-- Границы двора охватывают веранду и сарай. Учитываем их вырезы и высоту ступеней.
-	local height = config.GroundTopY
-	for _, f in zoneConfig.Fields do
-		if f.GroundTopY > height and f:depthAt(x, z) > 0 then
-			height = f.GroundTopY
-		end
-	end
-	return height
-end
+local groundAt = zoneConfig.groundAt
 
 local function equippedShovel(player: Player): Tool?
 	local character = player.Character

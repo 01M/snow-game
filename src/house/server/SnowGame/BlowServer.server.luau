@@ -30,6 +30,7 @@ local cutAim = require(snowGame:WaitForChild("CutAim"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local MatchCache = require(script.Parent:WaitForChild("MatchCache"))
+local Onboarding = require(script.Parent:WaitForChild("Onboarding"))
 local remotes = snowGame:WaitForChild("Remotes")
 local findEvent = remotes:WaitForChild("FindEvent") :: RemoteEvent
 local blowState = remotes:WaitForChild("BlowState")
@@ -257,6 +258,7 @@ local function advanceDeparture()
 	if step == "Tracks" then
 		activate(drive)
 	elseif step == "Sent" then
+		Onboarding.finish()
 		-- Ровно одна выплата за полезную работу на пути. Сарай и чужие непринятые кучи не учитываем.
 		for _, player in Players:GetPlayers() do
 			local id = player.UserId
@@ -352,6 +354,7 @@ local function finishZone(zone)
 	end
 	if finished then
 		-- До checkpoint наград и до сигнала завершения, который запускает финальное сохранение.
+		Onboarding.finish()
 		FindServer.claimRemaining()
 	end
 	rewardStage(zone, finished)
@@ -888,7 +891,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 		-- Движок: всё в кучу перед игроком, комья летят в неё
 		local at = PileServer.push(player, origin, look, gained, sources)
 		if at then
-			nozzlePos = Vector3.new(at.X, config.GroundTopY + 1, at.Z)
+			nozzlePos = Vector3.new(at.X, zoneConfig.groundAt(at.X, at.Z) + 1, at.Z)
 		end
 	else
 		-- Место под срез зарезервировано в freePortions. Ледышка могла уже заполнить

@@ -415,6 +415,9 @@ end)
 
 -- Покупка инструмента в сарае (ToolShopServer). Возвращает true, если куплено.
 function ToolServer.buyTool(player: Player, toolId: any): boolean
+	if workspace:GetAttribute("MatchState") ~= "playing" then
+		return false
+	end
 	local tool = config.getTool(toolId)
 	if not tool or tool.Price <= 0 or not owned[player] or owned[player][tool.Id] then
 		return false
@@ -455,6 +458,9 @@ end
 
 -- Покупка уровня апгрейда. Возвращает true, если куплено.
 function ToolServer.buyUpgrade(player: Player, toolId: any, upgradeId: any): boolean
+	if workspace:GetAttribute("MatchState") ~= "playing" then
+		return false
+	end
 	local u = config.getToolUpgrade(toolId, upgradeId)
 	if not u or not upgrades[player] or not ToolServer.owns(player, toolId) then
 		return false

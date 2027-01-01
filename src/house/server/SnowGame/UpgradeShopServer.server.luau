@@ -20,6 +20,9 @@ local BUY_COOLDOWN = 0.3
 local lastBuy: { [Player]: number } = {}
 
 local function buyBackpackUpgrade(player: Player)
+	if workspace:GetAttribute("MatchState") ~= "playing" then
+		return
+	end
 	local now = os.clock()
 	if now - (lastBuy[player] or 0) < BUY_COOLDOWN then
 		return

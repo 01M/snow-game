@@ -315,10 +315,18 @@ local function showTaskDone(reward: number)
 end
 
 local shownStepsDone = player:GetAttribute("OnboardingStep")
+local toastReward = 0
 player:GetAttributeChangedSignal("OnboardingStep"):Connect(function()
 	local stepsDone = player:GetAttribute("OnboardingStep")
 	if shownStepsDone and stepsDone > shownStepsDone then
-		showTaskDone(tasks[stepsDone].reward)
+		-- Несколько готовых шагов могут прийти одним обновлением или за время показа печати.
+		if os.clock() >= taskToastUntil then
+			toastReward = 0
+		end
+		for index = shownStepsDone + 1, stepsDone do
+			toastReward += tasks[index].reward
+		end
+		showTaskDone(toastReward)
 	end
 	shownStepsDone = stepsDone
 end)

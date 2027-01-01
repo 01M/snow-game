@@ -10,6 +10,7 @@ local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local ShopGui = require(ReplicatedStorage.Shared:WaitForChild("Shop"):WaitForChild("Gui"))
 local MatchAction = ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Remotes"):WaitForChild("MatchAction")
+local CrewFeedback = require(ReplicatedStorage.SnowGame:WaitForChild("CrewFeedback"))
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local C = Ui.Color
@@ -708,33 +709,47 @@ local function refreshDecisions()
 	local saving = player:GetAttribute("MatchSaveStatus")
 	local failed = saving == "Failed"
 	local again = player:GetAttribute("EndChoice") == "again"
-	local votes = workspace:GetAttribute("PlayAgainVotes") or 0
-	local total = workspace:GetAttribute("PlayAgainTotal") or 0
-	teamHeading.Text = if total > 0 then L("MatchEnd.Team", { n = votes, m = total }) else L("MatchEnd.TeamHeading")
+	local final = workspace:GetAttribute("FinalReplayVotes")
+	local votes, total = CrewFeedback.tally(
+		workspace:GetAttribute("PlayAgainVotes") or 0,
+		workspace:GetAttribute("PlayAgainTotal") or 0,
+		workspace:GetAttribute("ReplayOfferedTotal"),
+		final
+	)
+	local focus = player:GetAttribute("CareerFocus")
+	local otherOrder = focus ~= nil and not Career.fitsOrder(focus, workspace:GetAttribute("HouseOrder"))
+	local crewHint = CrewFeedback.hint(again, votes, total, otherOrder)
+	teamHeading.Text = if total > 1
+		then L(if final ~= nil then "MatchEnd.FinalVotes" else "MatchEnd.Team", { n = votes, m = total })
+		else L("MatchEnd.TeamHeading")
 	local cleared = workspace:GetAttribute("TeamSnow")
-	teamSnow.Text = if cleared ~= nil then L("MatchEnd.TeamSnow", { n = Ui.number(cleared) }) else ""
+	local assisted = workspace:GetAttribute("TeamAssisted") or 0
+	teamSnow.Text = if cleared ~= nil
+		then L(if assisted > 0 then "MatchEnd.TeamWork" else "MatchEnd.TeamSnow", {
+			n = Ui.number(cleared),
+			help = Ui.number(assisted),
+		})
+		else ""
 	for p, entry in pairs(roster) do
 		local choice = p:GetAttribute("EndChoice")
-		entry.card.BackgroundColor3 = if choice == "again"
-			then C.greenLight
+		local save = p:GetAttribute("MatchSaveStatus")
+		local status, icon = CrewFeedback.decision(choice, save)
+		local replay = choice == "again" and (save == nil or save == "Saved")
+		entry.card.BackgroundColor3 = if save == "Failed"
+			then C.redLight
+			elseif replay then C.greenLight
 			elseif choice == "lobby" then C.paperShade
 			else C.card
-		Ui.setIcon(entry.icon, if choice == "again" then "Check" elseif choice == "lobby" then "Leave" else "Clock")
-		local vote = L(
-			if choice == "again"
-				then "MatchEnd.ChoiceAgain"
-				elseif choice == "lobby" then "MatchEnd.ChoiceLobby"
-				else "MatchEnd.ChoicePending"
-		)
+		Ui.setIcon(entry.icon, icon)
 		-- Помощь с кучами может относиться к тому же снегу. Она не прибавляется к срезу.
 		local cut = p:GetAttribute("SnowCut") or 0
 		local helped = p:GetAttribute("MatchAssisted") or 0
-		entry.status.Text = vote
+		entry.status.Text = L(status)
 		entry.work.Text = L(if helped > 0 then "MatchEnd.Mixed" else "MatchEnd.Cut", {
 			n = Ui.number(cut),
 			help = Ui.number(helped),
 		})
-		entry.status.TextColor3 = if choice == "again" then C.greenDark else C.inkSoft
+		entry.status.TextColor3 = if save == "Failed" then C.redDark elseif replay then C.greenDark else C.inkSoft
 		entry.icon.ImageColor3 = entry.status.TextColor3
 	end
 	Ui.setKind(
@@ -753,8 +768,9 @@ local function refreshDecisions()
 	hint.Text = if failed
 		then L(if again then "MatchEnd.RetryAgainHint" else "MatchEnd.RetryLobbyHint")
 		elseif saving == "Saving" then L("MatchEnd.Saving")
+		elseif choosing and crewHint then L(crewHint)
 		elseif choosing and not again then nextGoal()
-		elseif choosing then L("MatchEnd.JoinedHint")
+		elseif choosing then L("MatchEnd.ChoiceAgain")
 		elseif again then L("MatchEnd.Teleporting")
 		else L("MatchEnd.Returning")
 	hint.TextColor3 = if again and not saving then C.greenDark else C.inkSoft
@@ -849,6 +865,7 @@ local function addPlayer(p)
 		end),
 		cutConnection = p:GetAttributeChangedSignal("SnowCut"):Connect(contributionChanged),
 		helpConnection = p:GetAttributeChangedSignal("MatchAssisted"):Connect(contributionChanged),
+		saveConnection = p:GetAttributeChangedSignal("MatchSaveStatus"):Connect(contributionChanged),
 		connection = p:GetAttributeChangedSignal("EndChoice"):Connect(refreshDecisions),
 	}
 	layoutPlayers()
@@ -862,6 +879,7 @@ Players.PlayerRemoving:Connect(function(p)
 		entry.careerConnection:Disconnect()
 		entry.cutConnection:Disconnect()
 		entry.helpConnection:Disconnect()
+		entry.saveConnection:Disconnect()
 		entry.card:Destroy()
 		roster[p] = nil
 	end
@@ -1043,7 +1061,15 @@ player:GetAttributeChangedSignal("MatchSaveStatus"):Connect(function()
 	end
 	refreshDecisions()
 end)
-for _, key in ipairs({ "ReturnCountdown", "PlayAgainVotes", "PlayAgainTotal", "TeamSnow" }) do
+for _, key in ipairs({
+	"ReturnCountdown",
+	"PlayAgainVotes",
+	"PlayAgainTotal",
+	"ReplayOfferedTotal",
+	"FinalReplayVotes",
+	"TeamSnow",
+	"TeamAssisted",
+}) do
 	workspace:GetAttributeChangedSignal(key):Connect(refreshDecisions)
 end
 for _, row in ipairs(results) do

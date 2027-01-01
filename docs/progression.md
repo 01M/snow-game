@@ -142,6 +142,8 @@ The client's Boost countdown uses server time. Queued confirmations check the cu
 
 From the repo root, run `.\scripts\check-receipts.ps1 -Luau luau` with the Luau CLI on PATH, or supply the executable path. Tested with [Luau 0.751](https://github.com/luau-lang/luau/releases/tag/0.751). The [runner](../scripts/check-receipts.ps1) loads both server callbacks, save modules and the shop UI with [in-memory services](../scripts/receipt-fixtures.luau). It exercises write failures, lost replies after commit, final-save recovery, cross-place replays, lock boundaries, delayed prompts and device clock drift. The checks make no purchases and access no real profiles. Marketplace delivery, live concurrency and server crashes still require separate validation.
 
+The House checkpoint case starts at 2,000 Crystals. The store commits 11 and loses the reply. The player earns 5 more before the retry. Confirming the same checkpoint leaves 2,011 stored and 2,016 in memory. A distinct final write stores 2,016 and releases the session. The three attempts after load produce exactly two changes.
+
 ## Saves and locks
 
 [SaveStore](../src/shared/server/SaveStore.luau) selects the player key and the separate leaderboard store. Use the [save testing guide](../CLAUDE.md#saves-and-testsave) for Studio isolation. [LobbyCashServer](../src/lobby/server/LobbyCashServer.server.luau) reads the profile with `GetAsync` and publishes balance, boost, calendar, collection, career and stat attributes. This read takes no lock.

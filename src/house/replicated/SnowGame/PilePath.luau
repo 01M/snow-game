@@ -135,7 +135,12 @@ function PilePath.new()
 	return path
 end
 
+-- The mound predictor and the help marker read the same streamed barriers on this client.
+local watched: typeof(PilePath.new())? = nil
 function PilePath.watch()
+	if watched then
+		return watched
+	end
 	local path = PilePath.new()
 	local function add(obj: Instance)
 		if obj:IsA("BasePart") then
@@ -151,6 +156,7 @@ function PilePath.watch()
 	for _, obj in CollectionService:GetTagged(PilePath.tag) do
 		add(obj)
 	end
+	watched = path
 	return path
 end
 

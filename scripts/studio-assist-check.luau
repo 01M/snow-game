@@ -44,27 +44,54 @@ end
 local yard, shed = zone(), zone()
 local a, b = actor(1), actor(2)
 local solo = {}
+local authors: { [number]: boolean } = {}
+assert(work.soleSourceId(solo) == nil, "unknown origin")
 work.addSource(solo, yard, 1, 10)
-assert(work.deliver(solo, a, 0.5) == 0 and work.deliver(solo, a, 1) == 0, "own snow")
-assert(work.deliver(solo, b, 1) == 0, "empty pile")
+work.addSource(solo, shed, 1, 2)
+assert(work.soleSourceId(solo) == 1, "same author across zones")
+assert(work.deliver(solo, b, 0, authors) == 0 and not next(authors), "zero transfer")
+assert(work.deliver(solo, a, 0.5, authors) == 0 and work.deliver(solo, a, 1, authors) == 0, "own snow")
+assert(work.deliver(solo, b, 1, authors) == 0 and not next(authors), "self or empty cue")
+assert(work.soleSourceId(solo) == nil, "empty pile kept authors")
 
 local pile, other = {}, {}
 work.addSource(pile, yard, 1, 4)
 work.addSource(pile, yard, 2, 5)
 work.addSource(other, shed, 3, 2)
 work.merge(pile, other)
-local first = work.deliver(pile, a, 0.25)
+assert(work.soleSourceId(pile) == 0, "mixed pile")
+local first = work.deliver(pile, a, 0.25, authors)
 assert(first == 1.75 and yard.work[1] == 1.25 and shed.work[1] == 0.5, "merged sources")
+assert(authors[2] and authors[3] and not authors[1], "first helper must not notify self")
+assert(work.soleSourceId(pile) == 0, "partial delivery changed authors")
 assert(work.addAssisted(a, first) == 1, "partial delivery")
 a = actor(1, a)
 assert(a:GetAttribute("MatchAssisted") == 1 and a:GetAttribute("AssistCarry") == 0.75, "rejoin")
-local rest = work.deliver(pile, b, 1)
+table.clear(authors)
+local rest = work.deliver(pile, b, 1, authors)
+assert(authors[1] and authors[3] and not authors[2], "remaining authors for second helper")
 assert(rest == 4.5 and work.addAssisted(b, rest) == 4, "second helper or manhole")
 assert(work.addAssisted(b, work.deliver(pile, b, 1)) == 0 and b:GetAttribute("MatchAssisted") == 4, "double credit")
 local crumbs = {}
 work.addSource(crumbs, shed, 2, 0.25)
-assert(work.addAssisted(a, work.deliver(crumbs, a, 1)) == 1, "fraction lost")
+table.clear(authors)
+assert(work.addAssisted(a, work.deliver(crumbs, a, 1, authors)) == 1, "fraction lost")
+assert(authors[2] and not authors[1] and not authors[3], "fraction after rejoin")
 assert(a:GetAttribute("MatchAssisted") == 2 and a:GetAttribute("AssistCarry") == 0, "rejoin replay")
+
+-- A single scoop can span two piles. Positive shares identify the original cutters only once.
+local batch = {}
+work.addSource(batch, yard, -17, 0.125)
+table.clear(authors)
+local tiny = work.deliver(batch, b, 1, authors)
+assert(authors[-17] and work.addAssisted(b, tiny) == 0, "immediate cue before whole portion")
+local more = {}
+work.addSource(more, shed, -17, 0.25)
+work.addSource(more, yard, 1, 0.125)
+assert(work.addAssisted(b, work.deliver(more, b, 1, authors)) == 1, "batch carry")
+assert(authors[-17] and authors[1] and not authors[2], "batch sources")
+table.clear(authors)
+assert(work.deliver(more, b, 1, authors) == 0 and not next(authors), "empty shares triggered twice")
 
 -- A reconnect creates a new Player. Copy only fields on the real MatchCache allowlist.
 -- Different fractions expose accidental pooling of cut, backpack, delivered snow and paid Cash.
@@ -91,4 +118,4 @@ assert(
 	cache.takeWhole(worker, "BackpackCarry", 0.9999999) == 1 and worker:GetAttribute("BackpackCarry") == 0,
 	"negative backpack reservation"
 )
-return "OK: capacity, solo, merged zones, partial take, different helper, assist/cut/bag/manhole rejoin, no double credit"
+return "OK: capacity, solo, merged zones, partial take, different helper, handoff sources, assist/cut/bag/manhole rejoin, no double credit"

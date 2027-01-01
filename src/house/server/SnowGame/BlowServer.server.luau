@@ -194,6 +194,7 @@ end)
 -- Считаем только новые целые порции. Выход не вычитает вклад, а MatchCache
 -- восстанавливает SnowCut при возврате игрока без повторного вызова addCut.
 local teamCut = 0
+workspace:SetAttribute("TeamAssisted", 0)
 
 -- SnowCut включает работу Движка. Забранный из кучи снег повторно в рекорд не входит.
 local function addCut(player: Player, portions: number)

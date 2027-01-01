@@ -52,6 +52,35 @@ else
 	local remotes = rs:WaitForChild("SnowGame"):WaitForChild("Remotes")
 	local dig = remotes:WaitForChild("ToolClick") :: RemoteEvent
 	local vote = remotes:WaitForChild("MatchAction") :: RemoteEvent
+	local handoff = remotes:WaitForChild("PileHandoff") :: RemoteEvent
+	local gui = p:WaitForChild("PlayerGui")
+	local L = require(rs.Shared.Locale).t
+	local function expect(label: string, seconds: number, ready: () -> boolean)
+		local deadline = os.clock() + seconds
+		repeat
+			task.wait(0.1)
+			if ready() then
+				channel:FireServer(label)
+				return
+			end
+		until os.clock() >= deadline
+		error("Missing client feedback: " .. label)
+	end
+	handoff.OnClientEvent:Connect(function(role)
+		channel:FireServer("handoff", role)
+		local message = L(if role == "source" then "Hud.Pile.Received" else "Hud.Pile.Helped")
+		expect(role, 6, function()
+			local toasts = gui:FindFirstChild("MatchToasts")
+			if toasts and toasts:IsA("ScreenGui") and toasts.Enabled then
+				for _, item in toasts:GetDescendants() do
+					if item:IsA("TextLabel") and item.Text == message and item.Visible and item.AbsoluteSize.X > 0 then
+						return true
+					end
+				end
+			end
+			return false
+		end)
+	end)
 	channel.OnClientEvent:Connect(function(command, i)
 		if command == "dig" then
 			local c = assert(p.Character, "missing character")
@@ -69,8 +98,48 @@ else
 				task.wait(0.36)
 			end
 			channel:FireServer("dug")
+		elseif command == "marker" then
+			-- Preview post-sale guidance locally. Leave the actual profile and bag untouched.
+			local step = p:GetAttribute("OnboardingStep")
+			p:SetAttribute("OnboardingStep", 2)
+			local camera = assert(workspace.CurrentCamera)
+			local mode, original = camera.CameraType, camera.CFrame
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.CFrame = CFrame.lookAt(Vector3.new(-11, 8, 29), Vector3.new(-11, 3, 12))
+			assert(p.Character):PivotTo(CFrame.new(-11, 4, 25))
+			expect("marker", 6, function()
+				local pointer = (gui :: any).SellPointer
+				local text = pointer.SellMarker.Text
+				return pointer.Enabled
+					and pointer.SellMarker.Visible
+					and text.Text == L("Hud.Pile.Handoff")
+					and text.TextFits
+			end)
+			camera.CFrame, camera.CameraType = original, mode
+			p:SetAttribute("OnboardingStep", step)
+		elseif command == "results" then
+			expect("results", 9, function()
+				local results = (gui :: any).MatchEndGui
+				local hint = results:FindFirstChild("DecisionHint", true)
+				if not results.Enabled or not hint or hint.Text ~= L("MatchEnd.Invited") or not hint.TextFits then
+					return false
+				end
+				local cards = 0
+				for _, item in results:GetDescendants() do
+					if item:IsA("TextLabel") and (item.Name == "Decision" or item.Name == "Contribution") then
+						if not item.Visible or not item.TextFits or item.Text == "" or item.AbsoluteSize.X <= 0 then
+							return false
+						end
+						cards += 1
+					end
+				end
+				return cards == 2 * args
+			end)
+		elseif command == "disconnect" and tests:CanLeaveTest() then
+			tests:LeaveTest()
 		else
 			vote:FireServer(command)
+			channel:FireServer("sent:" .. command)
 		end
 	end)
 end

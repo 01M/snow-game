@@ -7,7 +7,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local config = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Config"))
+local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
+local config = require(snowGame:WaitForChild("Config"))
+local handoff = snowGame:WaitForChild("Remotes"):WaitForChild("PileHandoff") :: RemoteEvent
 local PilePath = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("PilePath"))
 local ZoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
 local Shop = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Shop"))
@@ -204,10 +206,36 @@ local function addStat(player: Player, name: string, amount: number)
 	player:SetAttribute(name, ((player:GetAttribute(name) or 0) :: number) + amount)
 end
 
-local function creditAssistance(player: Player, amount: number)
+-- Подтверждение сразу при передаче даже части порции. Серия взмахов даёт один отклик.
+local lastCue: { [Player]: number } = {}
+local function cue(player: Player, role: "source" | "helper")
+	local now = os.clock()
+	if now - (lastCue[player] or -math.huge) >= 4 and player.Parent == Players and PlayerData.isLoaded(player) then
+		lastCue[player] = now
+		handoff:FireClient(player, role)
+	end
+end
+
+-- Сумма целых порций помощи за матч. Выход, возврат из MatchCache и повторная загрузка
+-- профиля не меняют её. Та же порция уже вошла в TeamSnow при срезе поля.
+local function creditAssistance(player: Player, amount: number, authors: { [number]: boolean })
+	if amount <= 0 then
+		return
+	end
 	local whole = ZoneWork.addAssisted(player, amount)
+	if player.Parent ~= Players or not PlayerData.isLoaded(player) then
+		return
+	end
 	if whole > 0 then
 		PlayerData.recordCareer(player, "Assisted", whole)
+		workspace:SetAttribute("TeamAssisted", (workspace:GetAttribute("TeamAssisted") or 0) + whole)
+	end
+	cue(player, "helper")
+	for id in authors do
+		local author = Players:GetPlayerByUserId(id)
+		if author then
+			cue(author, "source")
+		end
 	end
 end
 
@@ -227,7 +255,9 @@ local function melt(pile: Pile, manhole)
 	if not cash then
 		return
 	end
-	creditAssistance(player, ZoneWork.deliver(pile.sources, player, 1))
+	local authors = {}
+	local assisted = ZoneWork.deliver(pile.sources, player, 1, authors)
+	creditAssistance(player, assisted, authors)
 	local payment = portions * config.ManholePayRatio * Shop.cashMultiplier(player)
 	local pay = MatchCache.takeWhole(player, "ManholeCashCarry", payment)
 	cash.Value += pay
@@ -341,6 +371,8 @@ function PileServer.push(
 	local target = path.push(pilePos(pile), root, look, radius + config.PilePushGap, radius)
 	place(pile, target)
 	mergeInto(pile)
+	-- Частичный разбор пропорционален и не меняет состав. Обновляем только при толкании.
+	pile.part:SetAttribute("SoleSourceId", ZoneWork.soleSourceId(pile.sources))
 	place(pile, pilePos(pile))
 	checkManholes(pile)
 	return target
@@ -366,6 +398,7 @@ function PileServer.take(
 	local o = flat(origin)
 	local taken, sample = 0, nil
 	local assisted = 0
+	local authors: { [number]: boolean }? = nil
 	for i = #piles, 1, -1 do
 		if taken >= maxPortions then
 			break
@@ -389,16 +422,19 @@ function PileServer.take(
 			local pos = pile.part.Position
 			sample = Vector3.new(pos.X, ZoneConfig.groundAt(pos.X, pos.Z) + r, pos.Z)
 			-- Полный зачёт только при разборе последней порции. Доли тоже занимают рюкзак.
+			authors = authors or {}
 			if got == original then
-				assisted += ZoneWork.deliver(pile.sources, player, 1)
+				assisted += ZoneWork.deliver(pile.sources, player, 1, authors)
 				destroyPile(pile)
 			else
-				assisted += ZoneWork.deliver(pile.sources, player, got / original)
+				assisted += ZoneWork.deliver(pile.sources, player, got / original, authors)
 				place(pile, pilePos(pile))
 			end
 		end
 	end
-	creditAssistance(player, assisted)
+	if authors then
+		creditAssistance(player, assisted, authors)
+	end
 	return taken, sample
 end
 
@@ -416,6 +452,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	attach(player, nil)
+	lastCue[player] = nil
 end)
 
 return PileServer

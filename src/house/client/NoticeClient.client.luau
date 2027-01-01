@@ -12,6 +12,13 @@ local L = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 
 local player = Players.LocalPlayer
+local handoff = snowGame.Remotes:WaitForChild("PileHandoff") :: RemoteEvent
+handoff.OnClientEvent:Connect(function(role: string)
+	if role == "source" or role == "helper" then
+		Toasts.get().show(L(if role == "source" then "Hud.Pile.Received" else "Hud.Pile.Helped"), "info", "Players")
+	end
+end)
+
 player:GetAttributeChangedSignal("MatchSaveStatus"):Connect(function()
 	if player:GetAttribute("MatchSaveStatus") == "Failed" and workspace:GetAttribute("MatchState") ~= "finished" then
 		Toasts.get().show(L("MatchEnd.SaveFailed"), "error", "Clock")

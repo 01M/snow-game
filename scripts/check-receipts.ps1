@@ -21,7 +21,10 @@ foreach ($entry in $files.GetEnumerator()) {
     [void]$source.AppendLine([IO.File]::ReadAllText((Join-Path $root $entry.Value)))
     [void]$source.AppendLine("end")
 }
-[void]$source.AppendLine("local run = require('../scripts/receipt-fixtures')")
+# The Windows CLI also resolves require() via the absolute path. Bundle the fixtures with the modules.
+[void]$source.AppendLine("local run = (function()")
+[void]$source.AppendLine([IO.File]::ReadAllText((Join-Path $root "scripts/receipt-fixtures.luau")))
+[void]$source.AppendLine("end)()")
 [void]$source.AppendLine("run(code)")
 
 $directory = Join-Path $root ".luau-lsp"
@@ -29,8 +32,14 @@ New-Item -ItemType Directory -Force -Path $directory | Out-Null
 $case = Join-Path $directory ("receipt-fixture-" + [guid]::NewGuid().ToString("N") + ".luau")
 try {
     [IO.File]::WriteAllText($case, $source.ToString(), [Text.UTF8Encoding]::new($false))
-    & $cli $case
-    if ($LASTEXITCODE -ne 0) { throw "Receipt fixture failed ($LASTEXITCODE)" }
+    # Keep non-ASCII parent directories out of the filename passed to the Windows Luau CLI.
+    Push-Location -LiteralPath $root
+    try {
+        & $cli (Resolve-Path -LiteralPath $case -Relative)
+        if ($LASTEXITCODE -ne 0) { throw "Receipt fixture failed ($LASTEXITCODE)" }
+    } finally {
+        Pop-Location
+    }
 } finally {
     if (Test-Path -LiteralPath $case -PathType Leaf) { Remove-Item -LiteralPath $case }
 }

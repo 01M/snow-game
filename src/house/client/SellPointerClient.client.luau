@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config"))
 local Guidance = require(snowGame:WaitForChild("Guidance"))
+local CrewFeedback = require(snowGame:WaitForChild("CrewFeedback"))
+local pilePath = require(snowGame:WaitForChild("PilePath")).watch()
 local ZoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local Toasts = require(snowGame:WaitForChild("Toasts"))
 local Locale = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Locale"))
@@ -153,8 +155,8 @@ local function pileDestination(): BasePart?
 	return nil
 end
 
--- PusherId обозначает того, кто сейчас толкает кучу. Не выдаём его за автора всего
--- снега после слияния. Отпущенную кучу продолжают показывать обычные подсказки участка.
+-- PusherId обозначает того, кто сейчас толкает кучу. После отпускания не называем
+-- автора, но оставляем доступную для подбора чужую или смешанную кучу.
 local function nearbyCrewPile(position: Vector3): BasePart?
 	if #Players:GetPlayers() < 2 or (tonumber(player:GetAttribute("OnboardingStep")) or 0) < 2 then
 		return nil
@@ -170,23 +172,27 @@ local function nearbyCrewPile(position: Vector3): BasePart?
 	if not area or not piles or not camera then
 		return nil
 	end
-	-- У последней кучи уже есть метка RouteGuideClient.
-	local folder = yard and yard:FindFirstChild(area.Name)
-	if folder and folder:GetAttribute("CleanupPile") then
-		return nil
-	end
+	-- У кучи на дорожке, на катке или в конце зоны уже может быть метка.
+	local guide = playerGui:FindFirstChild("RouteGuide")
+	local point = if guide and guide:IsA("BillboardGui") and guide.Enabled then guide.Adornee else nil
+	local target = if point and point:IsA("Attachment") then point.WorldPosition else nil
 	local nearest: BasePart? = nil
 	local best = 42
+	local flat = Vector3.new(position.X, 0, position.Z)
 	for _, pile in piles:GetChildren() do
 		local id = pile:GetAttribute("PusherId")
-		if not pile:IsA("BasePart") or typeof(id) ~= "number" or id == player.UserId then
+		local source = pile:GetAttribute("SoleSourceId")
+		if not pile:IsA("BasePart") or not CrewFeedback.offersHelp(player.UserId, id, source) then
 			continue
 		end
 		local pos = pile.Position
+		if target and CrewFeedback.samePile(pos, target) then
+			continue
+		end
 		local distance = (pos - position).Magnitude
-		if distance < best and ZoneConfig.zoneAt(pos.X, pos.Z) == area and Players:GetPlayerByUserId(id) then
+		if distance < best and ZoneConfig.zoneAt(pos.X, pos.Z) == area then
 			local _, visible = camera:WorldToViewportPoint(pos + ASSIST.Offset)
-			if visible then
+			if visible and pilePath.clear(flat, Vector3.new(pos.X, 0, pos.Z)) then
 				nearest, best = pile, distance
 			end
 		end
@@ -331,11 +337,11 @@ RunService:BindToRenderStep("SellPointer", Enum.RenderPriority.Camera.Value + 1,
 			if style == ASSIST then
 				local id = zone:GetAttribute("PusherId")
 				local driver = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
-				if not driver then
-					screen.Enabled = false
-					return
-				end
-				markerText.Text = Locale.t(style.Text, { name = driver.DisplayName })
+				markerText.Text = if driver
+					then Locale.t(style.Text, { name = driver.DisplayName })
+					else Locale.t("Hud.Pile.Handoff")
+				local equipped = character and character:FindFirstChildOfClass("Tool")
+				Ui.setIcon(markerIcon, if equipped then "ToolShovelArt" else "ToolHandArt")
 			else
 				markerText.Text =
 					Locale.t(style.Text, { m = math.floor(distance * METERS_PER_STUD + 0.5), pct = MANHOLE_RATE })

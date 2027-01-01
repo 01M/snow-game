@@ -49,8 +49,10 @@ local granted, later = "granted", "deferred"
 local function session(code: Code, place: string, profile: any?): any
 	local world: any = { now = 100000, drift = 0, before = 0, after = 0, writes = 0, profile = copy(profile or {}) }
 	local database: any = {}
+	world.attempts = 0
 	function database:UpdateAsync(key: string, transform: any)
 		assert(key == "u_7", "Unexpected player key")
+		world.attempts += 1
 		if world.before > 0 then
 			world.before -= 1
 			error("simulated failure before write")
@@ -144,6 +146,9 @@ local function session(code: Code, place: string, profile: any?): any
 			cleanStats = function()
 				return {}
 			end,
+			crystalMultiplier = function()
+				return 1
+			end,
 		},
 		Config = {},
 		Career = {
@@ -152,7 +157,7 @@ local function session(code: Code, place: string, profile: any?): any
 			end,
 		},
 		Finds = { Items = {} },
-		Analytics = { custom = function() end },
+		Analytics = { custom = function() end, crystals = function() end },
 		Locale = {
 			t = function(key: string, args: any)
 				return key .. (if args and args.time then ":" .. args.time else "")
@@ -160,8 +165,11 @@ local function session(code: Code, place: string, profile: any?): any
 		},
 		Ui = {},
 	}
-	local enums =
-		{ ProductPurchaseDecision = { PurchaseGranted = granted, NotProcessedYet = later }, InfoType = { Product = 1 } }
+	local enums = {
+		ProductPurchaseDecision = { PurchaseGranted = granted, NotProcessedYet = later },
+		InfoType = { Product = 1 },
+		AnalyticsEconomyTransactionType = { Gameplay = "Gameplay" },
+	}
 	local tasks = {
 		wait = function(n: number)
 			world.now += n
@@ -308,6 +316,41 @@ local function checkHouse(code: Code)
 	assert(lobby.profile.BoostUntil == expiry and lobby.confirmed("Boost") == 0, "Late duplicate changed duration")
 end
 
+local function checkCheckpointRetry(code: Code)
+	local m = session(code, "House", { Crystals = 2000 })
+	m.load()
+	local writes, attempts, job = m.writes, m.attempts, m.profile.Session.Job
+	local player, data = m.user, m.data
+	assert(type(job) == "string" and job ~= "", "Missing House lock")
+	assert(data.addCrystals(player, 11, "First") == 11, "First reward")
+
+	-- The store accepted +11. Earn +5 while waiting to confirm that same snapshot.
+	local firstId, insertions = "", 0
+	m.after = 1
+	m.waiting = function()
+		m.waiting = nil
+		assert(m.after == 0 and m.writes == writes + 1, "Expected one committed write with a lost reply")
+		firstId = m.profile.MatchSaveId
+		assert(type(firstId) == "string" and firstId ~= "" and m.profile.Session.Job == job, "Checkpoint identity")
+		assert(m.profile.Crystals == 2011 and player:GetAttribute("Crystals") == 2011, "Balance before second reward")
+		assert(data.addCrystals(player, 5, "Second") == 5, "Second reward")
+		insertions += 1
+	end
+	assert(data.save(player, false), "Checkpoint retry")
+	assert(insertions == 1 and m.after == 0, "Missed the reward between attempts")
+	assert(m.attempts == attempts + 2, "Expected the original call and one confirmation retry")
+	assert(m.writes == writes + 1 and m.profile.Crystals == 2011, "Retry applied the checkpoint twice")
+	assert(m.profile.MatchSaveId == firstId and m.profile.Session.Job == job, "Retry replaced the checkpoint")
+	assert(player:GetAttribute("Crystals") == 2016 and player:GetAttribute("MatchCrystals") == 16, "Lost live reward")
+
+	assert(data.save(player, true), "Final save after checkpoint retry")
+	local finalId = m.profile.MatchSaveId
+	assert(type(finalId) == "string" and finalId ~= "" and finalId ~= firstId, "Missing distinct final receipt")
+	assert(m.attempts == attempts + 3, "Expected one final call")
+	assert(m.writes == writes + 2 and m.profile.Crystals == 2016, "Final save must add only the second reward")
+	assert(m.profile.Session == nil and not data.isLoaded(player), "Session not released")
+end
+
 local function checkLobby(code: Code)
 	local l = session(code, "Lobby")
 	assert(l.receive("CashS", "cash") == later and l.receive("Blizzard", "snow") == later, "Match-only in lobby")
@@ -395,6 +438,8 @@ end
 return function(code: Code)
 	checkHouse(code)
 	print("PASS House: early receipt, write failure, lost replies, hidden pack, Blizzard, final save")
+	checkCheckpointRetry(code)
+	print("PASS House: lost +11 checkpoint reply, +5 during retry, 2016 on release")
 	checkLobby(code)
 	print("PASS Lobby: external boost, cross-place replay, stacking, expiry, locks, future schema")
 	checkShop(code)

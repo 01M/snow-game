@@ -1162,7 +1162,7 @@ for i = 1, MAX_PLAYERS do
 		Parent = avatar,
 	})
 	local name = label({
-		Position = UDim2.fromOffset(103, 18),
+		Position = UDim2.fromOffset(103, 7),
 		Size = UDim2.new(1, -103, 0, 28),
 		Text = L("Journal.PlayerSlot", { n = i }),
 		TextSize = 22,
@@ -1171,24 +1171,30 @@ for i = 1, MAX_PLAYERS do
 		Parent = slot,
 	})
 	local stats = new("Frame", {
-		Position = UDim2.fromOffset(103, 51),
-		Size = UDim2.new(1, -103, 0, 32),
+		Position = UDim2.fromOffset(103, 38),
+		Size = UDim2.new(1, -103, 0, 56),
 		BackgroundTransparency = 1,
 		Parent = slot,
 	})
-	local function stat(icon, x)
-		Ui.icon(icon, {
-			Position = UDim2.fromScale(x, 0),
-			Size = UDim2.fromOffset(32, 32),
+	local function stat(icon, x, y, width)
+		local row = new("Frame", {
+			Position = UDim2.new(x, 0, 0, y),
+			Size = UDim2.new(width, 0, 0, 26),
+			BackgroundTransparency = 1,
 			Parent = stats,
 		})
+		Ui.icon(icon, {
+			Size = UDim2.fromOffset(26, 26),
+			Parent = row,
+		})
 		return label({
-			Position = UDim2.new(x, 36, 0, 0),
-			Size = UDim2.new(0.5, -40, 1, 0),
+			Position = UDim2.fromOffset(29, 0),
+			Size = UDim2.new(1, -32, 0, 26),
 			Text = "",
 			TextScaled = true,
-			FontFace = Ui.Font.numbers,
-			Parent = stats,
+			TextWrapped = false,
+			FontFace = Ui.Font.medium,
+			Parent = row,
 		}, { new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 20 }) })
 	end
 	playerSlots[i] = {
@@ -1196,8 +1202,9 @@ for i = 1, MAX_PLAYERS do
 		unknown = unknown,
 		name = name,
 		frame = slot,
-		cash = stat("CashArt", 0),
-		snow = stat("SnowArt", 0.5),
+		cash = stat("CashArt", 0, 0, 0.35),
+		snow = stat("SnowArt", 0.35, 0, 0.65),
+		help = stat("ToolShovelArt", 0, 29, 1),
 	}
 end
 
@@ -2709,7 +2716,10 @@ local function refreshJournal(zoneText: string, elapsed: string)
 			slot.name.Text = p.DisplayName
 			slot.name.TextColor3 = p == player and C.iceDark or C.ink
 			slot.cash.Text = Ui.number(cashValue and cashValue.Value or 0)
-			slot.snow.Text = Ui.number(p:GetAttribute("SnowCollected") or 0)
+			local helped = p:GetAttribute("MatchAssisted") or 0
+			slot.snow.Text = L("MatchEnd.Cut", { n = Ui.number(p:GetAttribute("SnowCut") or 0) })
+			slot.help.Parent.Visible = helped > 0
+			slot.help.Text = if helped > 0 then L("Journal.Assisted", { n = Ui.number(helped) }) else ""
 		end
 	end
 

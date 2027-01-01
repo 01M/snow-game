@@ -11,7 +11,7 @@ Use the [development guide](../CLAUDE.md#saves-and-testsave) before opening Play
    ./scripts/multiplayer/fixture.ps1 -Place house -Action Install
    ```
 
-3. Wait for Rojo to add `ServerScriptService.CrewCheck` and `StarterPlayer.StarterPlayerScripts.CrewCheck`. Run [run.luau](../scripts/multiplayer/run.luau) in the Edit Command Bar. It uses StudioTestService and launches separate windows. Choose four clients or two for the pair test. Expect a PASS in Output and automatic removal of TestSave. A hang, a missing result, a warning in game code or an unexpected disconnect needs investigation. If interrupted, stop all child sessions and verify that the Edit attribute was removed.
+3. Wait for Rojo to add `ServerScriptService.CrewCheck` and `StarterPlayer.StarterPlayerScripts.CrewCheck`. Run [run.luau](../scripts/multiplayer/run.luau) in the Edit Command Bar. It uses StudioTestService and launches separate windows. Choose four clients or two for the pair test. Expect a PASS in Output and automatic removal of TestSave and TestSaveDeparture. A hang, a missing result, an unexpected warning or an unexpected disconnect needs investigation. If interrupted, stop all child sessions and verify that both Edit attributes were removed.
 4. Back in Edit, remove both drivers. The helper refuses to overwrite an existing file or remove a changed file.
 
    ```powershell
@@ -23,8 +23,14 @@ Use the [development guide](../CLAUDE.md#saves-and-testsave) before opening Play
 | Run | Checks |
 | --- | --- |
 | Lobby, 4 | Board truck 03, select Departure, confirm, disconnect the owner during countdown. Check the successor and remaining time, unchanged order and a TestSave failure response at all three clients. |
-| House, 2 | Each client digs to the work threshold with the hand. Fast-forward the remaining zones, vote for replay and simulate a lost response after a successful final write. Read each test key without the cache. |
-| House, 4 | Repeat with one low contributor. Split the choices 3 to replay and 1 to lobby. Each contribution persists exactly once, only qualifying players earn finishes and no session locks remain. |
+| House, 2 | Departure. Verify a single payout each, vote and cancel, then opt in together. Simulate one lost response after a successful final write and one blocked write. A manual retry must target the original reservation. |
+| House, 2, `pair = "split"` | Departure. One chooses Lobby, one retries a blocked save for a solo replay. Verify a 1/2 ticket and separate destinations. |
+| House, 2, `pair = "disconnect"` | Departure. The only voter leaves. The remaining client times out. Verify 0/2, just one direct return, both awards and no locks. |
+| House, 4 | Full. Repeat with one low contributor. Split 3 to replay and 1 to Lobby. Only qualifying players earn finishes. |
+
+House clients dig with the Hand. The server stages a mixed pile with independent shares, splits the pickup and tests restoration via DebugRejoin. The helper previews post-sale guidance locally. Clients check the released pile marker, both acknowledgements, crew cards and the invitation. The server advances the remaining zones with DebugFinishZone and sets route masks on Departure. The tests inspect uncached test slots and observe outgoing server tickets just before TestSave stops travel. The replay receiver validates the ticket in-process. No reserved server is opened.
+
+Run [the feedback checks](../scripts/studio-crew-feedback-check.luau) for mixed sources, marker priority, choice rendering and the final vote snapshot. In a separate TestSave Play, run [the results check](../scripts/studio-match-results-check.luau) on the client after the totals settle. Inspect text size visually on narrow screens even when `TextFits` is true.
 
 Also run the [server checks](../CLAUDE.md#focused-checks), particularly crew, transfer, trip-seat, receipts, snow-sync and snow-surface. The [receipt audit and offline regression](progression.md#receipt-audit-and-offline-regression) explains the purchase scenarios. Keep real checkouts out of these runs.
 
@@ -46,7 +52,7 @@ The Studio passes below used TestSave. Server travel stopped before `TeleportAsy
 
 ## Closed test before wider release
 
-Use an isolated, owner-approved experience for real departures and receipts. Keep ordinary Studio and production profiles out of the test. Verify the place IDs, product ownership and save isolation for that environment before the first run.
+Use an isolated, owner-approved experience for real departures and receipts. Keep ordinary Studio and production profiles out of the test. Verify the place IDs, product ownership and save isolation for that environment before the first run. Follow [the two-person replay protocol](closed-replay.md) for shared and split choices.
 
 - Recruit ten new players in four solos, one pair and one group of four. Include at least two physical phones, one lower-end. Record device and input changes, clipped text, frame spikes, loading, first cut and first shovel. Give no hints before the shovel and do not suggest replay.
 - The initial target is eight of ten cutting within 30 seconds of gaining control and reaching the shovel unassisted. If three get stuck on the same gesture, prioritize that interaction. This small sample does not estimate long-term retention.

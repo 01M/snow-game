@@ -94,13 +94,19 @@ local right = (
 	} :: any
 ) :: Player
 local folder = workspace:WaitForChild("SnowYard"):WaitForChild("Piles")
-local function pushed(actor: Player): number?
+local before = workspace:GetAttribute("TeamAssisted")
+assert(typeof(before) == "number", "missing team assist counter")
+local function loadFor(actor: Player): Instance?
 	for _, load in folder:GetChildren() do
 		if load:GetAttribute("PusherId") == actor.UserId then
-			return load:GetAttribute("Portions") :: number
+			return load
 		end
 	end
 	return nil
+end
+local function pushed(actor: Player): number?
+	local load = loadFor(actor)
+	return if load then load:GetAttribute("Portions") :: number else nil
 end
 local ok, err = pcall(function()
 	local source, extra = {}, {}
@@ -108,19 +114,29 @@ local ok, err = pcall(function()
 	work.addSource(source, test, left.UserId, 3)
 	work.addSource(extra, test, right.UserId, 4)
 	piles.push(left, origin, look, 3, source)
+	local first = assert(loadFor(left))
+	assert(first:GetAttribute("SoleSourceId") == left.UserId, "missing source")
 	assert(not piles.push(right, origin, look, 0), "stole occupied pile")
 	piles.push(right, origin, look, 4, extra)
 	piles.push(left, origin, look, 0)
 	assert(pushed(left) == 3 and pushed(right) == 4, "merged two moving piles")
 	piles.release(left)
+	assert(
+		first:GetAttribute("PusherId") == nil and first:GetAttribute("SoleSourceId") == left.UserId,
+		"released origin"
+	)
 	piles.push(right, origin, look, 0)
 	assert(not pushed(left) and pushed(right) == 7, "released pile did not merge")
+	local merged = assert(loadFor(right))
+	assert(merged:GetAttribute("SoleSourceId") == 0, "missing mixed marker")
 	piles.release(right)
 	piles.push(left, origin, look, 0)
 	assert(pushed(left) == 7 and not pushed(right), "handoff")
+	assert(loadFor(left) == merged and merged:GetAttribute("SoleSourceId") == 0, "driver replaced authors")
 	piles.release(left)
 	assert(piles.take(right, origin, look, 10, 0.5, 7) == 7, "missing portions")
 	assert(stats.MatchAssisted == 3 and test.work[right.UserId] == 3, "assist on merged cargo")
+	assert(workspace:GetAttribute("TeamAssisted") == before, "fixture affected the live team")
 end)
 piles.release(left)
 piles.release(right)

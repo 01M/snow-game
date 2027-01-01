@@ -52,6 +52,8 @@ end
 
 local function offerReplay(player)
 	if canChoose(player) and crew.offer(player.UserId) then
+		-- Те, кто уже выбрал лобби или вышел, остаются в размере исходной команды.
+		workspace:SetAttribute("ReplayOfferedTotal", crew.size())
 		Analytics.replay(player, replayId, 1)
 	end
 end
@@ -138,8 +140,20 @@ local function sendGroup(players, target, size, retries, retryOptions)
 				player:SetAttribute("EndChoice", "lobby")
 			end
 		end
-		-- Не покидаем тестовый слот при переходе в Studio. Проверяем штатный отказ и возврат.
+		local ticket = {
+			map = target.Map,
+			order = target.Order,
+			replayId = target.ReplayId,
+			crewSize = target.CrewSize,
+			confirmed = target.Size,
+			tripId = trip.id,
+		}
+		-- Перед отказом сохранить маршрут для серверного теста. После отката EndChoice уже указывает в лобби.
 		if SaveStore.TEST_SAVE then
+			local observer = game:GetService("ServerStorage"):FindFirstChild("CrewCheckTrip")
+			if observer and observer:IsA("BindableEvent") then
+				observer:Fire(players, target.PlaceId, ticket, target.Reservation)
+			end
 			print("[MatchServer] TestSave: simulated failed departure, no teleport")
 			failed(players, trip, "TestSave")
 			return
@@ -149,14 +163,7 @@ local function sendGroup(players, target, size, retries, retryOptions)
 			if target ~= lobbyTarget then
 				options.ReservedServerId = target.Reservation
 			end
-			options:SetTeleportData({
-				map = target.Map,
-				order = target.Order,
-				replayId = target.ReplayId,
-				crewSize = target.CrewSize,
-				confirmed = target.Size,
-				tripId = trip.id,
-			})
+			options:SetTeleportData(ticket)
 			TeleportService:TeleportAsync(target.PlaceId, players, options)
 		end)
 		if ok then
@@ -319,6 +326,8 @@ local function onMatchFinished()
 			table.insert(if choice[player] == "again" then again else lobby, player)
 		end
 	end
+	-- Сохраняем результат до отправки. После закрытия окна игроков с правом голоса уже нет.
+	workspace:SetAttribute("FinalReplayVotes", #again)
 	if #again > 0 then
 		-- Считаем окончательный выбор, без промежуточных отмен и повторов сохранения.
 		for _, player in again do

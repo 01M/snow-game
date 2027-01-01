@@ -38,8 +38,24 @@ function ZoneWork.merge(target: Sources, other: Sources)
 	end
 end
 
+-- После отпускания кучи авторы остаются прежними. Ноль обозначает смесь, nil — нет данных.
+function ZoneWork.soleSourceId(sources: Sources): number?
+	local source: number? = nil
+	for _, byUser in sources do
+		for id, amount in byUser do
+			if amount > 0 then
+				if source ~= nil and source ~= id then
+					return 0
+				end
+				source = id
+			end
+		end
+	end
+	return source
+end
+
 -- При частичном разборе содержимое убывает пропорционально. Автор уже получил зачёт за срез.
-function ZoneWork.deliver(sources: Sources, player: Player, fraction: number): number
+function ZoneWork.deliver(sources: Sources, player: Player, fraction: number, authors: { [number]: boolean }?): number
 	local total = 0
 	fraction = math.clamp(fraction, 0, 1)
 	for zone, byUser in sources do
@@ -47,8 +63,11 @@ function ZoneWork.deliver(sources: Sources, player: Player, fraction: number): n
 		for id, amount in byUser do
 			local taken = amount * fraction
 			byUser[id] = amount - taken
-			if id ~= player.UserId then
+			if id ~= player.UserId and taken > 0 then
 				assisted += taken
+				if authors then
+					authors[id] = true
+				end
 			end
 		end
 		if assisted > 0 then

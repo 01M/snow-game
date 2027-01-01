@@ -50,23 +50,28 @@ label(
 	L("MatchEnd.CashBreakdown", { snow = number(sales), finds = number(finds), tasks = number(tasks) })
 )
 
-local present = 0
+local present, presentHelp = 0, 0
 for _, p in players:GetPlayers() do
 	local row = assert(gui:FindFirstChild("Player_" .. p.UserId, true))
 	local cut, help = count(p, "SnowCut"), count(p, "MatchAssisted")
 	present += cut
+	presentHelp += help
 	label(
 		row,
 		"Contribution",
 		L(if help > 0 then "MatchEnd.Mixed" else "MatchEnd.Cut", { n = number(cut), help = number(help) })
 	)
 	local choice = p:GetAttribute("EndChoice")
+	local save = p:GetAttribute("MatchSaveStatus")
 	label(
 		row,
 		"Decision",
 		L(
-			if choice == "again"
-				then "MatchEnd.ChoiceAgain"
+			if save == "Failed"
+				then "MatchEnd.ChoiceFailed"
+				elseif save == "Saving" then "MatchEnd.ChoiceSaving"
+				elseif choice == "again" and save == "Saved" then "MatchEnd.ChoiceReady"
+				elseif choice == "again" then "MatchEnd.ChoiceAgain"
 				elseif choice == "lobby" then "MatchEnd.ChoiceLobby"
 				else "MatchEnd.ChoicePending"
 		)
@@ -74,7 +79,27 @@ for _, p in players:GetPlayers() do
 end
 local total = workspace:GetAttribute("TeamSnow")
 assert(type(total) == "number" and total >= present, "Team credit below present players")
-label(gui, "TeamSnow", L("MatchEnd.TeamSnow", { n = number(total) }))
+local assisted = workspace:GetAttribute("TeamAssisted")
+assert(type(assisted) == "number" and assisted >= presentHelp, "Team assistance below present players")
+label(
+	gui,
+	"TeamSnow",
+	L(if assisted > 0 then "MatchEnd.TeamWork" else "MatchEnd.TeamSnow", {
+		n = number(total),
+		help = number(assisted),
+	})
+)
+local offered = workspace:GetAttribute("ReplayOfferedTotal")
+local final = workspace:GetAttribute("FinalReplayVotes")
+local yes = if final ~= nil then final else workspace:GetAttribute("PlayAgainVotes")
+assert(type(offered) == "number" and type(yes) == "number" and yes >= 0 and yes <= offered, "Invalid ballot")
+label(
+	gui,
+	"TeamHeading",
+	if offered > 1
+		then L(if final ~= nil then "MatchEnd.FinalVotes" else "MatchEnd.Team", { n = yes, m = offered })
+		else L("MatchEnd.TeamHeading")
+)
 local retry
 if player:GetAttribute("MatchSaveStatus") == "Failed" then
 	local choice = player:GetAttribute("EndChoice")
@@ -85,6 +110,10 @@ end
 local hint = label(gui, "DecisionHint", retry)
 return {
 	team = total,
+	assisted = assisted,
+	departedHelp = assisted - presentHelp,
+	votes = yes,
+	offered = offered,
 	present = present,
 	departedCut = total - present,
 	sold = sold,

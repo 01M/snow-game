@@ -79,6 +79,8 @@ After a cut, the server clears the remaining layer when its volume is at most th
 
 With at most 5% of the field snow left, the server publishes `CleanupTarget` and `CleanupPile` on the zone. After four seconds without score changes the route guide can point to the nearest remaining target. It yields to a full backpack or a ready shelf goal, clears on completion and hides close to the work.
 
+In Full, [Guidance](../src/house/replicated/SnowGame/Guidance.luau) pauses navigation to a pinned shelf while the player's zone or the current onboarding task's zone is active and has `WaitingForPiles`. The pin stays selected and navigation can resume when the piles are gone. `RoutePile` alone or piles in an unrelated zone do not pause the shelf. Without AutoSell, the sale hint can coexist with the pile marker from 90% capacity until the backpack fills.
+
 ## Snow and tool use
 
 ### Server simulation

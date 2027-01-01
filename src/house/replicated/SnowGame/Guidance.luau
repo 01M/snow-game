@@ -76,6 +76,15 @@ function Guidance.trialSeconds(player: Player): number?
 	return nil
 end
 
+local function waitingHere(player: Player): boolean
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local zone = zoneConfig.zoneAt(root.Position.X, root.Position.Z)
+	return zone ~= nil and ZoneProgress.read(zone.Name).waitingForPiles
+end
+
 function Guidance.wantsShovel(player: Player): boolean
 	local done = player:GetAttribute("OnboardingStep")
 	if typeof(done) ~= "number" or Guidance.ownsTool(player, "Shovel") then
@@ -90,14 +99,7 @@ function Guidance.wantsShovel(player: Player): boolean
 		return false
 	end
 	-- Когда у ног осталось только разобрать кучи, не отвлекать игрока поездкой в сарай.
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then
-		local zone = zoneConfig.zoneAt(root.Position.X, root.Position.Z)
-		if zone and ZoneProgress.read(zone.Name).waitingForPiles then
-			return false
-		end
-	end
-	return true
+	return not waitingHere(player)
 end
 
 -- Выбор живёт только на клиенте. Покупка по-прежнему требует подхода к полке в сарае.
@@ -124,6 +126,13 @@ function Guidance.shedGoal(player: Player): string?
 		local step = if typeof(done) == "number" then config.Onboarding[done + 1] else nil
 		if step and (step.Id == "Collect" or step.Id == "Sell") then
 			return nil
+		end
+		-- Как и карточка Full, откладываем полку для куч в зоне задания или игрока. Звезда остаётся.
+		if workspace:GetAttribute("HouseOrder") == "Full" then
+			local taskZone = step and step.Zone
+			if (taskZone and ZoneProgress.read(taskZone).waitingForPiles) or waitingHere(player) then
+				return nil
+			end
 		end
 		if wanted == "Vacuum" and Guidance.trialReady(player) then
 			return wanted

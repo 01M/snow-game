@@ -127,7 +127,6 @@ Config.Tools = {
 	{
 		Id = "Shovel",
 		Price = 68,
-		Sway = true,
 		Range = 5,
 		HalfAngle = 40,
 		MeltRate = 0.12,

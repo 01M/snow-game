@@ -2,8 +2,7 @@
 -- Удержание: зажал — BlowState(true, направление взгляда) и повтор каждые BlowAimInterval (это же keepalive),
 -- отпустил — BlowState(false). Клик (Mode "click"): каждое нажатие — ToolClick(направление), не чаще Cooldown.
 -- Рука (Config.BareTool) — не предмет: работает, когда в руках ничего нет, нажатия ловит UserInputService.
--- Лопата при работе проигрывает цикл копания (ShovelSwing), другие Sway-инструменты покачиваются —
--- только локально, через RightGrip.C1. У препятствий отводим даже выключенный инструмент.
+-- ToolMotion ведёт позы всей бригады и местную поправку у препятствий.
 -- Всё остальное (куплен ли инструмент, конус, рюкзак) проверяет сервер.
 -- На сенсорных экранах есть своя кнопка «Убирать» (PlayerGui.ToolTouchGui) с иконкой инструмента в руках или Руки:
 -- тап по экрану там ещё и крутит камеру. В Studio её можно показать атрибутом workspace DebugTouchButton = true.
@@ -20,7 +19,7 @@ local blowState = remotes:WaitForChild("BlowState")
 local toolClick = remotes:WaitForChild("ToolClick")
 -- Что держим сейчас — для звука инструментов (ToolSfxClient)
 local toolUse = require(snowGame:WaitForChild("ToolUse"))
-local RunService = game:GetService("RunService")
+local toolMotion = require(snowGame:WaitForChild("ToolMotion"))
 
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
 local player = Players.LocalPlayer
@@ -48,149 +47,7 @@ local function isClickMode(tool: Tool?): boolean
 	return cfg ~= nil and not config.getToolStats(cfg, levelsOf(cfg.Id)).Hold
 end
 
--- ============================================================
--- Покачивание модели: смещение к Grip, только визуал своего игрока
--- ============================================================
-local swayTool: Tool? = nil
-local swayHolding = false
-local swipeStart = -math.huge
-local SWIPE_TIME = 0.3
-
-local function gripWeld(): Weld?
-	local character = player.Character
-	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
-	local w = hand and hand:FindFirstChild("RightGrip")
-	return w and w:IsA("Weld") and w or nil
-end
-
--- Цикл копания лопатой (выбран Олегом 2026-11-08, короткий резкий взмах): вонзить → поддеть → бросок → покой.
--- Только визуал своего игрока: сервер срезает снег непрерывно, независимо от фаз.
--- Позы — в системе Handle (начало в перекладине D-ручки): tz вдоль черенка к ковшу, ty вверх от вогнутости,
--- pitch > 0 опускает ковш, yaw < 0 уводит ковш вправо, roll > 0 высыпает вправо. ease — как входить в позу.
-local shovelSwing = require(snowGame:WaitForChild("ShovelSwing"))
-local clearance = require(snowGame:WaitForChild("ToolClearance"))
-local SWING_INTERVAL = math.pi / 9 -- ритм комьев ShovelChunksClient
-type Pose = { t: number, tz: number, ty: number, pitch: number, yaw: number, roll: number, ease: string }
-local SWING_PERIOD = SWING_INTERVAL * 1.5
-local SWING_IMPACT = 0.32 -- доля цикла: лезвие в снегу
-local SWING_THROW = 0.64 -- доля цикла: вылетают комья
-local SWING_KEYS: { Pose } = {
-	{ t = 0, tz = 0, ty = 0, pitch = 0, yaw = 0, roll = 0, ease = "inout" },
-	{ t = 0.32, tz = 0.4, ty = -0.08, pitch = 0.1, yaw = 0, roll = 0, ease = "in" },
-	{ t = 0.58, tz = -0.15, ty = 0.18, pitch = -0.14, yaw = 0.02, roll = 0, ease = "inout" },
-	{ t = 0.74, tz = -0.05, ty = 0.28, pitch = -0.24, yaw = -0.22, roll = 0.35, ease = "out" },
-	{ t = 1, tz = 0, ty = 0, pitch = 0, yaw = 0, roll = 0, ease = "inout" },
-}
-
-local function ease(kind: string, a: number): number
-	if kind == "in" then
-		return a * a -- набирает скорость к удару
-	elseif kind == "out" then
-		return 1 - (1 - a) ^ 3 -- резкий старт броска и торможение
-	end
-	return a * a * (3 - 2 * a)
-end
-
-local function poseAt(t: number): CFrame
-	local keys = SWING_KEYS
-	for i = 2, #keys do
-		local b = keys[i]
-		if t <= b.t then
-			local a = keys[i - 1]
-			local k = ease(b.ease, math.clamp((t - a.t) / (b.t - a.t), 0, 1))
-			local function lerp(x: number, y: number): number
-				return x + (y - x) * k
-			end
-			return CFrame.new(0, lerp(a.ty, b.ty), lerp(a.tz, b.tz))
-				* CFrame.Angles(lerp(a.pitch, b.pitch), lerp(a.yaw, b.yaw), lerp(a.roll, b.roll))
-		end
-	end
-	return CFrame.identity
-end
-
-local swingStart: number? = nil -- начало текущего цикла; nil — цикл не идёт
-local swingImpactDone = false
-local swingThrowDone = false
-
--- Поза ручки в цикле копания или nil, если цикл не идёт; на переходах шлёт Impact и Throw
-local function shovelSwingPose(now: number): CFrame?
-	if not swingStart then
-		if not swayHolding then
-			return nil
-		end
-		swingStart, swingImpactDone, swingThrowDone = now, false, false
-	end
-	local t = (now - (swingStart :: number)) / SWING_PERIOD
-	if not swingImpactDone and t >= SWING_IMPACT then
-		swingImpactDone = true
-		shovelSwing.fireImpact()
-	end
-	if not swingThrowDone and t >= SWING_THROW then
-		swingThrowDone = true
-		shovelSwing.fireThrow()
-	end
-	if t >= 1 then
-		-- Взмах доигрывается до конца даже после отпускания; пока зажато — следующий сразу
-		if swayHolding then
-			swingStart, swingImpactDone, swingThrowDone = now, false, false
-			t = 0
-		else
-			swingStart = nil
-			return nil
-		end
-	end
-	local pose = poseAt(t)
-	-- События входа и броска идут в том же ритме даже при малой амплитуде.
-	return if Ui.Motion.reduced() then pose:Lerp(CFrame.identity, 0.8) else pose
-end
-
-local function swingGrip(tool: Tool): CFrame?
-	if tool ~= swayTool then
-		swingStart = nil
-		return nil
-	end
-	local offset = CFrame.identity
-	local now = os.clock()
-	if tool:GetAttribute("SnowToolId") == "Shovel" then
-		-- Поза задана в системе Handle: Handle = рука·C0·C1⁻¹, поэтому C1 = поза⁻¹·Grip
-		local pose = shovelSwingPose(now)
-		return if pose then pose:Inverse() * tool.Grip else tool.Grip
-	end
-	swingStart = nil
-	if swayHolding then
-		-- Мягкое покачивание, пока зажато
-		offset = CFrame.new(math.sin(now * 9) * 0.08, math.abs(math.sin(now * 9)) * 0.08, 0)
-			* CFrame.Angles(math.sin(now * 9) * 0.12, 0, 0)
-	end
-	local st = (now - swipeStart) / SWIPE_TIME
-	if st >= 0 and st < 1 then
-		-- Взмах: вперёд-вниз и обратно
-		local k = math.sin(st * math.pi)
-		offset = CFrame.new(0, k * 0.35, k * 0.45) * CFrame.Angles(k * 0.5, 0, 0)
-	end
-	return tool.Grip * offset
-end
-
-RunService:BindToRenderStep("SnowToolPose", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local character = player.Character
-	local tool = character and character:FindFirstChildOfClass("Tool")
-	local weld = tool and gripWeld()
-	if not character or not tool or not weld then
-		swingStart = nil
-		clearance.reset()
-		return
-	end
-	clearance.apply(character, tool, weld, swingGrip(tool), dt)
-end)
-
-local function setSway(tool: Tool?, holding: boolean)
-	if tool and toolCfgOf(tool) and toolCfgOf(tool).Sway then
-		swayTool = tool
-		swayHolding = holding
-	else
-		swayHolding = false
-	end
-end
+toolMotion.start()
 
 local blowing = false
 local blowGen = 0 -- чтобы при быстром вкл/выкл не запускалось два цикла
@@ -269,20 +126,16 @@ local function press(tool: Tool?)
 		if not tool then
 			checkFirstTap()
 		end
-		if cfg.Sway then
-			swayTool = tool
-			swipeStart = now
-		end
+		toolMotion.press(tool)
 		return
 	end
 	setBlowing(true)
 	toolUse.setHeld(toolCfgOf(tool).Id)
-	setSway(tool, true)
+	toolMotion.press(tool)
 end
 
-local function release(tool: Tool?)
+local function release()
 	setBlowing(false)
-	setSway(tool, false)
 end
 
 local function hookTool(tool: Instance)
@@ -293,20 +146,8 @@ local function hookTool(tool: Instance)
 	tool.Activated:Connect(function()
 		press(tool)
 	end)
-	tool.Deactivated:Connect(function()
-		release(tool)
-	end)
-	tool.Equipped:Connect(function()
-		setSway(tool, false)
-	end)
-	tool.Unequipped:Connect(function()
-		setBlowing(false)
-		setSway(tool, false)
-		clearance.reset()
-		if swayTool == tool then
-			swayTool = nil
-		end
-	end)
+	tool.Deactivated:Connect(release)
+	tool.Unequipped:Connect(release)
 	tool.Destroying:Connect(function()
 		hooked[tool] = nil
 	end)
@@ -324,10 +165,7 @@ player.CharacterAdded:Connect(function(character)
 	watch(character)
 	watch(player:WaitForChild("Backpack"))
 end)
-player.CharacterRemoving:Connect(function()
-	clearance.reset()
-	swingStart, swayTool, swayHolding = nil, nil, false
-end)
+player.CharacterRemoving:Connect(release)
 if player.Character then
 	watch(player.Character)
 end
@@ -442,7 +280,7 @@ local heldTool: Tool? = nil
 
 local function releaseHeld()
 	if heldInput then
-		release(heldTool)
+		release()
 	end
 	useLabel.BackgroundColor3 = Ui.Color.night
 	picture.BackgroundColor3 = Ui.Color.goldLight
@@ -455,7 +293,6 @@ local function stopUse()
 	releaseHeld()
 	-- Tool.Activated от мыши не устанавливает heldInput.
 	setBlowing(false)
-	swayHolding = false
 end
 
 local function updateAvailability()

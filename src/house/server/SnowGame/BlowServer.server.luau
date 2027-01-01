@@ -452,6 +452,9 @@ local rateWindow: { [Player]: { start: number, count: number } } = {}
 local aimDirs: { [Player]: Vector3 } = {}
 -- Инструмент, которым игрок сейчас убирает (для проверки, что он всё ещё в руках); у Руки его нет
 local blowTools: { [Player]: Tool } = {}
+-- Observers animate the equipped instance (the character for bare hands).
+-- Retain the start time on release so even a tap within one replication frame is visible.
+local working: { [Player]: Instance } = {}
 
 -- Чем игрок убирает: свой Tool с SnowToolId из Config.Tools или выданная ему пробная машина.
 -- Пустые руки — Рука (Config.BareTool): Tool = nil, конфиг есть. Нечем убирать — nil, nil.
@@ -546,6 +549,11 @@ local function updateZoneScore(zone)
 end
 
 local function stopBlowing(player: Player)
+	local subject = working[player]
+	if subject then
+		subject:SetAttribute("SnowWorking", nil)
+		working[player] = nil
+	end
 	blowingPlayers[player] = nil
 	blowTools[player] = nil
 	PileServer.release(player)
@@ -592,9 +600,18 @@ blowState.OnServerEvent:Connect(function(player: Player, isBlowing: any, aim: an
 		stopBlowing(player)
 		return
 	end
-	if blowTools[player] ~= tool then
+	local subject = tool or player.Character
+	if not subject then
+		return
+	end
+	if blowTools[player] ~= tool or (working[player] and working[player] ~= subject) then
 		-- Сменил инструмент на ходу: гасим старый
 		stopBlowing(player)
+	end
+	if not working[player] then
+		working[player] = subject
+		subject:SetAttribute("SnowWorkStart", workspace:GetServerTimeNow())
+		subject:SetAttribute("SnowWorking", true)
 	end
 
 	blowTools[player] = tool
@@ -602,6 +619,7 @@ blowState.OnServerEvent:Connect(function(player: Player, isBlowing: any, aim: an
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	working[player] = nil
 	blowingPlayers[player] = nil
 	aimDirs[player] = nil
 	rateWindow[player] = nil
@@ -935,6 +953,7 @@ RunService.Heartbeat:Connect(function()
 			or not character
 			or not toolCfg
 			or tool ~= blowTools[player]
+			or working[player] ~= (tool or character)
 			or not isHoldMode(player, toolCfg)
 			or not humanoid
 			or humanoid.Health <= 0
@@ -972,6 +991,10 @@ toolClick.OnServerEvent:Connect(function(player: Player, aim: any)
 		return
 	end
 	lastClick[player] = now
+	local subject = tool or character
+	if subject then
+		subject:SetAttribute("SnowWorkStart", workspace:GetServerTimeNow())
+	end
 	if typeof(aim) == "Vector3" and aim == aim then
 		local m = aim.Magnitude
 		if m > 0.9 and m < 1.1 then

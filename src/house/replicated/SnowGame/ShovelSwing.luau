@@ -1,8 +1,6 @@
 --!strict
--- ShovelSwing: связь анимации копания лопатой (ToolClient) с комьями, звуком и толчком камеры (ShovelChunksClient).
--- Только клиент и только своя лопата. ToolClient проигрывает цикл «вонзить → поддеть → бросок → покой»
--- и сообщает два момента: Impact (лезвие вошло в снег — звук лезвия и толчок камеры) и Throw (бросок — комья
--- и мягкий шорох). Анимация только визуальная: сервер срезает снег непрерывно, 15 раз в секунду (MeltTickRate).
+-- Клиент сообщает ShovelChunksClient о двух фазах взмаха каждой видимой лопаты.
+-- Impact — вход лезвия, Throw — бросок. Срез снега по-прежнему определяет сервер.
 local ShovelSwing = {}
 
 local impactEvent = Instance.new("BindableEvent")
@@ -11,12 +9,12 @@ local throwEvent = Instance.new("BindableEvent")
 ShovelSwing.Impact = impactEvent.Event
 ShovelSwing.Throw = throwEvent.Event
 
-function ShovelSwing.fireImpact()
-	impactEvent:Fire()
+function ShovelSwing.fireImpact(owner: Player)
+	impactEvent:Fire(owner)
 end
 
-function ShovelSwing.fireThrow()
-	throwEvent:Fire()
+function ShovelSwing.fireThrow(owner: Player)
+	throwEvent:Fire(owner)
 end
 
 return ShovelSwing

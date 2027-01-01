@@ -10,8 +10,7 @@
 -- стриминге). EditableMesh не используется: его бюджет памяти общий со снегом SnowMeshClient. Нет шаблонов — шары.
 -- В Studio, на ходу: атрибут workspace DebugShovelFxOld = true — старый эффект (клубы SnowParticles),
 -- DebugShovelShake — сила толчка камеры в градусах (0 — выключен), DebugShovelLite = true до Play — облегчённый режим.
--- Своя лопата идёт по циклу копания (ShovelSwing): на ударе лезвия — звук входа и толчок камеры, на броске — комья
--- и шорох. Чужие лопаты бросают по таймеру SWING_INTERVAL.
+-- Все лопаты следуют своему циклу ShovelSwing. На ударе лезвия слышен вход в снег, на броске — шорох комьев.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,7 +21,6 @@ local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config")) :: any
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig")) :: any
 local blowParticles = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticles") :: RemoteEvent
--- Цикл копания своей лопатой (ToolClient): комья ждут броска, толчок камеры — удара лезвия
 local shovelSwing = require(snowGame:WaitForChild("ShovelSwing")) :: any
 
 local cutSurface = require(snowGame:WaitForChild("CutSurface"))
@@ -34,7 +32,6 @@ local POOL_SIZE = 24 -- разрешённый максимум (Олег)
 local POOL_SIZE_LITE = 12
 local TEMPLATES_NAME = "ShovelChunkTemplates" -- модель в Workspace с MeshPart-формами комьев (импорт из blender/exports/snow_chunks)
 
-local SWING_INTERVAL = math.pi / 9 -- как покачивание лопаты в ToolClient: пик |sin(t × 9)|
 local GRAVITY = 55 -- studs/с², сильнее обычного: комья тяжёлые и падают быстро
 local ARC_HEIGHT = NumberRange.new(1.0, 1.5)
 local SPEED_H = NumberRange.new(3, 5) -- studs/с по горизонтали
@@ -465,19 +462,13 @@ local function groundAt(x: number, z: number): number
 	return height
 end
 
-local function isShovel(player: Player): boolean
+local function equippedShovel(player: Player): Tool?
 	local character = player.Character
 	local tool = character and character:FindFirstChildOfClass("Tool")
-	return tool ~= nil and tool:GetAttribute("SnowToolId") == SHOVEL_ID
+	return if tool and tool:GetAttribute("SnowToolId") == SHOVEL_ID then tool else nil
 end
 
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	return if root and root:IsA("BasePart") then root else nil
-end
-
-type Swing = { last: number, points: { Vector3 }, fresh: number, at: Vector3? }
+type Swing = { tool: Tool, points: { Vector3 }, fresh: number }
 local swings: { [Player]: Swing } = {}
 
 Players.PlayerRemoving:Connect(function(p)
@@ -487,18 +478,8 @@ end)
 
 local lastHeavy = false -- был ли последний свой взмах тяжёлым: сила толчка на следующем ударе
 
-local function throw(blower: Player, points: { Vector3 })
+local function throw(blower: Player, root: BasePart, points: { Vector3 })
 	local own = blower == localPlayer
-	local root = rootOf(blower)
-	if not root then
-		return
-	end
-	if not own then
-		local camera = workspace.CurrentCamera
-		if (camera.CFrame.Position - root.Position).Magnitude > (if lite then 24 else OTHER_DISTANCE) then
-			return
-		end
-	end
 
 	-- Тяжёлый взмах — в глубоком снегу и сугробах (точек за взмах почти всегда поровну: до 4 за тик)
 	local reduced = motion.reduced()
@@ -569,11 +550,7 @@ local function throw(blower: Player, points: { Vector3 })
 		if heavy and not lite then 3 else 1
 	)
 
-	-- Звук броска: мягкий шорох, хруст чуть позже и только в глубоком снегу. Вход лезвия у своей лопаты
-	-- звучит на ударе (ShovelSwing.Impact), у чужих — здесь же, их цикла копания не видно
-	if not own then
-		playLayer("blade", bladeAt, own)
-	end
+	-- Вход лезвия звучит на Impact. На броске слышен шорох, а в глубоком снегу ещё и хруст.
 	playLayer("scrape", bladeAt, own)
 	if heavy then
 		task.delay(rng:NextNumber(CRUNCH_DELAY.Min, CRUNCH_DELAY.Max), playLayer, "crunch", bladeAt, own)
@@ -586,42 +563,81 @@ end
 
 local FRESH_TIME = 0.6 -- точки среза старше этого уже не свои: лопата не в снегу
 
--- Удар лезвия своей лопаты: звук входа в снег и толчок камеры, только если она сейчас режет снег
-shovelSwing.Impact:Connect(function()
-	local swing = swings[localPlayer]
-	if not swing or not swing.at or #swing.points == 0 or os.clock() - swing.fresh >= FRESH_TIME or useOldFx() then
+-- Оба маркера требуют свежего серверного среза именно этой лопатой.
+local function freshSwing(owner: Player): (Swing?, BasePart?)
+	local swing = swings[owner]
+	if not swing or #swing.points == 0 then
+		return nil, nil
+	end
+	local character = owner.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local camera = workspace.CurrentCamera
+	if
+		os.clock() - swing.fresh >= FRESH_TIME
+		or useOldFx()
+		or workspace:GetAttribute("MatchState") == "finished"
+		or equippedShovel(owner) ~= swing.tool
+		or not humanoid
+		or humanoid.Health <= 0
+		or not root
+		or not root:IsA("BasePart")
+		or (
+			owner ~= localPlayer
+			and (
+				not camera
+				or (camera.CFrame.Position - root.Position).Magnitude > (if lite then 24 else OTHER_DISTANCE)
+			)
+		)
+	then
+		table.clear(swing.points)
+		return nil, nil
+	end
+	return swing, root
+end
+
+shovelSwing.Impact:Connect(function(owner: Player)
+	local swing = freshSwing(owner)
+	if not swing then
 		return
 	end
-	burst(cutSurface.contact(swing.at) + Vector3.yAxis * 0.12, 1, if lite then 1 else 3)
-	playLayer("blade", swing.at, true)
-	shakeAmp = shakeDegrees() * (if lastHeavy then 1 else 0.6)
-	shakeStart = os.clock()
+	local at = swing.points[#swing.points]
+	local own = owner == localPlayer
+	burst(cutSurface.contact(at) + Vector3.yAxis * 0.12, 1, if lite then 1 else 3)
+	playLayer("blade", at, own)
+	if own then
+		shakeAmp = shakeDegrees() * (if lastHeavy then 1 else 0.6)
+		shakeStart = os.clock()
+	end
 end)
 
-shovelSwing.Throw:Connect(function()
-	local swing = swings[localPlayer]
-	if not swing or #swing.points == 0 then
-		return
+shovelSwing.Throw:Connect(function(owner: Player)
+	local swing, root = freshSwing(owner)
+	if swing and root then
+		throw(owner, root, swing.points)
+		table.clear(swing.points)
 	end
-	if os.clock() - swing.fresh < FRESH_TIME and isShovel(localPlayer) and not useOldFx() then
-		swing.last = os.clock()
-		throw(localPlayer, swing.points)
-	end
-	swing.points = {}
 end)
 
 blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknown, points: { unknown })
 	if useOldFx() or typeof(blower) ~= "Instance" or not blower:IsA("Player") or type(points) ~= "table" then
 		return
 	end
-	if not isShovel(blower) then
+	local tool = equippedShovel(blower)
+	if not tool then
 		return
 	end
 	local swing = swings[blower]
-	if not swing then
-		local created: Swing = { last = -math.huge, points = {}, fresh = -math.huge }
+	if not swing or swing.tool ~= tool then
+		local created: Swing = { tool = tool, points = {}, fresh = -math.huge }
 		swing = created
-		swings[blower] = swing
+		swings[blower] = created
+		-- Даже быстрое снятие и повторное надевание той же лопаты прерывает взмах.
+		tool:GetPropertyChangedSignal("Parent"):Once(function()
+			if swings[blower] == created then
+				swings[blower] = nil
+			end
+		end)
 	end
 	local now = os.clock()
 	if now - swing.fresh >= FRESH_TIME then
@@ -629,22 +645,12 @@ blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknow
 	end
 	for _, p in points do
 		if typeof(p) == "Vector3" then
-			swing.at = p
 			if #swing.points == MAX_SAMPLES then
 				table.remove(swing.points, 1)
 			end
 			table.insert(swing.points, p)
+			swing.fresh = now
 		end
-	end
-	swing.fresh = now
-	-- Свою лопату бросает ShovelSwing.Throw в фазе броска, чужие — таймер
-	if blower == localPlayer then
-		return
-	end
-	if now - swing.last >= SWING_INTERVAL and #swing.points > 0 then
-		swing.last = now
-		throw(blower, swing.points)
-		swing.points = {}
 	end
 end)
 

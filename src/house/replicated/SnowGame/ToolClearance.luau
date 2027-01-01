@@ -109,7 +109,7 @@ local function wallDistance(start: Vector3, forward: Vector3, reach: number): (n
 	return 0, normal * ((GAP - distance) * math.max(0, -normal:Dot(forward)))
 end
 
-local function corrected(character: Model, joint: CFrame, pose: CFrame, dt: number): CFrame
+local function corrected(character: Model, joint: CFrame, pose: CFrame, dt: number, id: string): CFrame
 	local camera = workspace.CurrentCamera
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if
@@ -126,6 +126,21 @@ local function corrected(character: Model, joint: CFrame, pose: CFrame, dt: numb
 	-- Handle * C1 == hand * C0. Cast horizontally to avoid the floor, snow
 	-- and stairs even when the shovel is scraping downwards.
 	local handle = joint * pose:Inverse()
+	-- Roblox hides the arms in first person. Frame the shaft from the
+	-- bottom right instead of leaving a floating D grip over the cut.
+	local head = character:FindFirstChild("Head")
+	if head and head:IsA("BasePart") and head.LocalTransparencyModifier > 0.95 then
+		local relative = root.CFrame:ToObjectSpace(handle)
+		if id == "Shovel" then
+			relative = CFrame.new(relative.Position + Vector3.new(1.12, 0.08, 1.8))
+				* CFrame.Angles(0.09, -0.12, 0)
+				* relative.Rotation
+		else
+			relative += Vector3.new(0, 0, 0.8)
+		end
+		handle = root.CFrame * relative
+		pose = handle:Inverse() * joint
+	end
 	local reach = (handle:PointToWorldSpace(tip) - root.Position) * FLAT
 	local length = reach.Magnitude
 	if length < 0.2 or length > 10 then
@@ -172,7 +187,8 @@ function ToolClearance.apply(character: Model, tool: Tool, weld: Weld, animated:
 		size = Vector3.new(width, 0.7, 0.08)
 		params.ExcludeInstances = { character }
 	end
-	local pose = corrected(character, hand.CFrame * weld.C0, animated or original, dt)
+	local pose =
+		corrected(character, hand.CFrame * weld.C0, animated or original, dt, tool:GetAttribute("SnowToolId") :: string)
 	if weld.C1 ~= pose then
 		weld.C1 = pose
 	end

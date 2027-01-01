@@ -1,6 +1,7 @@
 --!strict
 -- Одна метка над работой, которую ещё можно сделать. Не перехватывает указатель продажи или полки.
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local storage = game:GetService("ReplicatedStorage")
 local shared = storage:WaitForChild("Shared")
 local Ui = require(shared:WaitForChild("Ui"))
@@ -9,6 +10,9 @@ local snowGame = storage:WaitForChild("SnowGame")
 local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
 local zones = zoneConfig.Zones
 local Guidance = require(snowGame:WaitForChild("Guidance"))
+local CleanupGuide = require(snowGame:WaitForChild("CleanupGuide"))
+local CrewFeedback = require(snowGame:WaitForChild("CrewFeedback"))
+local CutSurface = require(snowGame:WaitForChild("CutSurface"))
 local Routes = require(snowGame:WaitForChild("Routes"))
 local Rink = require(snowGame:WaitForChild("Rink"))
 local Toasts = require(snowGame:WaitForChild("Toasts"))
@@ -60,7 +64,7 @@ for n = 1, 9 do
 		Parent = card,
 	}, { Ui.corner(3) })
 end
-Ui.new("Frame", {
+local tip = Ui.new("Frame", {
 	Name = "Tip",
 	Position = UDim2.new(0.5, -5, 0, 50),
 	Size = UDim2.fromOffset(10, 10),
@@ -97,6 +101,80 @@ for i = 1, 2 do
 		Parent = card,
 	})
 	treads[i] = { rail = rail, fill = fill }
+end
+
+-- Reuse RouteGuide's anchor so the crew pickup hint still skips this pile.
+-- The two small edge marks are local, depth-tested and leave the cut unobstructed.
+local strokes = {}
+for _, side in { -1, 1 } do
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Parent, b.Parent = point, point
+	local function line(color: Color3, offset: number)
+		local beam = Instance.new("Beam")
+		beam.Name = "CleanupEdge"
+		beam.Enabled = false
+		beam.Attachment0, beam.Attachment1 = a, b
+		beam.Segments = 1
+		beam.FaceCamera = true
+		beam.LightInfluence = 0
+		beam.Transparency = NumberSequence.new(0.08)
+		beam.Color = ColorSequence.new(color)
+		beam.ZOffset = offset
+		beam.Parent = a
+		return beam
+	end
+	table.insert(
+		strokes,
+		{ side = side, a = a, b = b, border = line(Ui.Color.night, 0), ink = line(Ui.Color.gold, 0.012) }
+	)
+end
+
+local wasNear, near = false, false
+local closeTarget: Vector3? = nil
+local lastCut = -math.huge
+local cuts = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticles") :: RemoteEvent
+local listen = cuts.OnClientEvent:Connect(function(owner: Player)
+	if owner == player then
+		lastCut = os.clock()
+	end
+end)
+
+local function closeMode(target: Vector3, distance: number, progress: number?, pile: boolean): string
+	-- Cutting hides the marks briefly without losing the one-stud return margin.
+	local same = closeTarget ~= nil and CrewFeedback.samePile(target, closeTarget)
+	local mode, close = CleanupGuide.mode(distance, progress, pile, same, os.clock() - lastCut)
+	closeTarget = if close then target else nil
+	return mode
+end
+
+local function markEdges(target: Vector3, pile: boolean, halfWidth: number?): boolean
+	local radius: number? = nil
+	if pile then
+		local piles = yard:FindFirstChild("Piles")
+		local part = piles and CleanupGuide.pile(target, piles:GetChildren())
+		if not part then
+			return false
+		end
+		target, radius = part.Position, part.Size.X / 2
+	elseif not CutSurface.height(target) then
+		return false
+	end
+	point.WorldPosition = target
+	marker.Size = UDim2.fromOffset(24, 18)
+	for _, s in strokes do
+		s.a.WorldPosition, s.b.WorldPosition =
+			CleanupGuide.stroke(target, s.side, halfWidth, radius, CutSurface.height, zoneConfig.groundAt)
+	end
+	near = true
+	return true
+end
+
+local function reveal(beam: Beam, wide: number, narrow: number)
+	beam.Enabled = near
+	if near then
+		beam.Width0, beam.Width1 = 0, 0
+		Ui.Motion.tween(beam, 0.14, { Width0 = wide, Width1 = narrow })
+	end
 end
 
 local function pinpoint(target: Vector3, key: string, range: number): boolean
@@ -136,7 +214,7 @@ local function rinkLane(pos: Vector3): boolean
 end
 
 -- Дать команде закончить самой. Если счёт не менялся четыре секунды, указать
--- ближайший настоящий остаток. Вблизи освобождаем обзор, дальний не перекрывает маршрут.
+-- ближайший настоящий остаток. Вблизи оставляем только засечки по краям.
 local tails: { [string]: { score: number, changed: number } } = {}
 local function lastPatch(pos: Vector3, only: string?): boolean
 	local nearest: Vector3? = nil
@@ -149,7 +227,16 @@ local function lastPatch(pos: Vector3, only: string?): boolean
 		local zone = yard:FindFirstChild(def.Name)
 		local target = zone and zone:GetAttribute("CleanupTarget")
 		local score = zone and zone:FindFirstChild("Score")
-		if not zone or typeof(target) ~= "Vector3" or not score or not score:IsA("IntValue") then
+		local state = zone and zone:FindFirstChild("State")
+		if
+			not zone
+			or typeof(target) ~= "Vector3"
+			or not score
+			or not score:IsA("IntValue")
+			or not state
+			or not state:IsA("StringValue")
+			or state.Value ~= "active"
+		then
 			tails[def.Name] = nil
 			continue
 		end
@@ -163,8 +250,12 @@ local function lastPatch(pos: Vector3, only: string?): boolean
 			end
 		end
 	end
-	if not nearest or distance < 6 then
+	if not nearest then
 		return false
+	end
+	local mode = closeMode(nearest, distance, nil, pile)
+	if mode ~= "card" then
+		return mode == "edges" and markEdges(nearest, pile, nil)
 	end
 	return pinpoint(nearest, if pile then "Hud.LastPile" else "Hud.LastSnow", 105)
 end
@@ -179,6 +270,7 @@ local function show(): boolean
 		not hud
 		or not hud:IsA("ScreenGui")
 		or not hud.Enabled
+		or GuiService.MenuIsOpen
 		or not root
 		or not root:IsA("BasePart")
 		or workspace:GetAttribute("MatchState") ~= "playing"
@@ -253,7 +345,14 @@ local function show(): boolean
 				and not hasTracks
 			then Vector3.new(route.center + Routes.offset(route, previewZ), 1, previewZ)
 			else gap
-		if (target - pos).Magnitude < 8 then
+		local mode = closeMode(target, (target - pos).Magnitude, progress, pile)
+		if mode == "edges" then
+			local center, width = CleanupGuide.row(target, route.halfWidth, zone:GetAttribute("RouteSpan"))
+			if markEdges(if pile then target else center, pile, width) then
+				return true
+			end
+		end
+		if mode ~= "card" then
 			continue
 		end
 		-- Не дублируем заголовок карточки HUD. При пропуске оставляем точную подсказку.
@@ -292,8 +391,18 @@ local function show(): boolean
 end
 
 while workspace:GetAttribute("MatchState") ~= "finished" do
+	near = false
 	marker.Enabled = show()
+	if near ~= wasNear then
+		card.Visible, tip.Visible = not near, not near
+		for _, s in strokes do
+			reveal(s.border, 0.14, 0.065)
+			reveal(s.ink, 0.09, 0.025)
+		end
+		wasNear = near
+	end
 	task.wait(0.25)
 end
+listen:Disconnect()
 marker:Destroy()
 point:Destroy()

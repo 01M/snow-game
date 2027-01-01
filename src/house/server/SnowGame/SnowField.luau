@@ -293,6 +293,39 @@ function SnowField:remove(i: number, amount: number, capacity: number): number
 	return removed
 end
 
+-- При заполнении рюкзака может остаться доля меньше шага SnowSync.
+function SnowField:visibleAt(i: number): boolean
+	return quant(self, self.h[i]) > 0
+end
+
+-- Подсказка на последних 5%. У одного среза есть ширина, поэтому
+-- предпочтительнее центр оставшейся полосы, чем один высокий угол.
+-- На расстоянии 12 studs участок должен быть вдвое плотнее.
+function SnowField:cleanupPatch(origin: Vector3): (number?, number)
+	local h, nz = self.h, self.nz
+	local best, score = nil, 0
+	for i, height in h do
+		if height <= 0 or not self:visibleAt(i) then
+			continue
+		end
+		local row = (i - 1) % nz
+		local depth = height * 2 + (h[i - nz] or 0) + (h[i + nz] or 0)
+		if row > 0 then
+			depth += h[i - 1]
+		end
+		if row < nz - 1 then
+			depth += h[i + 1]
+		end
+		local dx = self.x0 + ((i - 1) // nz) * self.res - origin.X
+		local dz = self.z0 + row * self.res - origin.Z
+		local rank = depth / (1 + math.sqrt(dx * dx + dz * dz) / 12)
+		if rank > score then
+			best, score = i, rank
+		end
+	end
+	return best, score
+end
+
 function SnowField:clear()
 	for i in self.h do
 		if self.h[i] > 0 then

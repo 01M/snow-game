@@ -55,6 +55,7 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 		local patches = 2 ^ PATCH_COUNT - 1
 		local first, second = 0, 0
 		local gap: Vector3? = nil
+		local span: Vector2? = nil
 		local pileGap: Vector3? = nil
 		for _, row in rows do
 			local worst, index = 0, 0
@@ -84,6 +85,15 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 				if not gap then
 					local track = math.ceil(index / trackWidth)
 					gap = Vector3.new(route.tracks[track] + row.offset, 1, row.z)
+					-- The distant card stays on the lane. Up close, frame only its uncleared cells.
+					local left, right = math.huge, -math.huge
+					for j = 1, trackWidth do
+						if field.h[row.indices[(track - 1) * trackWidth + j]] > CLEAR_DEPTH then
+							local x = gap.X - route.halfWidth + j - 1
+							left, right = math.min(left, x), math.max(right, x)
+						end
+					end
+					span = Vector2.new(left, right)
 				end
 			else
 				complete += 1
@@ -111,6 +121,7 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 		done = mask == 7
 		local percent = if done then 100 else math.min(99, math.floor(100 * complete / #rows))
 		folder:SetAttribute("RouteGap", gap or pileGap)
+		folder:SetAttribute("RouteSpan", if percent >= 75 then span else nil)
 		folder:SetAttribute("RoutePile", if not gap and pileGap then true else nil)
 		folder:SetAttribute("RoutePercent", percent)
 		-- Колеи показывают срез поля. Кучи и возможность проезда по-прежнему проверяем для всего пути.

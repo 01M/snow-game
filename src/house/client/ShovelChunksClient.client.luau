@@ -24,6 +24,7 @@ local blowParticles = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticl
 local shovelSwing = require(snowGame:WaitForChild("ShovelSwing")) :: any
 
 local cutSurface = require(snowGame:WaitForChild("CutSurface"))
+local cutFeedback = require(snowGame:WaitForChild("CutFeedback"))
 local motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local localPlayer = Players.LocalPlayer
 
@@ -377,7 +378,7 @@ task.spawn(function()
 	end
 end)
 
-local function playLayer(name: string, at: Vector3, own: boolean)
+local function playLayer(name: string, at: Vector3, own: boolean, pressure: number?)
 	local layer = LAYERS[name]
 	local now = os.clock()
 	local priority = layer.priority + (if own then 10 else 0)
@@ -407,7 +408,14 @@ local function playLayer(name: string, at: Vector3, own: boolean)
 	local s = voice.sound
 	s:Stop()
 	s.SoundId = "rbxassetid://" .. layer.ids[index]
-	s.PlaybackSpeed = rng:NextNumber(PITCH.Min, PITCH.Max)
+	-- У входа лезвия толщина слоя задаёт тон в прежнем диапазоне.
+	-- У остальных слоёв сохраняем полный случайный разброс.
+	local pitch = rng:NextNumber(PITCH.Min, PITCH.Max)
+	if pressure then
+		local target = PITCH.Max - (PITCH.Max - PITCH.Min) * pressure
+		pitch += (target - pitch) * 0.7
+	end
+	s.PlaybackSpeed = pitch
 	s.Volume = volume
 	s.TimePosition = 0
 	voice.att.WorldPosition = at
@@ -459,7 +467,7 @@ local function equippedShovel(player: Player): Tool?
 	return if tool and tool:GetAttribute("SnowToolId") == SHOVEL_ID then tool else nil
 end
 
-type Swing = { tool: Tool, points: { Vector3 }, fresh: number }
+type Swing = { tool: Tool, points: { Vector3 }, fresh: number, pressure: number, heavy: boolean, impactHeavy: boolean? }
 local swings: { [Player]: Swing } = {}
 
 Players.PlayerRemoving:Connect(function(p)
@@ -467,18 +475,10 @@ Players.PlayerRemoving:Connect(function(p)
 	lastLand[p] = nil
 end)
 
-local lastHeavy = false -- был ли последний свой взмах тяжёлым: сила толчка на следующем ударе
-
-local function throw(blower: Player, root: BasePart, points: { Vector3 })
+local function throw(blower: Player, root: BasePart, points: { Vector3 }, heavy: boolean)
 	local own = blower == localPlayer
 
-	-- Тяжёлый взмах — в глубоком снегу и сугробах (точек за взмах почти всегда поровну: до 4 за тик)
 	local reduced = motion.reduced()
-	local maxH = 0
-	for _, p in points do
-		maxH = math.max(maxH, p.Y - groundAt(p.X, p.Z))
-	end
-	local heavy = maxH > config.SnowBaseDepth * 1.25
 	local count = if reduced then 1 elseif heavy then 4 else 2
 	if not own then
 		count = math.ceil(count / 2)
@@ -544,11 +544,7 @@ local function throw(blower: Player, root: BasePart, points: { Vector3 })
 	-- Вход лезвия звучит на Impact. На броске слышен шорох, а в глубоком снегу ещё и хруст.
 	playLayer("scrape", bladeAt, own)
 	if heavy then
-		task.delay(rng:NextNumber(CRUNCH_DELAY.Min, CRUNCH_DELAY.Max), playLayer, "crunch", bladeAt, own)
-	end
-
-	if own then
-		lastHeavy = heavy
+		task.delay(rng:NextNumber(CRUNCH_DELAY.Min, CRUNCH_DELAY.Max), playLayer, "crunch", bladeAt, own, nil)
 	end
 end
 
@@ -582,6 +578,7 @@ local function freshSwing(owner: Player): (Swing?, BasePart?)
 		)
 	then
 		table.clear(swing.points)
+		swing.impactHeavy = nil
 		return nil, nil
 	end
 	return swing, root
@@ -593,11 +590,13 @@ shovelSwing.Impact:Connect(function(owner: Player)
 		return
 	end
 	local at = swing.points[#swing.points]
+	-- Между ударом и броском успевает прийти следующий пакет срезов.
+	swing.impactHeavy = swing.heavy
 	local own = owner == localPlayer
 	burst(cutSurface.contact(at) + Vector3.yAxis * 0.12, 1, if lite then 1 else 3)
-	playLayer("blade", at, own)
+	playLayer("blade", at, own, swing.pressure)
 	if own then
-		shakeAmp = shakeDegrees() * (if lastHeavy then 1 else 0.6)
+		shakeAmp = shakeDegrees() * (if swing.heavy then 1 else 0.6)
 		shakeStart = os.clock()
 	end
 end)
@@ -605,12 +604,13 @@ end)
 shovelSwing.Throw:Connect(function(owner: Player)
 	local swing, root = freshSwing(owner)
 	if swing and root then
-		throw(owner, root, swing.points)
+		throw(owner, root, swing.points, if swing.impactHeavy ~= nil then swing.impactHeavy else swing.heavy)
+		swing.impactHeavy = nil
 		table.clear(swing.points)
 	end
 end)
 
-blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknown, points: { unknown })
+blowParticles.OnClientEvent:Connect(function(blower: unknown, _: unknown, points: { unknown }, peakDepth: unknown)
 	if useOldFx() or typeof(blower) ~= "Instance" or not blower:IsA("Player") or type(points) ~= "table" then
 		return
 	end
@@ -618,9 +618,13 @@ blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknow
 	if not tool then
 		return
 	end
+	local pressure, heavy = cutFeedback.measure(points, peakDepth)
+	if pressure == 0 then
+		return
+	end
 	local swing = swings[blower]
 	if not swing or swing.tool ~= tool then
-		local created: Swing = { tool = tool, points = {}, fresh = -math.huge }
+		local created: Swing = { tool = tool, points = {}, fresh = -math.huge, pressure = 0, heavy = false }
 		swing = created
 		swings[blower] = created
 		-- Даже быстрое снятие и повторное надевание той же лопаты прерывает взмах.
@@ -633,7 +637,11 @@ blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknow
 	local now = os.clock()
 	if now - swing.fresh >= FRESH_TIME then
 		table.clear(swing.points)
+		swing.impactHeavy = nil
 	end
+	-- На ударе берём последний подтверждённый контакт. Точки старее него
+	-- нужны лишь для распределения комьев вдоль траектории лезвия.
+	swing.pressure, swing.heavy = pressure, heavy
 	for _, p in points do
 		if typeof(p) == "Vector3" then
 			if #swing.points == MAX_SAMPLES then

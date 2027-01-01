@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local blowParticles = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticles")
 local cutSurface = require(snowGame:WaitForChild("CutSurface"))
+local cutFeedback = require(snowGame:WaitForChild("CutFeedback"))
 local motion = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui")).Motion
 local lite = require(snowGame:WaitForChild("ToolUse")).isLite()
 local rng = Random.new()
@@ -107,7 +108,7 @@ spray.VelocityInheritance = 0.72
 spray.Lifetime = NumberRange.new(0.34, 0.48)
 spray.Speed = NumberRange.new(13.5, 16)
 
-local function discharge(tool: Tool, dense: boolean, samples: number)
+local function discharge(tool: Tool, dense: boolean, samples: number, pressure: number)
 	local handle = tool:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then
 		return
@@ -120,13 +121,11 @@ local function discharge(tool: Tool, dense: boolean, samples: number)
 	local mist = jet:FindFirstChild("Discharge") :: ParticleEmitter
 	local bits = jet:FindFirstChild("Spray") :: ParticleEmitter
 	if not dense then
-		mist:Emit(if samples > 1 then 2 else 1)
+		mist:Emit(if samples > 1 and pressure > 0.45 then 2 else 1)
 		bits:Emit(1)
 		return
 	end
-	-- Сервер даёт до четырёх затронутых точек. При дочистке одной-двух струя редеет.
-	mist.Rate = 14 + 10 * samples
-	bits.Rate = 5 + 6 * samples
+	mist.Rate, bits.Rate = cutFeedback.discharge(samples, pressure)
 	-- Перекрываем зазор между серверными срезами. Одна короткая задача на всю струю.
 	jet:SetAttribute("Until", os.clock() + 0.115)
 	if mist.Enabled then
@@ -186,7 +185,7 @@ Players.PlayerRemoving:Connect(function(p)
 	lastCut[p] = nil
 end)
 
-blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
+blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points, peakDepth)
 	if
 		typeof(blower) ~= "Instance"
 		or not blower:IsA("Player")
@@ -230,6 +229,7 @@ blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
 	local intake = if nozzle and nozzle:IsA("BasePart") then nozzle.Position else nozzlePos
 	local hand = id == "Hand"
 	local goal = if hand then root.Position elseif id == "Blower" then nozzlePos else intake
+	local pressure = cutFeedback.measure(points, peakDepth)
 	local limit = if reduced or not own then 1 elseif lite then 2 else 4
 	for index = 1, math.min(#points, limit) do
 		local point = points[index]
@@ -238,9 +238,9 @@ blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
 		end
 		local start = cutSurface.contact(point) + Vector3.yAxis * rng:NextNumber(0.05, 0.11)
 		if index == 1 and tool and id == "Vacuum" and not reduced then
-			discharge(tool, own and not lite, math.min(4, #points))
+			discharge(tool, own and not lite, math.min(4, #points), pressure)
 		end
-		if index == 1 or (index == 3 and hand) then
+		if index == 1 or (index == 3 and hand and pressure > 0.45) then
 			lift(start, goal, hand)
 		end
 		if reduced then
@@ -248,7 +248,7 @@ blowParticles.OnClientEvent:Connect(function(blower, nozzlePos, points)
 		elseif id == "Vacuum" or old then
 			suction(start, goal)
 		else
-			toss(start, goal, hand, if own and hand then 2 else 1)
+			toss(start, goal, hand, if own and hand and pressure > 0.45 then 2 else 1)
 		end
 	end
 end)

@@ -21,6 +21,7 @@ local HttpService = game:GetService("HttpService")
 
 local snowGame = ReplicatedStorage:WaitForChild("SnowGame")
 local config = require(snowGame:WaitForChild("Config")) :: any
+local cutFeedback = require(snowGame:WaitForChild("CutFeedback"))
 local toolUse = require(snowGame:WaitForChild("ToolUse")) :: any
 local blowParticles = snowGame:WaitForChild("Remotes"):WaitForChild("BlowParticles") :: RemoteEvent
 
@@ -325,22 +326,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
--- Глубина срезанного снега 0..1: высота точек среза над землёй у ног (оценка) против SnowBaseDepth × 1,25
-local function depthOf(player: Player, root: BasePart, points: { unknown }): number
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local hip = if humanoid then humanoid.HipHeight else 2
-	local ground = root.Position.Y - hip - root.Size.Y / 2
-	local maxH = 0
-	for _, p in points do
-		if typeof(p) == "Vector3" then
-			maxH = math.max(maxH, p.Y - ground)
-		end
-	end
-	return math.clamp(maxH / (config.SnowBaseDepth * 1.25), 0, 1)
-end
-
-blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknown, points: { unknown })
+blowParticles.OnClientEvent:Connect(function(blower: unknown, _: unknown, points: { unknown }, peakDepth: unknown)
 	if typeof(blower) ~= "Instance" or not blower:IsA("Player") or type(points) ~= "table" then
 		return
 	end
@@ -359,8 +345,10 @@ blowParticles.OnClientEvent:Connect(function(blower: unknown, _nozzlePos: unknow
 	if not own and cameraDistance(root.Position) > OTHER_DISTANCE then
 		return
 	end
-	-- Сервер отдаёт до четырёх точек. Один край сугроба звучит легче, чем полная полоса.
-	local depth = depthOf(blower, root, points) * 0.8 + math.min(4, #points) * 0.05
+	local depth = cutFeedback.measure(points, peakDepth)
+	if depth == 0 then
+		return
+	end
 	local now = os.clock()
 	if toolId == "Hand" then
 		if not own and lite then

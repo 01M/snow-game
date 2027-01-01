@@ -27,6 +27,7 @@ local StageFlow = require(script.Parent:WaitForChild("StageFlow"))
 local HouseOrder = require(script.Parent:WaitForChild("HouseOrder"))
 local DrivewayExit = require(script.Parent:WaitForChild("DrivewayExit"))
 local cutAim = require(snowGame:WaitForChild("CutAim"))
+local cutFeedback = require(snowGame:WaitForChild("CutFeedback"))
 local FindServer = require(script.Parent:WaitForChild("FindServer"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local MatchCache = require(script.Parent:WaitForChild("MatchCache"))
@@ -96,7 +97,6 @@ end
 -- ============================================================
 -- Zone setup
 -- ============================================================
-local departure = HouseOrder.current() == "Departure"
 local zonesByName = {}
 local zones = {}
 local mapPortions = 0
@@ -179,6 +179,8 @@ end
 for _, zone in zones do
 	zonesByName[zone.config.Name] = zone
 end
+-- Билет ждёт первого игрока. Зоны нужны остальным серверам уже при запуске.
+local departure = HouseOrder.current() == "Departure"
 FindServer.start(zones)
 local leaveDriveway = DrivewayExit.prepare()
 
@@ -295,17 +297,17 @@ local function routeCompleted(zone)
 	end
 end
 
--- Последняя цель остаётся на выбранном сугробе до его среза, даже если соседний стал выше.
+-- Одна стабильная цель на бригаду. После среза продолжаем рядом с ней.
 local function pointToSnow(zone)
 	local field, index = zone.targetField, zone.targetIndex
-	if not field or field.h[index] <= 0 then
+	if not field or not field:visibleAt(index) then
+		local origin = if field then field:pointPos(index) else zone.tailOrigin
 		field, index = nil, nil
-		local highest = 0
+		local best = 0
 		for _, candidate in zone.fields do
-			for i, height in candidate.h do
-				if height > highest then
-					field, index, highest = candidate, i, height
-				end
+			local i, score = candidate:cleanupPatch(origin)
+			if i and score > best then
+				field, index, best = candidate, i, score
 			end
 		end
 		zone.targetField, zone.targetIndex = field, index
@@ -314,6 +316,9 @@ local function pointToSnow(zone)
 		local pos = field:pointPos(index) + Vector3.yAxis * field.h[index] * (config.SnowVisualDepth - 1)
 		zone.folder:SetAttribute("CleanupPile", false)
 		zone.folder:SetAttribute("CleanupTarget", pos)
+	else
+		zone.folder:SetAttribute("CleanupTarget", nil)
+		zone.folder:SetAttribute("CleanupPile", nil)
 	end
 end
 
@@ -742,6 +747,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	local gained = 0 -- собрано, в порциях (у зон разный объём порции)
 	local fromPile = 0 -- из них взято из куч (уже срезано раньше — в работу не считается)
 	local samples = {}
+	local peakDepth = 0
 	local touched = 0
 	local hitZones = {}
 	local sources = if toPile then {} else nil
@@ -759,6 +765,9 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 		if took > 0 then
 			gained += took
 			fromPile = took
+			if at then
+				peakDepth = math.max(0, at.Y - zoneConfig.groundAt(at.X, at.Z))
+			end
 			touched += 1
 			table.insert(samples, at)
 		end
@@ -836,6 +845,8 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 
 				local got = field:remove(i, rate, (freePortions - gained) * pv)
 				if got > 0 then
+					-- Толщина до среза. Точки частиц уже описывают поверхность после него.
+					peakDepth = math.max(peakDepth, cutFeedback.contact(field.h[i] + got, got, rateMax))
 					gained += got / pv
 					if target and target[i] then
 						eventCut += got
@@ -909,7 +920,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 	for _, other in Players:GetPlayers() do
 		local otherRoot = getRootPart(other)
 		if otherRoot and (otherRoot.Position - nozzlePos).Magnitude <= config.ParticleRenderDistance then
-			blowParticles:FireClient(other, player, nozzlePos, samples)
+			blowParticles:FireClient(other, player, nozzlePos, samples, peakDepth)
 		end
 	end
 
@@ -920,6 +931,7 @@ local function cutSnow(player: Player, tool: Tool?, toolCfg, stats, rateMax: num
 		if remaining <= zone.total * CLEANUP_RATIO and not zone.tailStarted then
 			zone.tailStarted = cutTime
 			zone.tailUserId = player.UserId
+			zone.tailOrigin = origin
 		end
 		if remaining <= finishAt then
 			for _, field in zone.fields do

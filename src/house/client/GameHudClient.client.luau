@@ -386,7 +386,7 @@ local gauge = Ui.bar({
 local updatePack
 do
 	local fill = gauge:FindFirstChild("Fill")
-	local previous, previousLimit
+	local previous, previousLimit, previousCarry
 	local lastLift = -math.huge
 	local lift = new("UIScale", { Parent = packArt })
 	local glint = new("Frame", {
@@ -401,15 +401,18 @@ do
 		Parent = fill,
 	})
 	updatePack = function(amount, capacity)
-		if amount == previous and capacity == previousLimit then
+		-- Объём в шкале растёт и от тонких срезов. Покупки, цифры и звук
+		-- полного рюкзака по-прежнему основаны на целых порциях.
+		local carry = player:GetAttribute("BackpackCarry") or 0
+		if amount == previous and capacity == previousLimit and carry == previousCarry then
 			return
 		end
 		local full = capacity > 0 and amount >= capacity
-		local ratio = if capacity > 0 then math.clamp(amount / capacity, 0, 1) else 0
+		local ratio = if capacity > 0 then math.clamp((amount + carry) / capacity, 0, 1) else 0
 		local added = previous ~= nil and amount > previous
 		local animate = previous ~= nil and hud.Enabled and not Ui.Motion.reduced()
 		local hitLimit = added and full and previous < previousLimit
-		previous, previousLimit = amount, capacity
+		previous, previousLimit, previousCarry = amount, capacity, carry
 		if hitLimit then
 			Ui.Sound.play("full")
 		end

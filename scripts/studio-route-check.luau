@@ -30,6 +30,9 @@ checkLanes(50, 0, 0, 0)
 checkLanes(0, 50, 0, 0)
 checkLanes(25, 25, 50, 1)
 checkLanes(50, 33, 66, 1)
+assert(area:GetAttribute("RouteSpan") == nil, "Early preview has no close marks")
+checkLanes(50, 40, 80, 3)
+assert(area:GetAttribute("RouteSpan") == Vector2.new(44, 45), "Two snow cells on right track")
 for i = 1, #heights do
 	heights[i] = 0
 end
@@ -44,6 +47,7 @@ for _, x in { 40, 41, 44, 45 } do
 	local expected = if x < 42 then Vector2.new(0.98, 1) else Vector2.new(1, 0.98)
 	assert(area:GetAttribute("RouteLanes") == expected, "Missed snow must affect only its own track")
 	local gap = area:GetAttribute("RouteGap")
+	assert(area:GetAttribute("RouteSpan") == Vector2.new(x, x), "Pinpoint the missed track edge")
 	assert(
 		typeof(gap) == "Vector3" and gap.X == (if x < 42 then 40.5 else 44.5) and gap.Z == 0,
 		"Wrong position for the missed snow"
@@ -61,6 +65,7 @@ assert(
 	"A pile should block the last section"
 )
 assert(area:GetAttribute("RoutePile") == true, "Missing pile hint")
+assert(area:GetAttribute("RouteSpan") == nil, "Pile must replace a track span")
 assert(area:GetAttribute("RouteLanes") == Vector2.one, "Obstruction must not reset cuts")
 pile.Position = Vector3.new(50, 1, 17)
 check()
@@ -123,9 +128,19 @@ walk()
 assert(area:GetAttribute("RouteMask") == 2, "Both bends need clearing")
 assert(area:GetAttribute("RoutePatches") == 511 - 4 - 64, "Snow must reopen the affected patches")
 assert(area:GetAttribute("RouteGap") == Vector3.new(2, 1, 12), "Wrong first bend hint")
+assert(area:GetAttribute("RouteSpan") == Vector2.new(3, 3), "Single cell on right bend")
+snow[keyAt(1, 12)] = 0.17
+walk()
+assert(area:GetAttribute("RouteSpan") == Vector2.new(1, 3), "Both edges with a clean middle")
+snow[keyAt(1, 12)] = 0
+snow[keyAt(2, 12)] = 0.17
+walk()
+assert(area:GetAttribute("RouteSpan") == Vector2.new(2, 3), "Two cells without moving the row")
+snow[keyAt(2, 12)] = 0.16
 snow[keyAt(3, 12)] = 0
 walk()
 assert(area:GetAttribute("RouteGap") == Vector3.new(-2, 1, -24), "Wrong second bend hint")
+assert(area:GetAttribute("RouteSpan") == Vector2.new(-3, -3), "Single cell on left bend")
 snow[keyAt(-3, -24)] = 0
 pile.Size = Vector3.new(2, 1, 2)
 pile.Position = Vector3.new(-3, 1, -24)
@@ -138,6 +153,7 @@ assert(area:GetAttribute("RoutePatches") == 510 and area:GetAttribute("RouteMask
 pile.Position = Vector3.new(0, 1, -24)
 walk()
 assert(area:GetAttribute("RouteMask") == 7 and area:GetAttribute("RouteGap") == nil, "Clear curve still blocked")
+assert(area:GetAttribute("RouteSpan") == nil, "Marker remains after completion")
 assert(area:GetAttribute("RoutePatches") == 511, "All nine patches clear")
 pile.Position = Vector3.new(0, 1, 30)
 walk()

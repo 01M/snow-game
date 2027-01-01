@@ -94,11 +94,16 @@ local function checkFirstTap()
 		return
 	end
 	local before = player:GetAttribute("SnowCollected") or 0
+	local carry = player:GetAttribute("BackpackCarry") or 0
 	task.delay(0.65, function()
 		if nudged or blocked() or player:GetAttribute("OnboardingStep") ~= 0 then
 			return
 		end
-		if (player:GetAttribute("SnowCollected") or 0) ~= before then
+		-- Несколько тонких срезов могут ещё не составить целую порцию.
+		if
+			(player:GetAttribute("SnowCollected") or 0) ~= before
+			or (player:GetAttribute("BackpackCarry") or 0) ~= carry
+		then
 			emptyTaps = 0
 			return
 		end

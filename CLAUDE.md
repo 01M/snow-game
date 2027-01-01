@@ -98,6 +98,9 @@ Run the relevant scenario in the Studio **Server** context during Play. The file
 | [Crew arrival](scripts/studio-crew-check.luau) | Lobby, Invite and Replay arrival overlap, first cuts, restored counts, active group starts, partial votes and split servers |
 | [Late transfers](scripts/studio-transfer-check.luau) | House server. Save readiness, duplicate requests, departure and the original reservation |
 | [Snow packets](scripts/studio-snow-sync-check.luau) | House server. Quantization, dense and sparse packets, snapshot stability and the last u16 index |
+| [Last patches](scripts/studio-cleanup-patch-check.luau) | House server. Empty fields, row boundaries, nearby clusters, isolated crumbs and completion on private grids |
+| [Close guidance](scripts/studio-cleanup-guide-check.luau) | House Edit or TestSave. Card thresholds, re-entry during a cut, tire tracks, porch heights and moving piles |
+| [Cut feedback](scripts/studio-cut-feedback-check.luau) | House Edit or TestSave. Local floor, fresh depth, grazing cuts, mixed piles and discharge rates |
 | [Flat cover](scripts/studio-snow-cover-check.luau) | House client with TestSave and DebugSnowBlocks. Before finishing a zone, stop digging and compare each visible row with a new server snapshot. |
 | [Frame intervals](scripts/studio-frame-check.luau) | Either TestSave client. Twelve seconds of frame intervals, network ping and snow payload counts |
 | [Release checks](docs/release-check.md) | Separate Studio clients, local receipt fixtures and the closed-test checklist |

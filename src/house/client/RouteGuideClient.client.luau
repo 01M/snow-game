@@ -6,7 +6,8 @@ local shared = storage:WaitForChild("Shared")
 local Ui = require(shared:WaitForChild("Ui"))
 local L = require(shared:WaitForChild("Locale")).t
 local snowGame = storage:WaitForChild("SnowGame")
-local zones = require(snowGame:WaitForChild("ZoneConfig")).Zones
+local zoneConfig = require(snowGame:WaitForChild("ZoneConfig"))
+local zones = zoneConfig.Zones
 local Guidance = require(snowGame:WaitForChild("Guidance"))
 local Routes = require(snowGame:WaitForChild("Routes"))
 local Rink = require(snowGame:WaitForChild("Rink"))
@@ -50,7 +51,7 @@ local title = Ui.label({
 	Parent = card,
 }, { Ui.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }) })
 local bars: { Frame } = {}
-for n = 1, 3 do
+for n = 1, 9 do
 	bars[n] = Ui.new("Frame", {
 		Name = "Segment" .. n,
 		Position = UDim2.fromOffset(42 + (n - 1) * 56, 30),
@@ -85,6 +86,17 @@ for name in Routes.byZone do
 				.show(L(if shortcut then "Route.ShortcutDone" else "Route." .. name .. "Done"), "reward", "Check")
 		end
 	end)
+end
+
+local treads = {}
+for i = 1, 2 do
+	local rail, fill = Ui.bar({
+		Name = "Lane" .. i,
+		BackgroundColor3 = Ui.Color.blue,
+		Visible = false,
+		Parent = card,
+	})
+	treads[i] = { rail = rail, fill = fill }
 end
 
 local function pinpoint(target: Vector3, key: string, range: number): boolean
@@ -158,6 +170,9 @@ local function lastPatch(pos: Vector3, only: string?): boolean
 end
 
 local function show(): boolean
+	for _, line in treads do
+		line.rail.Visible = false
+	end
 	local hud = gui:FindFirstChild("GameHud")
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if
@@ -181,6 +196,15 @@ local function show(): boolean
 	end
 
 	local step = workspace:GetAttribute("OrderStep")
+	-- The porch can be done first. Don't point back to the path while someone is working on the steps.
+	if step == "Path" then
+		local here = zoneConfig.zoneAt(root.Position.X, root.Position.Z)
+		local porch = yard:FindFirstChild("Veranda")
+		local state = porch and porch:FindFirstChild("State")
+		if here and here.Name == "Veranda" and state and state:IsA("StringValue") and state.Value == "active" then
+			return lastPatch(root.Position, "Veranda")
+		end
+	end
 	if step == "Porch" then
 		local target = Vector3.new(0, 3, -48)
 		return lastPatch(root.Position, "Veranda")
@@ -218,11 +242,15 @@ local function show(): boolean
 		then
 			continue
 		end
-		local mask = tonumber(zone:GetAttribute("RouteMask")) or 0
+		local patches = tonumber(zone:GetAttribute("RoutePatches")) or 0
 		local progress = tonumber(zone:GetAttribute("RoutePercent")) or 0
 		local pile = zone:GetAttribute("RoutePile") == true
 		local previewZ = route.startZ + route.step * 14
-		local target = if progress == 0 and not pile
+		local lanes = zone:GetAttribute("RouteLanes")
+		local hasTracks = typeof(lanes) == "Vector2" and lanes.Magnitude > 0
+		local target = if progress == 0
+				and not pile
+				and not hasTracks
 			then Vector3.new(route.center + Routes.offset(route, previewZ), 1, previewZ)
 			else gap
 		if (target - pos).Magnitude < 8 then
@@ -239,11 +267,24 @@ local function show(): boolean
 		-- Со стороны улицы метка проходит над крышей автомобиля и оставляет фары открытыми.
 		local aboveCar = name == "Driveway" and pos.Z > target.Z and not pile
 		point.WorldPosition = target + Vector3.new(0, if aboveCar then 7.5 else 4.4, 0)
+		if typeof(lanes) == "Vector2" then
+			for _, bar in bars do
+				bar.Visible = false
+			end
+			for i, line in treads do
+				line.rail.Position = UDim2.fromOffset(42, (if compact then 15 else 27) + (i - 1) * 6)
+				line.rail.Size = UDim2.fromOffset(if compact then 72 else 164, 4)
+				line.rail.Visible = true
+				line.fill(if i == 1 then lanes.X else lanes.Y, Ui.Color.gold)
+			end
+			return true
+		end
 		for i, bar in bars do
-			local span = if compact then 25 else 56
-			bar.Size = UDim2.fromOffset(span - 4, if compact then 7 else 4)
-			bar.Position = UDim2.fromOffset(42 + (i - 1) * span, if compact then 18 else 31)
-			bar.BackgroundColor3 = if bit32.btest(mask, 2 ^ (i - 1)) then Ui.Color.gold else Ui.Color.blue
+			local span = if compact then 8 else 18
+			local section = math.floor((i - 1) / 3)
+			bar.Size = UDim2.fromOffset(span - 2, if compact then 7 else 5)
+			bar.Position = UDim2.fromOffset(42 + (i - 1) * span + section * 2, if compact then 18 else 30)
+			bar.BackgroundColor3 = if bit32.btest(patches, 2 ^ (i - 1)) then Ui.Color.gold else Ui.Color.blue
 		end
 		return true
 	end

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local zoneConfig = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("ZoneConfig"))
 local Routes = require(ReplicatedStorage:WaitForChild("SnowGame"):WaitForChild("Routes"))
 local Ui = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ui"))
+local YardAudio = require(ReplicatedStorage.Shared:WaitForChild("YardAudio"))
 local Motion = Ui.Motion
 local yard = workspace:WaitForChild("SnowYard")
 
@@ -23,6 +24,42 @@ local SPARKLES = 3
 local alreadyOn: { [Instance]: boolean } = {}
 local progress: { [string]: number } = {}
 local rinkLit = false
+local patches = 0
+local started = false
+local warmth: { [BasePart]: number } = {}
+
+-- A pilot glow at the gate answers the first handful. Three small stretches build
+-- up to a steady light. Only the original RouteMask can light the whole section.
+local function gardenLamp(part: BasePart, lit: boolean, color: Color3)
+	local section = Routes.section(Routes.byZone.Yard, math.round(part.Position.Z))
+	local bits = bit32.extract(patches, (section - 1) * 3, 3)
+	local count = bit32.extract(bits, 0) + bit32.extract(bits, 1) + bit32.extract(bits, 2)
+	-- The previous pair is usually behind the player. Warm the next pair in view, too.
+	local approaching = if section == 1 then started else bit32.extract(patches, (section - 2) * 3, 3) ~= 0
+	local level = if lit then 1 elseif count >= 2 then 0.72 elseif count == 1 then 0.48 elseif approaching then 0.28 else 0
+	local last = warmth[part]
+	if last == level then
+		return
+	end
+	warmth[part] = level
+	local existing = part:FindFirstChildOfClass("PointLight")
+	local bulb = existing or Instance.new("PointLight")
+	if not existing then
+		bulb.Name = "PathLight"
+		bulb.Color = Color3.fromRGB(255, 190, 120)
+		bulb.Range = 13
+		bulb.Shadows = false
+		bulb.Brightness = 0
+		bulb.Parent = part
+	end
+	bulb.Enabled = level > 0
+	local strength = level * (if bulb.Range < 15 then 1.95 else 1.45)
+	local tint = color:Lerp(OFF_COLOR, OFF_MIX):Lerp(Color3.fromRGB(255, 209, 127), math.sqrt(level))
+	part.Material = if level > 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	-- Replace both tweens even when a new pile blocks the path mid-fade.
+	Motion.tween(part, if last == nil then 0 else 0.42, { Color = tint }, Enum.EasingStyle.Sine)
+	Motion.tween(bulb, if last == nil then 0 else 0.55, { Brightness = strength }, Enum.EasingStyle.Sine)
+end
 
 -- Перед домом каждый фонарь относится к участку дорожки на его высоте по Z.
 -- У выезда RequiredRouteMask задаёт нужные участки независимо от положения фонаря.
@@ -51,6 +88,10 @@ local function setLit(part: Instance, lit: boolean)
 	alreadyOn[part] = lit
 	local onColor = part:GetAttribute("OnColor")
 	if part:IsA("BasePart") and typeof(onColor) == "Color3" then
+		if part:GetAttribute("Zone") == "Yard" then
+			gardenLamp(part, lit, onColor)
+			return
+		end
 		part.Material = lit and Enum.Material.Neon or Enum.Material.SmoothPlastic
 		part.Color = lit and onColor or onColor:Lerp(OFF_COLOR, OFF_MIX)
 	end
@@ -118,14 +159,17 @@ end
 CollectionService:GetInstanceAddedSignal(TAG):Connect(restore)
 CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(part)
 	alreadyOn[part] = nil
+	if part:IsA("BasePart") then
+		warmth[part] = nil
+	end
 end)
 for _, part in CollectionService:GetTagged(TAG) do
 	restore(part)
 end
 
-local function updateProgress(zone: string, value: number)
+local function updateProgress(zone: string, value: number, relight: boolean?)
 	local previous = progress[zone]
-	if value == previous then
+	if value == previous and not relight then
 		return
 	end
 	progress[zone] = value
@@ -134,9 +178,10 @@ local function updateProgress(zone: string, value: number)
 			continue
 		end
 		local lit = earned(part)
-		if lit ~= alreadyOn[part] then
+		local changed = lit ~= alreadyOn[part]
+		if changed or relight then
 			setLit(part, lit)
-			if lit and previous ~= nil then
+			if lit and changed and previous ~= nil then
 				sparkle(part)
 			end
 		end
@@ -151,7 +196,39 @@ for _, zc in zoneConfig.Zones do
 			chase(zc.Name)
 		end
 	end)
-	if zc.Name == "Yard" or zc.Name == "Driveway" then
+	if zc.Name == "Yard" then
+		local score = zone:WaitForChild("Score") :: IntValue
+		local heard = 0
+		local function refresh()
+			local before, wasStarted = patches, started
+			started = started or score.Value > 0
+			patches = tonumber(zone:GetAttribute("RoutePatches")) or 0
+			local mask = tonumber(zone:GetAttribute("RouteMask")) or 0
+			local firstRead = progress.Yard == nil
+			updateProgress("Yard", mask, before ~= patches or wasStarted ~= started)
+			local newBits = bit32.band(patches, bit32.bnot(heard))
+			heard = bit32.bor(heard, patches)
+			if firstRead or state.Value ~= "active" then
+				return
+			end
+			if newBits ~= 0 then
+				-- One contact per sweep, even if a snowblower cleared several stretches.
+				local patch = bit32.countrz(newBits)
+				local path = Routes.byZone.Yard
+				local z = path.startZ + path.step * math.floor((patch + 0.5) * path.length / 9)
+				local complete = bit32.extract(patches, math.floor(patch / 3) * 3, 3) == 7
+				YardAudio.lamp(Vector3.new(Routes.offset(path, z), 3, z), complete)
+			elseif not wasStarted and started then
+				YardAudio.lamp(Vector3.new(0, 4, Routes.byZone.Yard.startZ), false)
+			end
+		end
+		zone:GetAttributeChangedSignal("RouteMask"):Connect(refresh)
+		zone:GetAttributeChangedSignal("RoutePatches"):Connect(refresh)
+		refresh()
+		if not started then
+			score.Changed:Once(refresh)
+		end
+	elseif zc.Name == "Driveway" then
 		local function refresh()
 			updateProgress(zc.Name, tonumber(zone:GetAttribute("RouteMask")) or 0)
 		end

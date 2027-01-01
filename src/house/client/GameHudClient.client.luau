@@ -206,6 +206,7 @@ local taskCard = new("Frame", {
 	}),
 })
 paperClip(taskCard, 72, 14)
+local workTicket = require(snowGame:WaitForChild("WorkTicket")).mount(taskCard)
 
 local taskTag = Ui.label({
 	Name = "Tag",
@@ -300,8 +301,12 @@ local paidSeal = Ui.art("Seal", {
 
 local function showTaskDone(reward: number)
 	taskToastUntil = os.clock() + TASK_TOAST_TIME
+	workTicket.hide()
+	taskText.Visible = true
+	taskText.Size = UDim2.new(1, -28, 0, 26)
 	taskCard.Visible = true
-	taskTag.Text = L("Hud.CurrentTask")
+	taskTag.Text =
+		L(if workspace:GetAttribute("HouseOrder") == "Departure" then "Journal.PersonalTasks" else "Hud.CurrentTask")
 	hud:SetAttribute("RouteZone", nil)
 	taskText.Text = L("Hud.TaskDone", { cash = reward })
 	taskBar.Visible = false
@@ -975,7 +980,7 @@ local function journalColumn(xScale, xOffset, title, bottomPad)
 		BackgroundTransparency = 1,
 		Parent = journalPage,
 	})
-	label({
+	local heading = label({
 		Position = UDim2.fromOffset(0, 10),
 		Size = UDim2.new(1, -88, 0, 36),
 		Text = title,
@@ -1010,9 +1015,9 @@ local function journalColumn(xScale, xOffset, title, bottomPad)
 		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 		scrollPadding(),
 	})
-	return list, count
+	return list, count, heading
 end
-local taskList, taskDoneCount = journalColumn(0, 16, L("Journal.Tasks"))
+local taskList, taskDoneCount, taskHeading = journalColumn(0, 16, L("Journal.Tasks"))
 local playerList, playerCount = journalColumn(0.55, 10, L("Journal.Players"), LEAVE_H + 16)
 local columnRule = new("Frame", {
 	Position = UDim2.new(0.55, -10, 0, 18),
@@ -2125,7 +2130,7 @@ local tipsList = new("ScrollingFrame", {
 for i, tip in ipairs(TIPS) do
 	local row = new("Frame", {
 		Name = "Tip" .. i,
-		LayoutOrder = i,
+		LayoutOrder = i * 2 - 1,
 		Size = UDim2.new(1, 0, 0, 0),
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -2163,6 +2168,15 @@ for i, tip in ipairs(TIPS) do
 				elseif mode == Enum.PreferredInput.MicroGamepad then L("Hud.ConnectPad")
 				else L("Tip.Hand")
 		end)
+	elseif tip[1] == "Tip.MatchEnd" then
+		local function refreshOrderTip()
+			local short = workspace:GetAttribute("HouseOrder") == "Departure"
+			taskHeading.Text = L(if short then "Journal.PersonalTasks" else "Journal.Tasks")
+			tipText.Text = L(if short then "Tip.DepartureEnd" else "Tip.MatchEnd")
+			row.LayoutOrder = if short then 2 else i * 2 - 1
+		end
+		workspace:GetAttributeChangedSignal("HouseOrder"):Connect(refreshOrderTip)
+		refreshOrderTip()
 	end
 end
 
@@ -2477,6 +2491,7 @@ local function refreshHud()
 	if os.clock() >= taskToastUntil then
 		local routeZone: string? = nil
 		local zoneGoal = false
+		local paired, sketch = false, false
 		paidSeal.Visible = false
 		taskHint.Visible = false
 		local matchState = workspace:GetAttribute("MatchState")
@@ -2486,22 +2501,17 @@ local function refreshHud()
 		local target = targetId and config.getTool(targetId)
 		if matchState == "playing" and workspace:GetAttribute("HouseOrder") == "Departure" then
 			local step = workspace:GetAttribute("OrderStep")
-			local porch = step == "Porch"
-			local name = if porch then "Veranda" elseif step == "Tracks" then "Driveway" else "Yard"
-			local yard = workspace:FindFirstChild("SnowYard")
-			local folder = yard and yard:FindFirstChild(name)
-			local progress = ZoneProgress.read(name)
-			local fraction = if porch
-				then ZoneProgress.share(progress.score, progress.total, progress.state == "finished")
-				else (tonumber(if folder then folder:GetAttribute("RoutePercent") else nil) or 0) / 100
-			routeZone = if porch then nil else name
+			local tracks = step == "Tracks" or step == "Sent"
+			routeZone = if tracks then "Driveway" else "Yard"
 			taskCard.Visible = true
-			taskTag.Text = L("Order.Phase", { i = if porch then 2 elseif name == "Driveway" then 3 else 1 })
-			taskText.Text = L(if porch then "Order.Porch" else "Route." .. name)
+			paired = true
+			local pile, canSplit = workTicket.route(tracks)
+			taskTag.Text =
+				L(if tracks and pile then "Order.Blocked" elseif tracks then "Order.Tracks" else "Order.Front")
 			setTaskReward(nil)
-			taskCount.Text = ZoneProgress.percent(fraction)
-			if (porch and progress.waitingForPiles) or (folder and folder:GetAttribute("RoutePile")) then
-				taskHint.Text = pileHint(name, full, autoSell)
+			taskBar.Visible = false
+			if pile then
+				taskHint.Text = pileHint(pile, full, autoSell)
 				taskHint.Visible = true
 			elseif stepsDone == 0 and not full then
 				taskHint.Text = firstGesture()
@@ -2509,9 +2519,10 @@ local function refreshHud()
 			elseif full and not autoSell and current and current.id == "Sell" then
 				taskHint.Text = currentText
 				taskHint.Visible = true
+			elseif canSplit and #Players:GetPlayers() > 1 then
+				taskHint.Text = L("Order.Split")
+				taskHint.Visible = true
 			end
-			taskBar.Visible = not taskHint.Visible
-			setTaskBar(fraction, Ui.Color.blue)
 		-- Цель из журнала не перекрывает первые сбор и сдачу или подсказку про кучи.
 		elseif
 			target
@@ -2546,7 +2557,10 @@ local function refreshHud()
 			taskTag.Text = L(if current then "Hud.CurrentTask" else "Hud.NextGoal")
 			local shovelPrice = Guidance.price(player, SHOVEL)
 			local credit = SHOVEL.Price - shovelPrice
-			taskText.Text = L(if cash >= shovelPrice then "Hud.ShovelReady" else "Hud.ShovelGoal")
+			local remaining = math.max(0, shovelPrice - cash)
+			sketch = true
+			workTicket.shovel(remaining, SHOVEL.Price)
+			taskText.Text = if remaining == 0 then L("Hud.ShovelReady") else L("Hud.ShovelGoal", { n = remaining })
 			setTaskReward(current and current.reward)
 			taskHint.Text = if cash >= shovelPrice
 				then L("Hud.ShovelShelf")
@@ -2554,7 +2568,7 @@ local function refreshHud()
 				else L("Hud.HoldOffer")
 			taskHint.Visible = true
 			taskBar.Visible = false
-			taskCount.Text = string.format("%d/%d", math.min(cash, shovelPrice), shovelPrice)
+			taskCount.Text = ""
 		elseif current then
 			taskCard.Visible = true
 			taskTag.Text = L("Hud.CurrentTask")
@@ -2595,10 +2609,15 @@ local function refreshHud()
 			if goal then
 				taskTag.Text = L(if goal.optional then "Route.Optional" else "Hud.NextGoal")
 				routeZone = goal.routeZone
+				if goal.routeZone == "Driveway" then
+					paired = true
+					workTicket.route(true)
+					taskTag.Text = L(if goal.pileZone then "Order.Blocked" else "Order.Tracks")
+				end
 				zoneGoal = goal.isZone == true
 				taskText.Text = goal.text
 				setTaskReward(nil)
-				taskBar.Visible = not goal.pileZone
+				taskBar.Visible = not goal.pileZone and not paired
 				if goal.pileZone then
 					taskHint.Text = pileHint(goal.pileZone, full, autoSell)
 				end
@@ -2628,7 +2647,20 @@ local function refreshHud()
 		if hud:GetAttribute("RouteZone") ~= routeZone then
 			hud:SetAttribute("RouteZone", routeZone)
 		end
-		taskCard.Size = UDim2.new(1, 0, 0, if taskBar.Visible or taskHint.Visible then 96 else 72)
+		if not paired and not sketch then
+			workTicket.hide()
+		end
+		taskText.Visible = not paired
+		taskText.Size = UDim2.new(1, if sketch then -84 else -28, 0, 26)
+		taskCount.Visible = not paired and not sketch
+		taskHint.Position = UDim2.fromOffset(14, if paired then 86 else 61)
+		taskHint.Size = UDim2.new(1, if paired then -28 elseif sketch then -84 else -104, 0, 24)
+		taskCard.Size = UDim2.new(
+			1,
+			0,
+			0,
+			if paired and taskHint.Visible then 119 elseif paired or taskBar.Visible or taskHint.Visible then 96 else 72
+		)
 	end
 
 	-- зона, в которой стоит игрок

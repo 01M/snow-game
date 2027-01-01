@@ -88,6 +88,8 @@ if ReplicatedStorage:FindFirstChild("SnowGame") then
 	voice("net", 9117074116, 22, 72) -- 30 studs of ice plus the camera behind the shooter
 	voice("gate", 9116875342, 16, 78) -- Tube Gate Open And Close
 	voice("snow", 9125964822, 12, 39) -- Snow Falls Into Powder
+	voice("relay", 9114026047, 12, 40) -- short mechanical contact, shared with the journal stamp
+	voice("glass", 9126073318, 15, 50) -- same bell as the zone finish, only a light tap
 	voice("engine", 9112969258, 16, 98) -- 1978 Impala station wagon, exterior
 	voice("tires", 9120077922, 14, 73) -- Tire Snow Downhill Roll
 else
@@ -139,6 +141,13 @@ end
 
 function YardAudio.snow(pos: Vector3)
 	strike(voices.snow, pos, 0, 0.94, 0.14, 1.05)
+end
+
+function YardAudio.lamp(pos: Vector3, complete: boolean)
+	strike(voices.relay, pos, 0, 0.24, 0.24, 1.14)
+	if complete then
+		strike(voices.glass, pos, 0.082, 1.36, 0.19, 1.16)
+	end
 end
 
 local function stop(v: Voice)

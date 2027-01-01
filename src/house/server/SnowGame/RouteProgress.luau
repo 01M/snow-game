@@ -2,9 +2,16 @@
 -- Состояние заказа общее. Для зачёта нужен проход по всей длине, а не просто большой объём среза.
 local Routes = require(game:GetService("ReplicatedStorage"):WaitForChild("SnowGame"):WaitForChild("Routes"))
 type Field = { x0: number, z0: number, res: number, nz: number, h: { number } }
-type Row = { section: number, z: number, offset: number, indices: { number } }
+type Row = { section: number, patch: number, z: number, offset: number, indices: { number } }
 
 local RouteProgress = {}
+local CLEAR_DEPTH = 0.16
+local PATCH_COUNT = 9
+
+-- Три коротких отрезка на каждый из трёх участков дорожки. Куча может стоять между рядами.
+local function patchBit(along: number, length: number): number
+	return 2 ^ math.clamp(math.floor(along * PATCH_COUNT / length), 0, PATCH_COUNT - 1)
+end
 
 -- Подготовить индексы один раз. Проходим только по 200-220 точкам текущего маршрута.
 function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (() -> ())?
@@ -12,6 +19,8 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 	if not route then
 		return nil
 	end
+	local lanes = #route.tracks == 2
+	local trackWidth = 2 * route.halfWidth + 1
 	local rows: { Row } = {}
 	for k = 0, route.length - 1 do
 		local z = route.startZ + k * route.step
@@ -24,33 +33,56 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 				table.insert(indices, ix * field.nz + iz + 1)
 			end
 		end
-		table.insert(rows, { section = Routes.section(route, z), z = z, offset = offset, indices = indices })
+		table.insert(rows, {
+			section = Routes.section(route, z),
+			patch = patchBit(k, route.length),
+			z = z,
+			offset = offset,
+			indices = indices,
+		})
 	end
 
 	local done = false
 	folder:SetAttribute("RouteMask", 0)
 	folder:SetAttribute("RoutePercent", 0)
+	folder:SetAttribute("RouteLanes", if lanes then Vector2.zero else nil)
+	folder:SetAttribute("RoutePatches", if lanes then nil else 0)
 	return function()
 		if done then
 			return
 		end
 		local mask, complete = 7, 0
+		local patches = 2 ^ PATCH_COUNT - 1
+		local first, second = 0, 0
 		local gap: Vector3? = nil
 		local pileGap: Vector3? = nil
 		for _, row in rows do
 			local worst, index = 0, 0
+			local firstClear, secondClear = true, true
 			for i, key in row.indices do
 				local depth = field.h[key]
+				if lanes and depth > CLEAR_DEPTH then
+					if i <= trackWidth then
+						firstClear = false
+					else
+						secondClear = false
+					end
+				end
 				if depth > worst then
 					worst = depth
 					index = i
 				end
 			end
+			if lanes then
+				first += if firstClear then 1 else 0
+				second += if secondClear then 1 else 0
+			end
 			-- Допускаем тонкий слой, включая края конуса. Один высокий поперечный вал всё ещё мешает.
-			if worst > 0.16 then
+			if worst > CLEAR_DEPTH then
 				mask = bit32.band(mask, bit32.bnot(2 ^ (row.section - 1)))
+				patches = bit32.band(patches, bit32.bnot(row.patch))
 				if not gap then
-					local track = math.ceil(index / (2 * route.halfWidth + 1))
+					local track = math.ceil(index / trackWidth)
 					gap = Vector3.new(route.tracks[track] + row.offset, 1, row.z)
 				end
 			else
@@ -72,6 +104,7 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 			then
 				local section = Routes.section(route, p.Z)
 				mask = bit32.band(mask, bit32.bnot(2 ^ (section - 1)))
+				patches = bit32.band(patches, bit32.bnot(patchBit(along, route.length)))
 				pileGap = Vector3.new(math.round(p.X), 1, math.round(p.Z))
 			end
 		end
@@ -80,6 +113,12 @@ function RouteProgress.new(field: Field, folder: Instance, piles: Instance): (()
 		folder:SetAttribute("RouteGap", gap or pileGap)
 		folder:SetAttribute("RoutePile", if not gap and pileGap then true else nil)
 		folder:SetAttribute("RoutePercent", percent)
+		-- Колеи показывают срез поля. Кучи и возможность проезда по-прежнему проверяем для всего пути.
+		if lanes then
+			folder:SetAttribute("RouteLanes", Vector2.new(first / #rows, second / #rows))
+		else
+			folder:SetAttribute("RoutePatches", patches)
+		end
 		folder:SetAttribute("RouteMask", mask)
 	end
 end
